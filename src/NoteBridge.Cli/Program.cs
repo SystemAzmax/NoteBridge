@@ -1,32 +1,85 @@
 ﻿// NoteBridge の CLI。コマンドは各フェーズで実装する (docs/NoteBridge_開発指示書.md の 9 章)
-//   dump                     … フェーズ 0: 同期する IMAP フォルダーを読み取り専用 (EXAMINE) で開き、生の MIME を .eml で出力する
+//   dump                     … フェーズ 0: IMAP フォルダーを読み取り専用 (EXAMINE) で開き、生の MIME を .eml で出力する
+//   credential               … アプリパスワードを資格情報マネージャーに保存する・消す
 //   sync --once [--dry-run]  … フェーズ 2: 1 回だけ同期する。--dry-run は変更内容をログに出すだけで書き込まない
 //   watch                    … フェーズ 2: フォルダー監視と定期同期を前景で行う
 
-const string Usage = """
+using MailKit;
+using MailKit.Net.Imap;
+using Microsoft.Extensions.Logging;
+using NoteBridge.Cli;
+using NoteBridge.Core;
+using Serilog;
+using Serilog.Extensions.Logging;
+
+var usage = $"""
     使い方: notebridge <コマンド> [オプション]
 
     コマンド:
-      dump                     同期する IMAP フォルダーのメモを .eml で出力する (読み取りのみ)
-      sync --once [--dry-run]  1 回だけ同期する
-      watch                    フォルダー監視と定期同期を続ける
+    {DumpCommand.Usage}
+    {CredentialCommand.Usage}
+      sync --once [--dry-run]  1 回だけ同期する (未実装)
+      watch                    フォルダー監視と定期同期を続ける (未実装)
+
+    --user を省くと、{AppPaths.SettingsFile} の Imap.UserName を使う。
     """;
 
 if (args.Length == 0)
 {
-    Console.WriteLine(Usage);
+    Console.WriteLine(usage);
     return 1;
 }
 
-switch (args[0])
+// ログには本文と認証情報を出さない (タイトルと UUID まで)
+Log.Logger = new LoggerConfiguration()
+    .WriteTo.File(Path.Combine(AppPaths.LogFolder, "cli-.log"), rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14)
+    .CreateLogger();
+using var loggerFactory = new SerilogLoggerFactory(Log.Logger, dispose: true);
+var logger = loggerFactory.CreateLogger("notebridge");
+
+using var cancellation = new CancellationTokenSource();
+Console.CancelKeyPress += (_, e) =>
 {
-    case "dump":
-    case "sync":
-    case "watch":
-        Console.Error.WriteLine($"{args[0]} はまだ実装していません。");
-        return 1;
-    default:
-        Console.Error.WriteLine($"不明なコマンドです: {args[0]}");
-        Console.WriteLine(Usage);
-        return 1;
+    e.Cancel = true;
+    cancellation.Cancel();
+};
+
+try
+{
+    switch (args[0])
+    {
+        case "dump":
+            return await new DumpCommand(logger).RunAsync(args.Skip(1), cancellation.Token);
+        case "credential":
+            return CredentialCommand.Run(args.Skip(1).ToList());
+        case "sync":
+        case "watch":
+            Console.Error.WriteLine($"{args[0]} はまだ実装していません。");
+            return 1;
+        default:
+            Console.Error.WriteLine($"不明なコマンドです: {args[0]}");
+            Console.WriteLine(usage);
+            return 1;
+    }
+}
+catch (CommandLineException ex)
+{
+    Console.Error.WriteLine(ex.Message);
+    return 1;
+}
+catch (OperationCanceledException)
+{
+    Console.Error.WriteLine("中止しました。");
+    return 1;
+}
+catch (FolderNotFoundException ex)
+{
+    Console.Error.WriteLine($"IMAP フォルダーが見つかりません: {ex.FolderName} (dump --list-folders で名前を確かめてください)");
+    return 1;
+}
+catch (Exception ex) when (ex is ImapCommandException or ImapProtocolException or IOException or System.Net.Sockets.SocketException)
+{
+    Console.Error.WriteLine($"IMAP の処理に失敗しました: {ex.Message}");
+    logger.LogError(ex, "IMAP の処理に失敗しました");
+    return 1;
 }

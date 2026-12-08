@@ -27,6 +27,34 @@ dotnet test NoteBridge.slnx --filter "Category!=Imap"
 - トレイアプリ (`NoteBridge.App`) は、ソリューションのプラットフォームが Any CPU のときは x64 でビルドします
 - 実際の IMAP に接続するテストには `[Trait("Category", "Imap")]` を付け、テスト専用の IMAP フォルダーを用意して手動で実行します (`--filter "Category=Imap"`)
 
+## アプリパスワード
+
+Gmail のアプリパスワードは、Windows の資格情報マネージャー (「Windows 資格情報」の汎用資格情報、名前は `NoteBridge:imap:<アドレス>@imap.gmail.com`) に保存します。CLI とトレイアプリで同じものを使います。ソースコード、設定ファイル、ログには書きません。
+
+- 保存していない状態で IMAP に接続するコマンドを実行すると、入力を求められます (画面には表示されません)。認証できたら保存します
+- 入れ直すときは `notebridge credential set`、消すときは `notebridge credential remove` を使います
+
+## フェーズ 0: メモの IMAP 形式の確認
+
+IMAP には書き込みません。フォルダーは読み取り専用 (EXAMINE) で開き、本文は既読にしない形 (`BODY.PEEK[]`) で取ります。
+
+1. iPhone の 設定 → アプリ → メール → メールアカウント → Gmail で「メモ」をオンにし、メモアプリで Gmail アカウントの下にフォルダー `NoteBridgeTest` を作って、テスト用のメモを入れる
+2. フォルダーの名前と属性を確かめる
+
+   ```powershell
+   notebridge dump --list-folders --user <Gmail のアドレス>
+   ```
+
+3. テスト用のフォルダーを出力する。`--trace-versions` を付けると、出力したメモの UUID で「すべてのメール」と「ゴミ箱」も検索し、一致したメッセージ (古い版など) だけを出力する
+
+   ```powershell
+   notebridge dump --folder Notes/NoteBridgeTest --trace-versions --user <Gmail のアドレス>
+   ```
+
+   出力先は `%LOCALAPPDATA%\NoteBridge\dump\<フォルダー名>\<日時>\` です (`--out` で変えられます)。メールアドレスとメモの本文が入るので、リポジトリには入れません。
+
+`--user` を省くと、`%LOCALAPPDATA%\NoteBridge\settings.json` の `Imap.UserName` を使います。
+
 ## 進み具合
 
 - [ ] フェーズ 0: Apple メモの IMAP 形式の実地確認 (読み取りのみ。結果は `docs/note-format.md` にまとめる)
