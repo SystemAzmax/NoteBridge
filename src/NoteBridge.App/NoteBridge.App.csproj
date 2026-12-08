@@ -20,10 +20,32 @@
          Windows App SDK のランタイムを別に入れなくても動くよう、ランタイムを exe と一緒に置く -->
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+
+    <!-- exe のアイコン。作り直し方は docs/BuildGuide.md を参照 -->
+    <ApplicationIcon>Assets\NoteBridge.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- exe のプロパティの「製品名」。省略するとアセンブリ名になる。
+         画面に出すアプリ名は Core の Services\AppDisplayName.cs で決める -->
+    <Product>NoteBridge</Product>
+    <!-- 「このアプリについて」に表示するバージョン。
+         ストア版を作ったら Package.appxmanifest の Identity の Version も表示に使うため、
+         リリースのときは両方を同じ値にする（docs/BuildGuide.md を参照） -->
+    <Version>1.0.0</Version>
+    <Copyright>© 2026 SystemAzmax</Copyright>
   </PropertyGroup>
 
   <ItemGroup>
     <Manifest Include="$(ApplicationManifest)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 「ライセンス情報」で開く、使用しているソフトウェアのライセンス表示。
+         パッケージを更新したときの作り直し方は docs/BuildGuide.md を参照 -->
+    <Content Include="ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 設定画面などのタイトルバーに出すアイコン (exe のアイコンと同じ ico) -->
+    <Content Include="Assets\NoteBridge.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

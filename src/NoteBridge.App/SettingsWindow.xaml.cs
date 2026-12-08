@@ -2,6 +2,7 @@ using MailKit.Security;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using NoteBridge.App.Services;
 using NoteBridge.Core;
 using NoteBridge.Core.Credentials;
 using NoteBridge.Core.Notes;
@@ -24,7 +25,9 @@ public sealed partial class SettingsWindow : Window
     {
         InitializeComponent();
         _logger = logger;
-        Title = "NoteBridge の設定";
+        // 表示言語に合わせて日本語名と英語名を切り替える
+        Title = $"{AppInfoProvider.GetProductName()} - 設定";
+        WindowIcon.Apply(AppWindow);
         AppWindow.Resize(new SizeInt32(680, 860));
 
         _original = SettingsStore.Load(AppPaths.SettingsFile);
@@ -244,6 +247,100 @@ public sealed partial class SettingsWindow : Window
             DefaultButton = ContentDialogButton.Close,
         };
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
+    // ---- アプリの情報 (StoreReleaseKit の決まり) ----
+
+    /// <summary>
+    /// 「このアプリについて」ボタンのクリックイベントを処理します。
+    /// アプリ名・バージョン・著作権表記をダイアログで表示します。
+    /// </summary>
+    /// <param name="sender">イベント発生元。</param>
+    /// <param name="e">イベント引数。</param>
+    private async void OnAboutButtonClick(object sender, RoutedEventArgs e)
+    {
+        await ShowMessageAsync(
+            $"{AppInfoProvider.GetProductName()} について",
+            AppInfoProvider.CreateAboutMessage());
+    }
+
+    /// <summary>
+    /// 「ライセンス情報」ボタンのクリックイベントを処理します。
+    /// 使用しているソフトウェアのライセンス表示のファイルを、既定のアプリで開きます。
+    /// </summary>
+    /// <param name="sender">イベント発生元。</param>
+    /// <param name="e">イベント引数。</param>
+    private async void OnThirdPartyNoticesButtonClick(object sender, RoutedEventArgs e)
+    {
+        var path = AppInfoProvider.ThirdPartyNoticesPath;
+        try
+        {
+            System.Diagnostics.Process.Start(
+                new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "ライセンス情報のファイルを開けませんでした: {Path}", path);
+            await ShowMessageAsync(
+                "ライセンス情報",
+                "ライセンス情報のファイルを開けませんでした。"
+                + $"\n\nファイル: {path}\n詳細: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// 「使い方」ボタンのクリックイベントを処理します。
+    /// 表示言語の使い方ガイドを、既定のブラウザーで開きます。
+    /// </summary>
+    /// <param name="sender">イベント発生元。</param>
+    /// <param name="e">イベント引数。</param>
+    private async void OnUserGuideButtonClick(object sender, RoutedEventArgs e)
+    {
+        var url = AppInfoProvider.UserGuideUrl;
+        try
+        {
+            System.Diagnostics.Process.Start(
+                new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "使い方ガイドを開けませんでした: {Url}", url);
+            await ShowMessageAsync(
+                "使い方",
+                "使い方ガイドを開けませんでした。"
+                + $"\n\nURL: {url}\n詳細: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// タイトルと本文を設定したダイアログを、OK ボタン付きで表示します。
+    /// </summary>
+    /// <param name="title">ダイアログのタイトル。</param>
+    /// <param name="message">ダイアログの本文。</param>
+    /// <returns>ダイアログを閉じるまで待つタスク。</returns>
+    private async Task ShowMessageAsync(string title, string message)
+    {
+        var dialog = new ContentDialog
+        {
+            Title = title,
+            Content = new TextBlock
+            {
+                Text = message,
+                TextWrapping = TextWrapping.Wrap,
+            },
+            CloseButtonText = "OK",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = Root.XamlRoot,
+        };
+
+        try
+        {
+            await dialog.ShowAsync();
+        }
+        catch (Exception)
+        {
+            // ほかのダイアログを表示中などで表示できないときは、何もしない
+        }
     }
 
     private void SetBusy(bool busy)

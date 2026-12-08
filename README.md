@@ -1,74 +1,89 @@
 # NoteBridge
 
-Windows のテキストファイル (`.txt` / `.md`) と iPhone の「メモ」アプリを双方向に同期する、タスクトレイ常駐アプリです。
+English | [日本語](README_ja.md)
 
-iPhone のメモを Gmail アカウントの「メモ」に保存し、Gmail の IMAP 上のメモを読み書きして、Windows の同期フォルダーと突き合わせます。iCloud のメモは対象外です。
+NoteBridge is a notification-area (system tray) app that syncs text files (`.txt` / `.md`) on Windows with the iPhone Notes app in both directions. Its Japanese name is メモブリッジ, which Windows shows when the display language is Japanese.
 
-要件と設計は [docs/NoteBridge_開発指示書.md](docs/NoteBridge_開発指示書.md) を参照してください。
+Your iPhone notes are stored in the Notes of a Gmail account. NoteBridge reads and writes those notes over Gmail's IMAP and matches them against a sync folder on Windows. iCloud notes are not supported.
 
-## 構成
+The app's screens are in Japanese only. For requirements and design, see [docs/NoteBridge_開発指示書.md](docs/NoteBridge_開発指示書.md) (in Japanese).
 
-| プロジェクト | 内容 |
+## Documents
+
+| Document | Contents |
 |---|---|
-| `src/NoteBridge.Core` | 同期ロジック (UI に依存しない)。`Sync` / `Notes` / `Conversion` / `Local` / `State` |
-| `src/NoteBridge.Cli` | フェーズ 0〜2 で使う CLI (`notebridge dump` / `sync --once [--dry-run]` / `watch`) |
-| `src/NoteBridge.App` | WinUI 3 のトレイ常駐アプリ (フェーズ 3) |
-| `tests/NoteBridge.Core.Tests` | Core の単体テスト (xUnit + FluentAssertions) |
+| [User Guide](docs/UserGuide.md) | How to use the app and troubleshooting |
+| [Privacy Policy](docs/PrivacyPolicy.md) | What information the app handles and where it is stored |
+| [Build Guide](docs/BuildGuide.md) (in Japanese) | App names, version numbers, regenerating the license notices and the icon |
+| [Development specification](docs/NoteBridge_開発指示書.md) (in Japanese) | Requirements and design |
+| [Note format](docs/note-format.md) (in Japanese) | The IMAP format of notes and iPhone behavior, verified with real data |
 
-## ビルドとテスト
+## Projects
 
-.NET 10 SDK が必要です。
+| Project | Contents |
+|---|---|
+| `src/NoteBridge.Core` | Sync logic (no UI dependencies): `Sync` / `Notes` / `Conversion` / `Local` / `State` / `Services` |
+| `src/NoteBridge.Cli` | CLI used in phases 0–2 (`notebridge dump` / `sync --once [--dry-run]` / `watch`) |
+| `src/NoteBridge.App` | WinUI 3 notification-area app (phase 3) |
+| `tests/NoteBridge.Core.Tests` | Unit tests for Core (xUnit + FluentAssertions) |
+| `tests/NoteBridge.App.Tests` | Unit tests for the app (only the `Services` that can be tested without showing a window) |
+| `tools/notices` | Script that generates the license notices (`ThirdPartyNotices.txt`) |
+| `tools/icon` | Scripts and source image for the exe icon |
+
+## Build and Test
+
+Requires the .NET 10 SDK.
 
 ```powershell
 dotnet build NoteBridge.slnx
 dotnet test NoteBridge.slnx --filter "Category!=Imap"
 ```
 
-- トレイアプリ (`NoteBridge.App`) は、ソリューションのプラットフォームが Any CPU のときは x64 でビルドします
-- 実際の IMAP に接続するテストには `[Trait("Category", "Imap")]` を付け、テスト専用の IMAP フォルダーを用意して手動で実行します (`--filter "Category=Imap"`)
-  - 書き込むのはテスト専用フォルダー `Notes/NoteBridgeTest` だけです
-  - アドレスは環境変数 `NOTEBRIDGE_TEST_USER` (または settings.json の `Imap.UserName`)、アプリパスワードは資格情報マネージャーに保存したものを使います
+- The app (`NoteBridge.App`) and its tests are built for x64 when the solution platform is Any CPU
+- Tests that connect to a real IMAP server are marked with `[Trait("Category", "Imap")]`. Prepare a test-only IMAP folder and run them manually (`--filter "Category=Imap"`)
+  - They write only to the test-only folder `Notes/NoteBridgeTest`
+  - The address comes from the environment variable `NOTEBRIDGE_TEST_USER` (or `Imap.UserName` in settings.json), and the app password comes from Credential Manager
 
   ```powershell
   $env:NOTEBRIDGE_TEST_USER = "xxxx@gmail.com"
   dotnet test tests/NoteBridge.Core.Tests --filter "Category=Imap" --logger "console;verbosity=detailed"
   ```
 
-## アプリパスワード
+## App Password
 
-Gmail のアプリパスワードは、Windows の資格情報マネージャー (「Windows 資格情報」の汎用資格情報、名前は `NoteBridge:imap:<アドレス>@imap.gmail.com`) に保存します。CLI とトレイアプリで同じものを使います。ソースコード、設定ファイル、ログには書きません。
+The Gmail app password is stored in Windows Credential Manager (a generic credential under Windows Credentials, named `NoteBridge:imap:<address>@imap.gmail.com`). The CLI and the app share it. It is never written to source code, settings files, or logs.
 
-- 保存していない状態で IMAP に接続するコマンドを実行すると、入力を求められます (画面には表示されません)。認証できたら保存します
-- 入れ直すときは `notebridge credential set`、消すときは `notebridge credential remove` を使います
+- If you run a command that connects to IMAP when no password is saved, you are asked to enter one (it is not shown on the screen). It is saved once sign-in succeeds
+- To replace it, use `notebridge credential set`; to remove it, use `notebridge credential remove`
 
-## フェーズ 0: メモの IMAP 形式の確認
+## Phase 0: Checking the IMAP Format of Notes
 
-IMAP には書き込みません。フォルダーは読み取り専用 (EXAMINE) で開き、本文は既読にしない形 (`BODY.PEEK[]`) で取ります。
+Nothing is written to IMAP. Folders are opened read-only (EXAMINE), and message bodies are fetched without marking them as read (`BODY.PEEK[]`).
 
-1. iPhone の 設定 → アプリ → メール → メールアカウント → Gmail で「メモ」をオンにし、メモアプリで Gmail アカウントの下にフォルダー `NoteBridgeTest` を作って、テスト用のメモを入れる
-2. フォルダーの名前と属性を確かめる (`xxxx@gmail.com` は Gmail のアドレスに置き換える)
+1. On your iPhone, go to Settings > Apps > Mail > Mail Accounts > Gmail and turn on Notes. In the Notes app, create a folder `NoteBridgeTest` under the Gmail account and add some test notes
+2. Check the folder names and attributes (replace `xxxx@gmail.com` with your Gmail address)
 
    ```powershell
    notebridge dump --list-folders --user xxxx@gmail.com
    ```
 
-3. テスト用のフォルダーを出力する。`--trace-versions` を付けると、出力したメモの UUID で「すべてのメール」と「ゴミ箱」も検索し、一致したメッセージ (古い版など) だけを出力する。フォルダーに無いメモ (iPhone で削除したメモなど) は `--uuid` で UUID を指定して検索する
+3. Dump the test folder. With `--trace-versions`, the UUIDs of the dumped notes are also searched in All Mail and Trash, and only the matching messages (such as old versions) are dumped. To find notes that are not in the folder (such as notes deleted on the iPhone), specify their UUIDs with `--uuid`
 
    ```powershell
    notebridge dump --folder Notes/NoteBridgeTest --trace-versions --user xxxx@gmail.com
    ```
 
-   リポジトリのフォルダーで実行するときは、`notebridge` の代わりに `dotnet run --project src/NoteBridge.Cli --` を使います。
+   When running from the repository folder, use `dotnet run --project src/NoteBridge.Cli --` instead of `notebridge`.
 
-   出力先は `%LOCALAPPDATA%\NoteBridge\dump\<フォルダー名>\<日時>\` です (`--out` で変えられます)。メールアドレスとメモの本文が入るので、リポジトリには入れません。
+   The output goes to `%LOCALAPPDATA%\NoteBridge\dump\<folder name>\<date and time>\` (change it with `--out`). It contains your email address and note contents, so do not add it to the repository.
 
-`--user` を省くと、`%LOCALAPPDATA%\NoteBridge\settings.json` の `Imap.UserName` を使います。
+If you omit `--user`, `Imap.UserName` in `%LOCALAPPDATA%\NoteBridge\settings.json` is used.
 
-確認した形式は [docs/note-format.md](docs/note-format.md) にまとめています。
+The verified format is summarized in [docs/note-format.md](docs/note-format.md) (in Japanese).
 
-## フェーズ 2: CLI での同期
+## Phase 2: Syncing with the CLI
 
-1. 同期するフォルダーを作り、`%LOCALAPPDATA%\NoteBridge\settings.json` を書く (項目は開発指示書の 8 章。書いていない項目は既定値になる)
+1. Create the sync folder and write `%LOCALAPPDATA%\NoteBridge\settings.json` (the items are in chapter 8 of the specification; items you omit use their defaults)
 
    ```json
    {
@@ -77,59 +92,62 @@ IMAP には書き込みません。フォルダーは読み取り専用 (EXAMINE
    }
    ```
 
-   - OneDrive などの同期フォルダーの中は避けてください (別のアプリもファイルを書き換えるため)
-   - IMAP フォルダーには、iPhone のメモアプリで Gmail アカウントの下に作ったフォルダー (`Notes/<フォルダー名>`) を指定します。`INBOX` と `[Gmail]` の下は指定できません
-2. 何をするかを確かめる (何も書き込みません)
+   - Avoid folders inside OneDrive or other sync services (other apps also rewrite the files there)
+   - For the IMAP folder, specify the folder you created under the Gmail account in the iPhone Notes app (`Notes/<folder name>`). Folders under `INBOX` and `[Gmail]` cannot be used
+2. Check what will be done (nothing is written)
 
    ```powershell
    notebridge sync --once --dry-run
    ```
 
-3. 初回の同期をする。することを表示するので、確かめて `y` と答えると同期します
+3. Run the first sync. It shows what it will do; check it and answer `y` to sync
 
    ```powershell
    notebridge sync --once
    ```
 
-4. 監視と定期同期を続ける (Ctrl+C で止める)。保存を検知すると、`DebounceMilliseconds` (既定 2 秒) 待ってから同期します。iPhone 側の変更は `PollIntervalSeconds` (既定 60 秒) ごとの定期同期で取り込みます
+4. Keep watching and syncing periodically (stop with Ctrl+C). When a save is detected, it waits `DebounceMilliseconds` (2 seconds by default) before syncing. Changes on the iPhone are picked up by the periodic sync every `PollIntervalSeconds` (60 seconds by default)
 
    ```powershell
    notebridge watch
    ```
 
-- 状態 DB (`%LOCALAPPDATA%\NoteBridge\state.db`) には同期対象 (フォルダーと IMAP のアドレス・フォルダー) を記録します。settings.json の同期対象を変えると、同期を止めてエラーにします。別の対象と同期し直すときは、NoteBridge を止めて state.db (`state.db-wal` などがあればそれも) を消してから、初回の同期をやり直してください
-- 同期は CLI とトレイアプリをあわせて 1 つしか動きません
-- ログは `%LOCALAPPDATA%\NoteBridge\logs\` に出します (メモの本文とパスワードは出しません)
+- The state database (`%LOCALAPPDATA%\NoteBridge\state.db`) records the sync target (the folder, and the IMAP address and folder). If you change the sync target in settings.json, syncing stops with an error. To sync with a different target, stop NoteBridge, delete state.db (and `state.db-wal` and similar files, if any), and run the first sync again
+- Only one sync can run at a time, across the CLI and the app
+- Logs are written to `%LOCALAPPDATA%\NoteBridge\logs\` (note contents and passwords are never logged)
 
-## フェーズ 3: トレイ常駐アプリ
+## Phase 3: Notification-Area App
 
-`NoteBridge.exe` (`src/NoteBridge.App`) を起動すると、タスクトレイにアイコンを出して同期を続けます。ウィンドウは設定画面と、初回の同期の確認だけです。
+When you start `NoteBridge.exe` (`src/NoteBridge.App`), it shows an icon in the notification area and keeps syncing. Its only windows are the settings window and the first-sync confirmation.
 
 ```powershell
 dotnet build src/NoteBridge.App -p:Platform=x64
 .\src\NoteBridge.App\bin\x64\Debug\net10.0-windows10.0.19041.0\NoteBridge.exe
 ```
 
-- アイコンの色で状態を表します: 青 (同期済み)、緑 (同期中)、赤 (エラー)、灰 (一時停止・停止)。アイコンにマウスを載せると、最後に同期した時刻やエラーの内容が出ます
-- アイコンをクリックするとメニューが出ます: 今すぐ同期 / 一時停止・再開 / 同期フォルダーを開く / 設定 / ログを開く / 終了
-- 設定が無いとき (はじめて起動したとき) は、設定画面が開きます。アプリパスワードを入れて「接続テスト」をすると、IMAP のフォルダーを一覧から選べます。アプリパスワードは、認証できたときだけ資格情報マネージャーに保存します
-- 初回の同期は、することの一覧を出して確認を取ってから同期します
-- 設定画面で同期対象 (同期するフォルダーか IMAP のフォルダー) を変えると、確認したうえで状態 DB の対応付けを消し、初回の同期からやり直します (ファイルとメモは消しません)
-- 競合したとき、認証に失敗したとき、読み取り専用のメモを見つけたときは、通知で知らせます
-- 「Windows にサインインしたら起動する」をオンにすると、`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` に登録します
-- CLI の sync / watch と同時には同期しません。片方を止めてから使ってください
-- ログは `%LOCALAPPDATA%\NoteBridge\logs\app-<日付>.log` に出します
+- The icon color shows the status: blue (synced), green (syncing), red (error), gray (paused or stopped). Point to the icon to see the time of the last sync or the error details
+- Click the icon to open the menu: Sync now / Pause or Resume / Open sync folder / Settings / Open logs / Exit
+- If there are no settings (the first time you start it), the settings window opens. Enter the app password and select Test connection to choose the IMAP folder from a list. The app password is saved to Credential Manager only when sign-in succeeds
+- The first sync shows a list of what it will do and asks for confirmation before syncing
+- If you change the sync target (the sync folder or the IMAP folder) in the settings window, the app asks for confirmation, clears the mapping in the state database, and starts over from the first sync (files and notes are not deleted)
+- Notifications appear on conflicts, authentication failures, and when read-only notes are found
+- Turning on "Start when you sign in to Windows" registers the app in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
+- It does not sync at the same time as the CLI's sync / watch. Stop one before using the other
+- Logs are written to `%LOCALAPPDATA%\NoteBridge\logs\app-<date>.log`
+- From App information at the bottom of the settings window, you can open About this app (version), License information, and User guide
 
-## 進み具合
+For details on each setting and troubleshooting, see the [User Guide](docs/UserGuide.md).
 
-- [x] フェーズ 0: Apple メモの IMAP 形式の実地確認 (読み取りのみ。結果は `docs/note-format.md` にまとめる)
-- [x] フェーズ 1: Core の単体実装
-- [x] フェーズ 2: CLI での同期
-- [x] フェーズ 3: トレイ常駐アプリ
-- [ ] フェーズ 4 (任意): IMAP IDLE、サブフォルダー対応、OAuth2、MSIX
+## Progress
 
-## 制約
+- [x] Phase 0: Field check of the IMAP format of Apple Notes (read-only; results in `docs/note-format.md`)
+- [x] Phase 1: Core implementation
+- [x] Phase 2: Syncing with the CLI
+- [x] Phase 3: Notification-area app
+- [ ] Phase 4 (optional): IMAP IDLE, subfolders, OAuth2, MSIX
 
-- 扱えるのはプレーンテキストだけです。画像・添付・チェックリスト・表を含むメモは読み取り専用として扱い、上書きしません
-- iPhone はメモの編集中に数秒ごとに新しい版を保存し、古い版はラベルを外すだけなので、古い版が Gmail の「すべてのメール」に溜まっていきます。iPhone で削除したメモも同じです。Gmail の設定では防げず、NoteBridge も同期するフォルダーの外には触れないため、片付けません (NoteBridge がメモを更新したときの古い版は、ゴミ箱へ移します)
-- Gmail は iOS でプッシュに対応していないため、iPhone 側への反映は「データの取得方法」の設定に従うか、メモアプリを開いたときになります
+## Limitations
+
+- Only plain text is supported. Notes with images, attachments, checklists, or tables are treated as read-only and are never overwritten
+- While you edit a note, the iPhone saves a new version every few seconds and only removes the label from the old version, so old versions pile up in Gmail's All Mail. The same happens to notes deleted on the iPhone. Gmail settings cannot prevent this, and NoteBridge never touches anything outside the folder it syncs, so it does not clean them up (old versions created when NoteBridge updates a note are moved to the trash)
+- Gmail does not support push on iOS, so changes reach the iPhone according to the Fetch New Data setting, or when you open the Notes app

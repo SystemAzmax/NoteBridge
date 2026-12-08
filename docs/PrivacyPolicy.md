@@ -1,0 +1,117 @@
+# メモブリッジ（NoteBridge）プライバシーポリシー / Privacy Policy
+
+[日本語](#日本語) | [English](#english)
+
+## 日本語
+
+制定日: 2026 年 12 月 8 日
+
+SystemAzmax（以下「開発者」）は、Windows 用アプリ「メモブリッジ」（英語名: NoteBridge、以下「本アプリ」）における
+利用者の情報の取り扱いについて、次のとおり定めます。
+
+### 収集する情報
+
+本アプリは、利用者の個人情報を収集しません。
+本アプリには、利用者の情報を開発者に送信する機能はありません。
+広告の表示や、利用状況の収集（アクセス解析など）も行いません。
+
+### Gmail との通信
+
+本アプリは、利用者が設定した Gmail アカウントと、PC のフォルダーのテキストファイルを同期するアプリです。
+同期のため、Google の IMAP サーバー（`imap.gmail.com`）に暗号化した通信（SSL/TLS）で接続し、次のことを行います。
+
+- 利用者が設定した Gmail のアドレスとアプリパスワードで、Gmail にサインインします
+- 利用者が設定した 1 つのメモのフォルダー（例: `Notes/フォルダー名`）にあるメモを読み取ります
+- 同期フォルダーのテキストファイルの内容を、そのフォルダーにメモとして書き込みます
+- メモを更新したときの古い版と、削除したファイルに対応するメモ（設定でオンにした場合）を、Gmail のゴミ箱へ移します
+
+設定したフォルダーの外のメールやメモには、読み取りも書き込みもしません。
+Gmail に送ったメモは Google のサービスで扱われ、[Google プライバシー ポリシー](https://policies.google.com/privacy) に従って取り扱われます。
+開発者がこれらにアクセスすることはできません。
+
+### PC に保存する情報
+
+本アプリは、動作に必要な次の情報を、利用者の PC の中に保存します。
+これらが開発者に送信されることはありません。
+
+- 設定（同期するフォルダー、Gmail のアドレス、メモのフォルダー、同期の間隔など）。`%LOCALAPPDATA%\NoteBridge\settings.json` に保存します
+- Gmail のアプリパスワード。Windows の資格情報マネージャーに保存します（設定ファイルやログには書きません）
+- ファイルとメモの対応付け（ファイルの場所、メモの識別子、内容のハッシュ値など）と、同期の対象（同期するフォルダー、Gmail のアドレス、メモのフォルダー）。`%LOCALAPPDATA%\NoteBridge\state.db` に保存します
+- 動作の記録（ログ）。同期したファイルの場所とメモのタイトル、エラーの内容が記録されます（メモの本文とパスワードは記録しません）。ファイルの場所には Windows のユーザー名を含むことがあります。`%LOCALAPPDATA%\NoteBridge\logs` に保存します
+- 上書きする前のファイルと、iPhone で削除されたメモのファイル。同期フォルダーの中の `.notebridge` フォルダーに保存します
+- 「Windows にサインインしたら起動する」をオンにした場合は、Windows のスタートアップの登録（レジストリの `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`）
+
+これらの情報は、本アプリをアンインストールしても削除されません。
+削除する方法は、[使い方ガイド](UserGuide_ja.md#4-アンインストール) に書いています。
+
+### Microsoft の製品が扱う情報
+
+Windows など、Microsoft の製品やサービスが扱う情報は、
+[Microsoft のプライバシーに関する声明](https://privacy.microsoft.com/privacystatement) に従って取り扱われます。
+
+### このプライバシーポリシーの変更
+
+このプライバシーポリシーを変更する場合は、このページで公開します。
+
+### お問い合わせ
+
+本アプリやこのプライバシーポリシーについてのお問い合わせは、
+[GitHub Issues](https://github.com/SystemAzmax/NoteBridge/issues) でお受けします。
+
+---
+
+## English
+
+Effective date: December 8, 2026
+
+This privacy policy describes how SystemAzmax (the "developer") handles user information
+in NoteBridge (Japanese name: メモブリッジ; the "app"), an app for Windows.
+
+### Information We Collect
+
+The app does not collect personal information.
+The app has no feature that sends user information to the developer.
+The app does not show ads or collect usage data (such as analytics).
+
+### Communication with Gmail
+
+The app syncs text files in a folder on your PC with the Gmail account you set up.
+To sync, it connects to Google's IMAP server (`imap.gmail.com`) over an encrypted connection (SSL/TLS) and does the following:
+
+- Signs in to Gmail with the Gmail address and app password you set up
+- Reads the notes in the one notes folder you set up (for example, `Notes/folder name`)
+- Writes the contents of the text files in the sync folder to that folder as notes
+- Moves old versions of notes it updates, and notes whose files you deleted (if you turn this on in the settings), to the Gmail trash
+
+The app does not read or write any mail or notes outside the folder you set up.
+Notes sent to Gmail are handled by Google's services in accordance with the [Google Privacy Policy](https://policies.google.com/privacy).
+The developer cannot access them.
+
+### Information Stored on Your PC
+
+The app stores the following information on your PC so that it can work.
+This information is never sent to the developer.
+
+- Settings (sync folder, Gmail address, notes folder, sync interval, and so on), stored in `%LOCALAPPDATA%\NoteBridge\settings.json`
+- Your Gmail app password, stored in Windows Credential Manager (it is never written to the settings file or logs)
+- The mapping between files and notes (file locations, note identifiers, hashes of the contents, and so on) and the sync target (sync folder, Gmail address, and notes folder), stored in `%LOCALAPPDATA%\NoteBridge\state.db`
+- Activity logs. A log includes the locations of synced files, note titles, and error details (it never includes note contents or passwords). File locations may contain your Windows user name. Logs are stored in `%LOCALAPPDATA%\NoteBridge\logs`
+- Previous versions of files before they are overwritten, and files of notes deleted on iPhone, stored in the `.notebridge` folder inside the sync folder
+- If you turn on "Windows にサインインしたら起動する" (start when you sign in to Windows), a startup entry in the registry (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`)
+
+This information is not deleted when you uninstall the app.
+To delete it, see the [User Guide](UserGuide.md#4-uninstall).
+
+### Information Handled by Microsoft Products
+
+Information handled by Microsoft products and services, such as Windows,
+is handled in accordance with the [Microsoft Privacy Statement](https://privacy.microsoft.com/privacystatement).
+
+### Changes to This Privacy Policy
+
+If we change this privacy policy, we will publish the changes on this page.
+
+### Contact
+
+For questions about the app or this privacy policy, please use
+[GitHub Issues](https://github.com/SystemAzmax/NoteBridge/issues).

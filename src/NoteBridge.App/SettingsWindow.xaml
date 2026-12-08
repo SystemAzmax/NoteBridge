@@ -111,6 +111,24 @@
 
                 <CheckBox x:Name="StartWithWindowsBox" Content="Windows にサインインしたら起動する" />
                 <CheckBox x:Name="DryRunBox" Content="ドライラン (することをログに出すだけで、何も書き込まない)" />
+
+                <!-- アプリの情報 (StoreReleaseKit の決まり。見出しはこの画面のほかの見出しと同じ形にする) -->
+                <TextBlock
+                    Margin="0,8,0,0"
+                    Style="{StaticResource SubtitleTextBlockStyle}"
+                    Text="アプリの情報" />
+                <Button
+                    Click="OnAboutButtonClick"
+                    Content="このアプリについて"
+                    ToolTipService.ToolTip="アプリのバージョンなどを表示します。" />
+                <Button
+                    Click="OnThirdPartyNoticesButtonClick"
+                    Content="ライセンス情報"
+                    ToolTipService.ToolTip="使用しているソフトウェアのライセンスを表示します。" />
+                <Button
+                    Click="OnUserGuideButtonClick"
+                    Content="使い方"
+                    ToolTipService.ToolTip="使い方ガイドを Web ブラウザーで開きます。" />
             </StackPanel>
         </ScrollViewer>
 

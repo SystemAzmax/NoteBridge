@@ -7,8 +7,10 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using NoteBridge.App.Services;
 using NoteBridge.Core;
 using NoteBridge.Core.Notes;
+using NoteBridge.Core.Services;
 using NoteBridge.Core.Sync;
 using Serilog;
 using Serilog.Extensions.Logging;
@@ -51,7 +53,7 @@ public partial class App : Application
         {
             _instanceMutex.Dispose();
             _instanceMutex = null;
-            NativeDialog.Info("NoteBridge はすでに起動しています。タスクトレイのアイコンから操作してください。");
+            NativeDialog.Info($"{AppDisplayName.JAPANESE}はすでに起動しています。タスクトレイのアイコンから操作してください。");
             Exit();
             return;
         }
@@ -153,7 +155,7 @@ public partial class App : Application
 
     private void CreateTrayIcon()
     {
-        _statusItem = new MenuFlyoutItem { Text = "NoteBridge", IsEnabled = false };
+        _statusItem = new MenuFlyoutItem { Text = AppInfoProvider.GetProductName(), IsEnabled = false };
         _syncNowItem = new MenuFlyoutItem { Text = "今すぐ同期", Command = new RelayCommand(OnSyncNow) };
         _pauseItem = new MenuFlyoutItem { Text = "一時停止", Command = new RelayCommand(OnPauseOrResume) };
         var menu = new MenuFlyout { AreOpenCloseAnimationsEnabled = false };
@@ -169,7 +171,7 @@ public partial class App : Application
 
         _trayIcon = new TaskbarIcon
         {
-            ToolTipText = "NoteBridge",
+            ToolTipText = AppInfoProvider.GetProductName(),
             ContextMenuMode = ContextMenuMode.PopupMenu,
             MenuActivation = PopupActivationMode.LeftOrRightClick,
             NoLeftClickDelay = true,
@@ -187,7 +189,7 @@ public partial class App : Application
             return;
         }
         _trayIcon.IconSource = StatusIcon(status);
-        var tooltip = $"NoteBridge - {message}";
+        var tooltip = $"{AppInfoProvider.GetProductName()} - {message}";
         _trayIcon.ToolTipText = tooltip.Length > 120 ? tooltip[..120] + "…" : tooltip;
         _statusItem.Text = message.Length > 60 ? message[..60] + "…" : message;
         _pauseItem.Text = status == SyncStatus.Paused ? "再開" : "一時停止";

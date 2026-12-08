@@ -6,8 +6,12 @@
     <Platform Name="x86" />
   </Configurations>
   <Folder Name="/docs/">
+    <File Path="docs/BuildGuide.md" />
     <File Path="docs/NoteBridge_開発指示書.md" />
     <File Path="docs/note-format.md" />
+    <File Path="docs/PrivacyPolicy.md" />
+    <File Path="docs/UserGuide.md" />
+    <File Path="docs/UserGuide_ja.md" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/NoteBridge.App/NoteBridge.App.csproj">
@@ -20,6 +24,12 @@
     <Project Path="src/NoteBridge.Core/NoteBridge.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/NoteBridge.App.Tests/NoteBridge.App.Tests.csproj">
+      <Platform Solution="*|Any CPU" Project="x64" />
+      <Platform Solution="*|ARM64" Project="ARM64" />
+      <Platform Solution="*|x64" Project="x64" />
+      <Platform Solution="*|x86" Project="x86" />
+    </Project>
     <Project Path="tests/NoteBridge.Core.Tests/NoteBridge.Core.Tests.csproj" />
   </Folder>
 </Solution>

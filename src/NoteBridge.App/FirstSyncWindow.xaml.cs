@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using NoteBridge.App.Services;
 using NoteBridge.Core.Sync;
 using Windows.Graphics;
 
@@ -12,7 +13,9 @@ public sealed partial class FirstSyncWindow : Window
     public FirstSyncWindow(SyncReport plan)
     {
         InitializeComponent();
-        Title = "NoteBridge - 初回の同期";
+        // 表示言語に合わせて日本語名と英語名を切り替える
+        Title = $"{AppInfoProvider.GetProductName()} - 初回の同期";
+        WindowIcon.Apply(AppWindow);
         AppWindow.Resize(new SizeInt32(720, 560));
 
         var lines = plan.Actions.Select(SyncActionText.Describe).ToList();

@@ -1,0 +1,6 @@
+# Git Bash で実行するシェルスクリプト (tools/notices/build-notices.sh) は、Windows でも改行を LF のまま取り出す
+# (CRLF になると bash が実行できない)
+*.sh text eol=lf
+
+# 「ライセンス情報」でメモ帳で開くライセンス表示は、改行を CRLF で取り出す
+ThirdPartyNotices.txt text eol=crlf
