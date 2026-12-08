@@ -1,4 +1,5 @@
 using System.Globalization;
+using NoteBridge.Core.Resources;
 
 namespace NoteBridge.Core.Services;
 
@@ -22,9 +23,10 @@ public static class AppDisplayName
 
     /// <summary>
     /// 現在の表示言語に合ったアプリ名を取得します。
+    /// 表示言語は、<see cref="AppLanguage.Apply"/> で決めた言語（決めていなければ <see cref="CultureInfo.CurrentUICulture"/>）です。
     /// </summary>
     /// <returns>アプリ名。</returns>
-    public static string GetCurrent() => Get(CultureInfo.CurrentUICulture);
+    public static string GetCurrent() => Get(Strings.Culture ?? CultureInfo.CurrentUICulture);
 
     /// <summary>
     /// 指定した言語に合ったアプリ名を取得します。

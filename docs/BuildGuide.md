@@ -34,6 +34,9 @@
   WinUI の XAML のコンパイルは、ふつうは resx から `Strings` クラスを作るより先に動くため、
   `NoteBridge.App.csproj` の `GenerateStringsBeforeXaml` ターゲットで、先に作るようにしています。
 - 表示言語は、起動したときと設定を保存したときに `AppLanguage.Apply`（`src\NoteBridge.Core\Services\AppLanguage.cs`）で決めます。
+  `CultureInfo.CurrentUICulture` は非同期の処理の中で変えると、そこを抜けたときに元に戻るため、
+  文字列の言語は App と Core の `Strings.Culture`（どこからでも同じ値）に設定しています。
+  アプリ名（`AppDisplayName.GetCurrent`）も、Core の `Strings.Culture` で選びます。
   CLI は日本語に固定しています。ログは日本語のまま、resx を使わずにコードに書いています。
 
 文字列を足すときは、次のようにします。

@@ -1,4 +1,5 @@
 using System.Globalization;
+using NoteBridge.Core.Resources;
 
 namespace NoteBridge.Core.Services;
 
@@ -39,13 +40,21 @@ public static class AppLanguage
     };
 
     /// <summary>
-    /// 表示言語を切り替える。このあとに取り出す文字列と、このあとに始めるスレッドや非同期の処理が、この言語になる。
+    /// 表示言語を切り替える。Core の文字列とアプリ名は、このあとどのスレッドや非同期の処理から取り出しても、この言語になる。
     /// 数字や日付の書き方 (<see cref="CultureInfo.CurrentCulture"/>) は変えない。
     /// </summary>
-    public static void Apply(string? language)
+    /// <remarks>
+    /// <see cref="CultureInfo.CurrentUICulture"/> は非同期の処理の中で変えると、その処理を抜けたときに元に戻る。
+    /// そのため、文字列の取り出しに使う言語は <see cref="Strings.Culture"/> (どこからでも同じ値) に設定する。
+    /// アプリの resx の Strings にも、戻り値を設定すること。
+    /// </remarks>
+    /// <returns>表示に使うカルチャー。</returns>
+    public static CultureInfo Apply(string? language)
     {
         var culture = Resolve(language);
+        Strings.Culture = culture;
         CultureInfo.CurrentUICulture = culture;
         CultureInfo.DefaultThreadCurrentUICulture = culture;
+        return culture;
     }
 }

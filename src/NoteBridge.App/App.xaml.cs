@@ -298,7 +298,7 @@ public partial class App : Application
         _settingsWindow = new SettingsWindow(_logger, message);
         _settingsWindow.Saved += async targetChanged =>
         {
-            // 言語の設定を変えたら、メニューはすぐに、状態の表示は同期を始め直すときに切り替わる
+            // 言語の設定を変えたら、メニューはすぐに、状態の表示とツールチップは同期を始め直すときに切り替わる
             ApplyLanguageSetting();
             UpdateMenuTexts();
             await StartSyncAsync(resetIfTargetChanged: targetChanged);
@@ -309,7 +309,9 @@ public partial class App : Application
 
     /// <summary>
     /// 設定の Language を画面の言語にする。設定ファイルを読めないときは自動 (Windows の表示言語) にする。
-    /// 読めない設定ファイルのことは、同期を始めるときに状態として知らせる
+    /// 読めない設定ファイルのことは、同期を始めるときに状態として知らせる。
+    /// 設定の保存は非同期の処理の中から呼ばれ、CultureInfo.CurrentUICulture はそこを抜けると元に戻るため、
+    /// アプリの文字列の言語は Strings.Culture (どこからでも同じ値) に設定する
     /// </summary>
     private static void ApplyLanguageSetting()
     {
@@ -322,7 +324,7 @@ public partial class App : Application
         {
             language = AppLanguage.AUTO;
         }
-        AppLanguage.Apply(language);
+        Strings.Culture = AppLanguage.Apply(language);
     }
 
     private void OpenSyncFolder()
