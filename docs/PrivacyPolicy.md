@@ -34,14 +34,15 @@ Gmail に送ったメモは Google のサービスで扱われ、[Google プラ�
 本アプリは、動作に必要な次の情報を、利用者の PC の中に保存します。
 これらが開発者に送信されることはありません。
 
-- 設定（同期するフォルダー、Gmail のアドレス、メモのフォルダー、同期の間隔など）。`%LOCALAPPDATA%\NoteBridge\settings.json` に保存します
+- 設定（同期するフォルダー、Gmail のアドレス、メモのフォルダー、同期の間隔など）。`%LOCALAPPDATA%\Packages` の中の、メモブリッジのパッケージのフォルダー（名前に `NoteBridge_` を含みます）の `LocalState` フォルダー（以下「データのフォルダー」）の `settings.json` に保存します
 - Gmail のアプリパスワード。Windows の資格情報マネージャーに保存します（設定ファイルやログには書きません）
-- ファイルとメモの対応付け（ファイルの場所、メモの識別子、内容のハッシュ値など）と、同期の対象（同期するフォルダー、Gmail のアドレス、メモのフォルダー）。同期するフォルダーごとに `%LOCALAPPDATA%\NoteBridge\state` フォルダーに保存します（前の版では `%LOCALAPPDATA%\NoteBridge\state.db`）
-- 動作の記録（ログ）。同期したファイルの場所とメモのタイトル、エラーの内容が記録されます（メモの本文とパスワードは記録しません）。ファイルの場所には Windows のユーザー名を含むことがあります。`%LOCALAPPDATA%\NoteBridge\logs` に保存します
+- ファイルとメモの対応付け（ファイルの場所、メモの識別子、内容のハッシュ値など）と、同期の対象（同期するフォルダー、Gmail のアドレス、メモのフォルダー）。同期するフォルダーごとに、データのフォルダーの中の `state` フォルダーに保存します
+- 動作の記録（ログ）。同期したファイルの場所とメモのタイトル、エラーの内容が記録されます（メモの本文とパスワードは記録しません）。ファイルの場所には Windows のユーザー名を含むことがあります。データのフォルダーの中の `logs` フォルダーに保存します
 - 上書きする前のファイルと、iPhone で削除されたメモのファイル。同期フォルダーの中の `.notebridge` フォルダーに保存します
-- 「Windows にサインインしたら起動する」をオンにした場合は、Windows のスタートアップの登録（レジストリの `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`）
+- 「Windows にサインインしたら起動する」をオンにした場合は、Windows のスタートアップ アプリへの登録
 
-これらの情報は、本アプリをアンインストールしても削除されません。
+データのフォルダーの情報（設定、ファイルとメモの対応付け、ログ）と、スタートアップ アプリへの登録は、本アプリをアンインストールすると削除されます。
+アプリパスワードと、同期フォルダーの中の `.notebridge` フォルダーは、アンインストールしても削除されません。
 削除する方法は、[使い方ガイド](UserGuide_ja.md#4-アンインストール) に書いています。
 
 ### Microsoft の製品が扱う情報
@@ -92,15 +93,16 @@ The developer cannot access them.
 The app stores the following information on your PC so that it can work.
 This information is never sent to the developer.
 
-- Settings (sync folder, Gmail address, notes folder, sync interval, and so on), stored in `%LOCALAPPDATA%\NoteBridge\settings.json`
+- Settings (sync folder, Gmail address, notes folder, sync interval, and so on), stored in `settings.json` in the `LocalState` folder in NoteBridge's package folder (its name contains `NoteBridge_`) in `%LOCALAPPDATA%\Packages` (the "data folder" below)
 - Your Gmail app password, stored in Windows Credential Manager (it is never written to the settings file or logs)
-- The mapping between files and notes (file locations, note identifiers, hashes of the contents, and so on) and the sync target (sync folder, Gmail address, and notes folder), stored for each sync folder in the `%LOCALAPPDATA%\NoteBridge\state` folder (`%LOCALAPPDATA%\NoteBridge\state.db` in earlier versions)
-- Activity logs. A log includes the locations of synced files, note titles, and error details (it never includes note contents or passwords). File locations may contain your Windows user name. Logs are stored in `%LOCALAPPDATA%\NoteBridge\logs`
+- The mapping between files and notes (file locations, note identifiers, hashes of the contents, and so on) and the sync target (sync folder, Gmail address, and notes folder), stored for each sync folder in the `state` folder in the data folder
+- Activity logs. A log includes the locations of synced files, note titles, and error details (it never includes note contents or passwords). File locations may contain your Windows user name. Logs are stored in the `logs` folder in the data folder
 - Previous versions of files before they are overwritten, and files of notes deleted on iPhone, stored in the `.notebridge` folder inside the sync folder
-- If you turn on "Windows にサインインしたら起動する" (start when you sign in to Windows), a startup entry in the registry (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`)
+- If you turn on "Windows にサインインしたら起動する" (start when you sign in to Windows), a registration in Windows startup apps
 
-This information is not deleted when you uninstall the app.
-To delete it, see the [User Guide](UserGuide.md#4-uninstall).
+The information in the data folder (settings, the mapping between files and notes, and logs) and the startup registration are deleted when you uninstall the app.
+The app password and the `.notebridge` folder inside the sync folder are not deleted when you uninstall the app.
+To delete them, see the [User Guide](UserGuide.md#4-uninstall).
 
 ### Information Handled by Microsoft Products
 

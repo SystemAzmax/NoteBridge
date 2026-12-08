@@ -16,7 +16,7 @@ iPhone のメモを Gmail アカウントの「メモ」に保存し、Gmail の
 |---|---|
 | [使い方ガイド](docs/UserGuide_ja.md) | 利用者向けの使い方と、困ったときの対処 |
 | [プライバシーポリシー](docs/PrivacyPolicy.md) | 扱う情報と保存先 |
-| [ビルド方法](docs/BuildGuide.md) | アプリ名、バージョンの上げ方、ライセンス表示とアイコンの作り直し |
+| [ビルド方法](docs/BuildGuide.md) | アプリ名、バージョンの上げ方、ライセンス表示とアイコンの作り直し、ストア版のパッケージ |
 | [開発指示書](docs/NoteBridge_開発指示書.md) | 要件と設計 |
 | [メモの形式](docs/note-format.md) | 実データで確かめたメモの IMAP 形式と、iPhone の挙動 |
 
@@ -27,20 +27,24 @@ iPhone のメモを Gmail アカウントの「メモ」に保存し、Gmail の
 | `src/NoteBridge.Core` | 同期ロジック (UI に依存しない)。`Sync` / `Notes` / `Conversion` / `Local` / `State` / `Services` |
 | `src/NoteBridge.Cli` | フェーズ 0〜2 で使う CLI (`notebridge dump` / `sync --once [--dry-run]` / `watch`) |
 | `src/NoteBridge.App` | WinUI 3 のトレイ常駐アプリ (フェーズ 3) |
+| `src/NoteBridge.Package` | ストア版のパッケージ (MSIX) のプロジェクト (フェーズ 4。Visual Studio でビルドする) |
 | `tests/NoteBridge.Core.Tests` | Core の単体テスト (xUnit + FluentAssertions) |
 | `tests/NoteBridge.App.Tests` | トレイアプリの単体テスト (画面を出さずに確かめられる `Services` だけ) |
 | `tools/notices` | ライセンス表示 (`ThirdPartyNotices.txt`) を作るスクリプト |
-| `tools/icon` | exe のアイコンを作るスクリプトと元画像 |
+| `tools/icon` | exe のアイコンとストア版のパッケージ画像を作るスクリプトと元画像 |
 
 ## ビルドとテスト
 
 .NET 10 SDK が必要です。
 
 ```powershell
-dotnet build NoteBridge.slnx
-dotnet test NoteBridge.slnx --filter "Category!=Imap"
+dotnet build src/NoteBridge.Cli
+dotnet build src/NoteBridge.App -p:Platform=x64
+dotnet test tests/NoteBridge.Core.Tests --filter "Category!=Imap"
+dotnet test tests/NoteBridge.App.Tests -p:Platform=x64
 ```
 
+- ソリューション (`NoteBridge.slnx`) には、Visual Studio の MSBuild でしかビルドできないストア版のパッケージのプロジェクト (`src/NoteBridge.Package`) があるため、`dotnet` ではプロジェクトごとにビルドします。Visual Studio ではソリューションのままビルドできます
 - トレイアプリ (`NoteBridge.App`) とそのテストは、ソリューションのプラットフォームが Any CPU のときは x64 でビルドします
 - 実際の IMAP に接続するテストには `[Trait("Category", "Imap")]` を付け、テスト専用の IMAP フォルダーを用意して手動で実行します (`--filter "Category=Imap"`)
   - 書き込むのはテスト専用フォルダー `Notes/NoteBridgeTest` だけです
@@ -141,12 +145,23 @@ dotnet build src/NoteBridge.App -p:Platform=x64
 - 組が 2 つ以上あるときは、「同期フォルダーを開く」で開くフォルダーを選べます
 - 競合したとき、認証に失敗したとき、読み取り専用のメモを見つけたときは、通知で知らせます
 - 設定画面の「言語 (Language)」で、表示言語を「自動 (Windows の表示言語)」「日本語」「English」から選べます。保存するとすぐに切り替わります。競合ファイルの名前もこれに合わせます (英語では `(iPhone conflict yyyy-MM-dd HHmm)`)
-- 「Windows にサインインしたら起動する」をオンにすると、`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` に登録します
+- 「Windows にサインインしたら起動する」をオンにすると、`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` に登録します (ストア版はパッケージの StartupTask)
 - CLI の sync / watch と同時には同期しません。片方を止めてから使ってください
 - ログは `%LOCALAPPDATA%\NoteBridge\logs\app-<日付>.log` に出します
 - 設定画面の一番下の「アプリの情報」から、「このアプリについて」(バージョン)、「ライセンス情報」、「使い方」(使い方ガイド) を開けます
 
 設定の項目や困ったときの対処は [使い方ガイド](docs/UserGuide_ja.md) にまとめています。
+
+## フェーズ 4: ストア版のパッケージ
+
+メモブリッジは Microsoft Store だけで配布します。上の `NoteBridge.exe` は開発用の exe 版です。
+ストア版のパッケージ (MSIX) は `src/NoteBridge.Package` の wapproj で作ります (Visual Studio の MSBuild が必要です)。
+
+- 設定・状態 DB・ログは、パッケージ専用のフォルダー (`%LOCALAPPDATA%\Packages\<パッケージ ファミリー名>\LocalState`) に置きます。はじめて起動したときに exe 版の設定と状態 DB があれば、コピーして引き継ぎます
+- 「Windows にサインインしたら起動する」は、パッケージの StartupTask で登録します
+- Windows App SDK はストアのフレームワーク パッケージを使い、.NET のランタイムは同梱します
+
+作り方とストアへの提出のしかたは [ビルド方法](docs/BuildGuide.md) の「ストア版のパッケージ」にあります。
 
 ## 進み具合
 
@@ -156,8 +171,8 @@ dotnet build src/NoteBridge.App -p:Platform=x64
 - [x] フェーズ 3: トレイ常駐アプリ
 - [ ] フェーズ 4 (任意)
   - [x] IMAP IDLE による即時反映
-  - [ ] 複数のフォルダーと、選んだファイルだけの同期 (サブフォルダー対応の代わり)
-  - [ ] Gmail の OAuth2 対応
+  - [x] 複数のフォルダーと、選んだファイルだけの同期 (サブフォルダー対応の代わり)
+  - [x] ~~Gmail の OAuth2 対応~~ (対応しないことにした。理由は開発指示書の 9 章)
   - [ ] MSIX パッケージ化
 
 ## 制約

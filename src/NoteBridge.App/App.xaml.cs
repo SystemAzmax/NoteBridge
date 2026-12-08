@@ -68,6 +68,9 @@ public partial class App : Application
             return;
         }
 
+        // ストア版をはじめて起動したら、exe 版の設定と状態 DB を引き継ぐ (ログは、ログの準備ができてから出す)
+        var (migrated, migrationError) = MigrateExeData();
+
         // ログには本文と認証情報を出さない (タイトルと UUID まで)
         Log.Logger = new LoggerConfiguration()
             .WriteTo.File(Path.Combine(AppPaths.LogFolder, "app-.log"), rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14)
@@ -76,6 +79,7 @@ public partial class App : Application
         _logger = _loggerFactory.CreateLogger("NoteBridge");
         UnhandledException += (_, e) => _logger.LogError(e.Exception, "処理されなかった例外");
         _logger.LogInformation("起動しました");
+        LogMigration(migrated, migrationError);
 
         _dispatcher = DispatcherQueue.GetForCurrentThread();
         CreateTrayIcon();
@@ -86,6 +90,56 @@ public partial class App : Application
         _controller.SyncFailed += ex => _dispatcher.TryEnqueue(() => NotifyFailure(ex));
 
         _ = StartSyncAsync();
+    }
+
+    /// <summary>ストア版をはじめて起動したら、exe 版の設定と状態 DB をコピーする (開発指示書 9 章のフェーズ 4)</summary>
+    private (IReadOnlyList<string> Copied, Exception? Error) MigrateExeData()
+    {
+        if (!AppPaths.IsPackaged)
+        {
+            return ([], null);
+        }
+        try
+        {
+            var copied = ExeDataMigration.CopyIfNeeded(AppPaths.ExeDataFolder, AppPaths.DataFolder);
+            if (copied.Count > 0)
+            {
+                // 引き継いだ設定の言語にする
+                ApplyLanguageSetting();
+            }
+            return (copied, null);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return ([], ex);
+        }
+    }
+
+    private async void LogMigration(IReadOnlyList<string> copied, Exception? error)
+    {
+        if (error is not null)
+        {
+            _logger.LogWarning(error, "exe 版の設定を引き継げませんでした: {Folder}", AppPaths.ExeDataFolder);
+            return;
+        }
+        if (copied.Count == 0)
+        {
+            return;
+        }
+        _logger.LogInformation("exe 版の設定と状態 DB を引き継ぎました: {Files}", string.Join(", ", copied));
+        try
+        {
+            // Windows の起動時に開始する設定も引き継ぐ (ストア版は StartupTask で登録し直す)
+            if (SettingsStore.Load(AppPaths.SettingsFile).StartWithWindows
+                && await StartupRegistration.ApplyAsync(true) is { } warning)
+            {
+                _logger.LogWarning("Windows の起動時に開始するようにできませんでした: {Reason}", warning);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Windows の起動時に開始する設定を引き継げませんでした");
+        }
     }
 
     // ---- 同期 ----

@@ -14,7 +14,7 @@ The tray app's screens are in English or Japanese (by default, Japanese if the W
 |---|---|
 | [User Guide](docs/UserGuide.md) | How to use the app and troubleshooting |
 | [Privacy Policy](docs/PrivacyPolicy.md) | What information the app handles and where it is stored |
-| [Build Guide](docs/BuildGuide.md) (in Japanese) | App names, version numbers, regenerating the license notices and the icon |
+| [Build Guide](docs/BuildGuide.md) (in Japanese) | App names, version numbers, regenerating the license notices and the icon, the Store package |
 | [Development specification](docs/NoteBridge_開発指示書.md) (in Japanese) | Requirements and design |
 | [Note format](docs/note-format.md) (in Japanese) | The IMAP format of notes and iPhone behavior, verified with real data |
 
@@ -25,20 +25,24 @@ The tray app's screens are in English or Japanese (by default, Japanese if the W
 | `src/NoteBridge.Core` | Sync logic (no UI dependencies): `Sync` / `Notes` / `Conversion` / `Local` / `State` / `Services` |
 | `src/NoteBridge.Cli` | CLI used in phases 0–2 (`notebridge dump` / `sync --once [--dry-run]` / `watch`) |
 | `src/NoteBridge.App` | WinUI 3 notification-area app (phase 3) |
+| `src/NoteBridge.Package` | Project for the Store package (MSIX) (phase 4; build it with Visual Studio) |
 | `tests/NoteBridge.Core.Tests` | Unit tests for Core (xUnit + FluentAssertions) |
 | `tests/NoteBridge.App.Tests` | Unit tests for the app (only the `Services` that can be tested without showing a window) |
 | `tools/notices` | Script that generates the license notices (`ThirdPartyNotices.txt`) |
-| `tools/icon` | Scripts and source image for the exe icon |
+| `tools/icon` | Scripts and source image for the exe icon and the Store package images |
 
 ## Build and Test
 
 Requires the .NET 10 SDK.
 
 ```powershell
-dotnet build NoteBridge.slnx
-dotnet test NoteBridge.slnx --filter "Category!=Imap"
+dotnet build src/NoteBridge.Cli
+dotnet build src/NoteBridge.App -p:Platform=x64
+dotnet test tests/NoteBridge.Core.Tests --filter "Category!=Imap"
+dotnet test tests/NoteBridge.App.Tests -p:Platform=x64
 ```
 
+- The solution (`NoteBridge.slnx`) contains the Store package project (`src/NoteBridge.Package`), which only Visual Studio's MSBuild can build, so build each project separately with `dotnet`. In Visual Studio, you can build the whole solution
 - The app (`NoteBridge.App`) and its tests are built for x64 when the solution platform is Any CPU
 - Tests that connect to a real IMAP server are marked with `[Trait("Category", "Imap")]`. Prepare a test-only IMAP folder and run them manually (`--filter "Category=Imap"`)
   - They write only to the test-only folder `Notes/NoteBridgeTest`
@@ -139,12 +143,23 @@ dotnet build src/NoteBridge.App -p:Platform=x64
 - When there are two or more pairs, you can choose the folder to open from Open sync folder
 - Notifications appear on conflicts, authentication failures, and when read-only notes are found
 - Choose the language in Language in the settings window: Automatic (Windows display language), 日本語, or English. It switches as soon as you save. Conflict file names also follow it (`(iPhone conflict yyyy-MM-dd HHmm)` in English)
-- Turning on "Start when you sign in to Windows" registers the app in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
+- Turning on "Start when you sign in to Windows" registers the app in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (the Store version uses the package's StartupTask)
 - It does not sync at the same time as the CLI's sync / watch. Stop one before using the other
 - Logs are written to `%LOCALAPPDATA%\NoteBridge\logs\app-<date>.log`
 - From App information at the bottom of the settings window, you can open About this app (version), License information, and User guide
 
 For details on each setting and troubleshooting, see the [User Guide](docs/UserGuide.md).
+
+## Phase 4: Store Package
+
+NoteBridge is distributed only through the Microsoft Store. The `NoteBridge.exe` above is the exe version for development.
+The Store package (MSIX) is built with the wapproj in `src/NoteBridge.Package` (requires Visual Studio's MSBuild).
+
+- Settings, state databases, and logs are kept in the package's own folder (`%LOCALAPPDATA%\Packages\<package family name>\LocalState`). The first time it starts, it copies the settings and state databases of the exe version, if any
+- "Start when you sign in to Windows" is registered with the package's StartupTask
+- The Windows App SDK comes from the Store framework package, and the .NET runtime is included in the package
+
+For how to build the package and submit it to the Store, see "ストア版のパッケージ" (Store package) in the [Build Guide](docs/BuildGuide.md) (in Japanese).
 
 ## Progress
 
@@ -154,8 +169,8 @@ For details on each setting and troubleshooting, see the [User Guide](docs/UserG
 - [x] Phase 3: Notification-area app
 - [ ] Phase 4 (optional)
   - [x] Instant updates with IMAP IDLE
-  - [ ] Multiple folders and syncing only selected files (instead of subfolders)
-  - [ ] OAuth2 for Gmail
+  - [x] Multiple folders and syncing only selected files (instead of subfolders)
+  - [x] ~~OAuth2 for Gmail~~ (decided not to support it; see chapter 9 of the development spec for the reasons)
   - [ ] MSIX packaging
 
 ## Limitations

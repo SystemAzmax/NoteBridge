@@ -10,6 +10,10 @@
     <!-- 画面に出す文字列は Resources\Strings.resx (英語) と Strings.ja.resx (日本語)。
          既定 (Strings.resx) を英語にし、日本語以外の言語では英語を出す -->
     <NeutralLanguage>en</NeutralLanguage>
+    <!-- ストア版のパッケージのプロジェクト (wapproj) が RuntimeIdentifier を付けて Core をビルドするため、
+         Windows の RID でも復元しておく。CLI やテストからの参照では RID を引き継がないよう、RID 非依存のままにする -->
+    <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
+    <IsRidAgnostic>true</IsRidAgnostic>
   </PropertyGroup>
 
   <ItemGroup>

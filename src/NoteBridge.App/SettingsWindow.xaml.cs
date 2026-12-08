@@ -303,9 +303,16 @@ public sealed partial class SettingsWindow : Window
 
             // 組のフォルダーを変えると、その組は別の状態 DB になり、初回の同期 (することを確かめてから同期) からやり直す
             SettingsStore.Save(AppPaths.SettingsFile, settings);
-            StartupRegistration.Apply(settings.StartWithWindows);
+            var startupWarning = await StartupRegistration.ApplyAsync(settings.StartWithWindows);
             _logger.LogInformation("設定を保存しました (同期するフォルダー {Count} 組)", settings.Folders.Count);
             Saved?.Invoke();
+            if (startupWarning is not null)
+            {
+                // 保存はできたので、知らせを読んでから閉じてもらう
+                _logger.LogWarning("Windows の起動時に開始するようにできませんでした: {Reason}", startupWarning);
+                ShowMessage(InfoBarSeverity.Warning, startupWarning);
+                return;
+            }
             Close();
         }
         catch (Exception ex)

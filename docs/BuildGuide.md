@@ -10,14 +10,32 @@
 
 | 表示される場所 | 名前を決めているところ | 言語の選び方 |
 | --- | --- | --- |
+| スタートメニュー、タスクバー、設定のアプリ一覧、スタートアップ アプリ（ストア版） | `src\NoteBridge.Package\Strings\<言語>\Resources.resw` の `AppDisplayName` | Windows の言語の設定。日本語が無い場合は、既定の言語（en-US）の名前 |
 | ウィンドウのタイトル、トレイアイコンのツールチップ、メッセージボックスのタイトルと文章、「このアプリについて」 | `src\NoteBridge.Core\Services\AppDisplayName.cs` | アプリの表示言語（設定の Language で決めた `CultureInfo.CurrentUICulture`）が日本語かどうか |
 | ライセンス表示（`ThirdPartyNotices.txt`）の中の名前 | `tools\notices\build-notices.sh` | 常に日本語名 |
 
+- `Package.appxmanifest` の `DisplayName` と `Description` は、`ms-resource:AppDisplayName` のように
+  リソースを参照しています。マニフェストに名前を直接書かないでください。
+- パッケージの既定の言語（wapproj の `DefaultLanguage`）は `en-US` です。
+  日本語と英語以外の言語では、既定の言語の名前（NoteBridge）が使われます。
 - データの保存先のフォルダー名（`%LOCALAPPDATA%\NoteBridge`）、資格情報マネージャーの名前（`NoteBridge:imap:...`）、
-  Mutex やスタートアップの登録の名前、exe の名前などの識別子は、英語名のまま変えません。
+  Mutex やスタートアップの登録の名前（StartupTask の `NoteBridgeStartup` も）、exe の名前、パッケージ名などの識別子は、英語名のまま変えません。
   変えると、既存の設定やデータを読めなくなります。
-- ストア版のパッケージ（MSIX）を作るときは、StoreReleaseKit の README の「3.8 ストア版のパッケージ」に従って、
-  スタートメニューなどに出る名前をパッケージのリソースで切り替え、この節にも書き足します。
+
+### Partner Center での名前の予約
+
+パッケージに入れた名前は、言語ごとに Partner Center で予約済みの名前である必要があります。
+予約していない名前があると、パッケージのアップロードでエラーになります。
+
+1. Partner Center のアプリの **製品管理** → **アプリ名の管理** で、
+   `メモブリッジ` と `NoteBridge` の両方を予約します。
+2. Visual Studio でパッケージのプロジェクト（`NoteBridge.Package`）を右クリックし、
+   **公開** → **アプリケーションをストアと関連付ける** を選びます（予約を足したときは、やり直します）。
+   `Package.StoreAssociation.xml` の予約済みの名前の一覧が更新されます。
+   - 関連付けのあとに `Package.appxmanifest` の `DisplayName` が書き換わっていたら、
+     `ms-resource:AppDisplayName` に戻します。
+3. 申請の **ストア登録情報** で、言語ごとの **製品名** を選びます（日本語はメモブリッジ、英語は NoteBridge）。
+   英語の登録情報を用意しない場合は、**言語の追加と削除** で英語を外せます。
 
 ## 画面の文字列（日本語と英語）
 
@@ -58,8 +76,10 @@
 リリースのときは、ここを上げます。
 
 - 画面では、4 つ目の数字が 0 のときは省いて `1.1.0` のように表示します。
-- ストア版のパッケージを作ったら、`Package.appxmanifest` の `Identity` の `Version`（例: `1.1.0.0`）も同じバージョンにそろえます。
-  ストアに提出するパッケージは、4 つ目の数字（リビジョン）を 0 にする必要があります。
+- ストア版では、「このアプリについて」に `src\NoteBridge.Package\Package.appxmanifest` の `Identity` の `Version`（例: `1.1.0.0`）を表示します。
+  リリースのときは、csproj の `<Version>` と同じバージョンにそろえます。
+  ストアに提出するパッケージは、4 つ目の数字（リビジョン）を 0 にする必要があります
+  （パッケージを作るたびに増えないよう、wapproj の `AppxAutoIncrementPackageRevision` を `False` にしています）。
 
 ## ライセンス表示の更新
 
@@ -91,12 +111,17 @@ NuGet パッケージを追加・更新したときは、このファイルも�
 - パッケージにライセンスファイルが無い MailKit、MimeKit、AngleSharp、Serilog、H.NotifyIcon、Microsoft.Data.Sqlite、SQLitePCLRaw は、
   それぞれのリポジトリ（jstedfast/MailKit、jstedfast/MimeKit、AngleSharp/AngleSharp、serilog/serilog、HavenDV/H.NotifyIcon、dotnet/efcore、ericsink/SQLitePCL.raw）の LICENSE を
   `tools\notices\licenses` に置いて、そこから取っています。
-- .NET のランタイムは配布物に入れていない（自己完結型にしていない）ため、節がありません。
-  自己完結型で発行するようにしたら、StoreReleaseKit のひな形の「.NET ランタイム」の節と付録を足します。
+- ストア版は .NET のランタイムを同梱する（自己完結型。発行プロファイルの `SelfContained`）ため、「.NET 10（.NET ランタイム）」の節と付録 F があります。
+  取り出し元は `microsoft.netcore.app.runtime.win-x64` の `LICENSE.TXT` と `THIRD-PARTY-NOTICES.TXT` です。
+  バージョンは、ストア版のパッケージを作ったときの `src\NoteBridge.App\bin\win-x64\publish\NoteBridge.deps.json` の
+  `runtimepack.Microsoft.NETCore.App.Runtime.win-x64` で確かめます（.NET SDK を更新すると変わります）。
+- ストア版は Windows App SDK をストアのフレームワーク パッケージ（`Microsoft.WindowsAppRuntime.2`）から使い、パッケージには入れていません。
+  開発用の exe 版には入るため、Windows App SDK と Windows ML の節は残しています。
 
-## アイコンの作り直し
+## アイコンとパッケージ画像の作り直し
 
-exe とウィンドウのアイコン（`src\NoteBridge.App\Assets\NoteBridge.ico`。csproj の `ApplicationIcon` で指定）は、
+exe とウィンドウのアイコン（`src\NoteBridge.App\Assets\NoteBridge.ico`。csproj の `ApplicationIcon` で指定）と、
+ストア版のパッケージ画像（`src\NoteBridge.Package\Images` の 67 枚）は、
 元画像 `tools\icon\icon-source.png`（白い背景に青い円と「N」、1024px）から、`tools\icon` のスクリプトで作っています。
 どちらも System.Drawing を使うため、Windows PowerShell 5.1（`powershell`）で実行します。
 
@@ -118,8 +143,85 @@ exe とウィンドウのアイコン（`src\NoteBridge.App\Assets\NoteBridge.ic
    - `NoteBridge.ico`: 16〜256px の 10 サイズを含む ico
    - `preview-small.png`、`preview-large.png`: 確認用のプレビュー
 3. `NoteBridge.ico` を、`src\NoteBridge.App\Assets\NoteBridge.ico` に上書きコピーします。
+4. パッケージ画像を作ります。`src\NoteBridge.Package\Images` の 67 枚が上書きされます。
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File tools\icon\build-package-images.ps1 -MasterPath $env:TEMP\NoteBridgeIcon\icon-master-1024.png -PreviewPath $env:TEMP\NoteBridgeIcon\preview-package.png
+   ```
 
 - 元画像の円の中心と横・縦の半径は、`build-icon.ps1` の引数（`-Cx`、`-Cy`、`-Rx`、`-Ry`）で指定します。
   既定値は `build-icon-source.ps1` で描いた画像のもの（中心 512, 512、半径 440）です。元画像を差し替えるときは、これも合わせて変えます。
 - トレイのアイコン（状態ごとの色の丸）は、ico ではなく `App.xaml.cs` の `StatusIcon` で描いています。
-- ストア版のパッケージ画像は、ストア版のパッケージを作るときに、StoreReleaseKit の `build-package-images.ps1` で作ります。
+- 画像の種類や大きさを変えたときは、`Package.appxmanifest` の指定も合わせて確認してください。
+
+## ストア版のパッケージ
+
+メモブリッジは Microsoft Store だけで配布します（開発指示書 9 章のフェーズ 4）。
+ストア版のパッケージ（MSIX）は、`src\NoteBridge.Package\NoteBridge.Package.wapproj` で作ります。
+wapproj は Visual Studio の MSBuild が必要で、`dotnet build` ではビルドできません
+（そのため、README のビルドとテストのコマンドは、ソリューションではなくプロジェクトごとに指定しています）。
+
+### 作りのあらまし
+
+| ファイル | 役割 |
+| --- | --- |
+| `src\NoteBridge.Package\Package.appxmanifest` | パッケージの名前・発行元・バージョン、表示名（`ms-resource:`）、StartupTask、権限（`runFullTrust` だけ） |
+| `src\NoteBridge.Package\Strings\<言語>\Resources.resw` | スタートメニューなどに出る表示名と説明（日本語と英語） |
+| `src\NoteBridge.Package\Images` | パッケージ画像（「アイコンとパッケージ画像の作り直し」で作る） |
+| `src\NoteBridge.App\Properties\PublishProfiles\win-<プラットフォーム>.pubxml` | wapproj がアプリをビルドするときの発行プロファイル |
+
+- アプリの csproj の既定は、開発用の exe 版（`WindowsPackageType` が `None`、Windows App SDK を同梱）です。
+  wapproj は発行プロファイル `win-*.pubxml` を付けてアプリをビルドし、そこでストア版の設定に上書きします。
+  発行プロファイルは csproj の本体より後に読まれるため、csproj の値より優先されます。
+
+  | プロパティ | ストア版の値 | 役割 |
+  | --- | --- | --- |
+  | `WindowsPackageType` | 空 | パッケージありで動かす（exe 版の `None` を消す） |
+  | `WindowsAppSDKSelfContained` | `false` | Windows App SDK はストアのフレームワーク パッケージを使い、同梱しない |
+  | `SelfContained` | `true` | .NET のランタイムを同梱する（ストアには .NET 10 のフレームワーク パッケージが無い） |
+
+- Core は wapproj から `RuntimeIdentifier` を付けてビルドされるため、Core の csproj に `RuntimeIdentifiers` を書いています。
+- `*.pubxml` は `.gitignore` で無視される設定のため、発行プロファイルは `git add -f` で追加しています。
+
+### ストア版だけの動き
+
+- **データの場所**: 設定・状態 DB・ログは、パッケージ専用のフォルダー
+  `%LOCALAPPDATA%\Packages\<パッケージ ファミリー名>\LocalState` に置きます（`AppPaths.DataFolder`）。
+  パッケージありのアプリが `%LOCALAPPDATA%\NoteBridge` に書くと、パッケージ専用の別の場所に振り替えられ、
+  エクスプローラーで「ログを開く」と空に見えるためです。アンインストールすると消えます。
+- **exe 版からの引き継ぎ**: ストア版をはじめて起動したとき、ストア版に設定が無く、`%LOCALAPPDATA%\NoteBridge` に exe 版の設定があれば、
+  設定と状態 DB をコピーします（`ExeDataMigration`。ログはコピーせず、exe 版のファイルは残します）。
+  アプリパスワードは資格情報マネージャーにあり、どちらの版からも読めます。
+- **Windows の起動時に開始**: HKCU の Run キーではなく、マニフェストの StartupTask（`NoteBridgeStartup`、はじめはオフ）を使います（`StartupRegistration`）。
+  利用者がタスク マネージャーなどでオフにしていると、アプリからはオンにできないため、設定画面に知らせを出します。
+- CLI はストア版に入れません。CLI は exe 版と同じ `%LOCALAPPDATA%\NoteBridge` を使います。
+
+### Visual Studio で動かす
+
+1. `NoteBridge.slnx` を Visual Studio で開き、`NoteBridge.Package` をスタートアップ プロジェクトにします。
+2. プラットフォームを `x64` にして、デバッグ実行します。パッケージが登録され、ストア版として起動します。
+   - 「このアプリについて」に「ストア版」と `Package.appxmanifest` のバージョンが出ます。
+   - データは `%LOCALAPPDATA%\Packages\<パッケージ ファミリー名>\LocalState` にできます。
+     ファミリー名は PowerShell の `Get-AppxPackage *NoteBridge*` の `PackageFamilyName` で確かめられます。
+   - ストアと関連付けるとパッケージ名が変わるため、データの場所も変わります。
+3. 開発用の exe 版（`NoteBridge.App` を直接デバッグ実行したもの）とストア版は、同時には起動できません（多重起動の防止）。
+
+コマンドラインで作るときは、Visual Studio の MSBuild を使います（開発者用 PowerShell など）。
+
+```powershell
+msbuild src\NoteBridge.Package\NoteBridge.Package.wapproj -restore -p:Configuration=Release -p:Platform=x64 -p:AppxBundle=Never
+```
+
+`src\NoteBridge.Package\AppPackages` に msix ができます（署名していないため、そのままではインストールできません）。
+
+### ストアに提出する
+
+1. 「Partner Center での名前の予約」の手順で、名前を予約し、ストアと関連付けます。
+   `Package.appxmanifest` の `Identity` の `Name` と `Publisher`（今は仮の `SystemAzmax.NoteBridge` と `CN=SystemAzmax`）が
+   Partner Center の値に書き換わり、`Package.StoreAssociation.xml` ができます。
+   wapproj に `<None Include="Package.StoreAssociation.xml" />` が足されていることを確かめ、3 つともコミットします。
+2. **公開** → **アプリ パッケージの作成** で、x86・x64・ARM64 のバンドル（`.msixupload`）を作ります。
+   設定は wapproj に保存済みです（`AppxBundlePlatforms`、`GenerateTestArtifacts`、`AppxAutoIncrementPackageRevision`）。
+3. Windows アプリ認定キットで検証し、Partner Center に提出します。手順は StoreReleaseKit の `NewAppGuide.md` にあります。
+   `runFullTrust` は制限付きの権限なので、申請の「申請オプション」で使う理由（タスクトレイに常駐し、利用者が選んだフォルダーのファイルを同期するデスクトップ アプリのため）を書きます。
+

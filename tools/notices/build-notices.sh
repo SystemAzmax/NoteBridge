@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # ThirdPartyNotices.txt を、NuGet パッケージ付属のライセンスファイルなどから作成する。
-# NuGet パッケージを更新したら、下のバージョンを書き換えてから実行する
+# NuGet パッケージや .NET のランタイムを更新したら、下のバージョンを書き換えてから実行する
 # （詳しくは docs/BuildGuide.md の「ライセンス表示の更新」を参照）。
 #
 # 使い方（Git Bash で、リポジトリのフォルダーから実行する）:
@@ -55,14 +55,15 @@ section() {
      Microsoft.Extensions.Options 10.0.0、Microsoft.Extensions.Primitives 10.0.0、
      Microsoft.Win32.SystemEvents 10.0.0、System.Drawing.Common 10.0.0、
      System.Numerics.Tensors 9.0.0) - MIT License
- 10. Microsoft Edge WebView2 SDK 1.0.3719.77 - BSD 3-Clause 形式のライセンス
- 11. Windows App SDK 2.7.0（WinUI などの部品）- Microsoft ソフトウェア ライセンス条項
- 12. Windows ML (Microsoft.Windows.AI.MachineLearning 2.5.96) - Microsoft ソフトウェア ライセンス条項
- 13. Windows SDK の .NET 向けプロジェクション (Microsoft.Windows.SDK.NET.Ref 10.0.19041.57)
+ 10. .NET 10（.NET ランタイム 10.0.13。ストア版に同梱）- MIT License
+ 11. Microsoft Edge WebView2 SDK 1.0.3719.77 - BSD 3-Clause 形式のライセンス
+ 12. Windows App SDK 2.7.0（WinUI などの部品）- Microsoft ソフトウェア ライセンス条項
+ 13. Windows ML (Microsoft.Windows.AI.MachineLearning 2.5.96) - Microsoft ソフトウェア ライセンス条項
+ 14. Windows SDK の .NET 向けプロジェクション (Microsoft.Windows.SDK.NET.Ref 10.0.19041.57)
      - Microsoft ソフトウェア ライセンス条項
 
 付録として、.NET のライブラリ、Microsoft Edge WebView2 SDK、Windows App SDK、
-Windows ML に含まれるサードパーティのソフトウェアの表示を、
+Windows ML、.NET のランタイムに含まれるサードパーティのソフトウェアの表示を、
 各ソフトウェアに付属のファイルから原文のまま記載します。
 
   付録 A. .NET のライブラリ (dotnet/runtime) - THIRD-PARTY-NOTICES.TXT
@@ -70,6 +71,7 @@ Windows ML に含まれるサードパーティのソフトウェアの表示を
   付録 C. Microsoft Edge WebView2 SDK - NOTICE.txt
   付録 D. Windows App SDK - NOTICE.txt
   付録 E. Windows ML - ThirdPartyNotices.txt
+  付録 F. .NET のランタイム - THIRD-PARTY-NOTICES.TXT
 EOF
 
   # パッケージにライセンスファイルが無いものは、リポジトリの LICENSE を tools/notices/licenses に置いている
@@ -107,17 +109,22 @@ EOF
   section "9. .NET Libraries (Microsoft.Extensions.*, Microsoft.Win32.SystemEvents, System.Drawing.Common, System.Numerics.Tensors) - MIT License"
   emit_file "$P/system.drawing.common/10.0.0/LICENSE.TXT"
 
-  section "10. Microsoft Edge WebView2 SDK 1.0.3719.77 - BSD 3-Clause style license"
+  # ストア版は .NET のランタイムを同梱する (自己完結型)。バージョンは、発行したフォルダーの NoteBridge.deps.json の
+  # runtimepack.Microsoft.NETCore.App.Runtime.win-x64 で確かめる
+  section "10. .NET 10 (.NET Runtime 10.0.13) - MIT License"
+  emit_file "$P/microsoft.netcore.app.runtime.win-x64/10.0.13/LICENSE.TXT"
+
+  section "11. Microsoft Edge WebView2 SDK 1.0.3719.77 - BSD 3-Clause style license"
   emit_file "$P/microsoft.web.webview2/1.0.3719.77/LICENSE.txt"
 
-  section "11. Windows App SDK 2.7.0 - Microsoft Software License Terms"
+  section "12. Windows App SDK 2.7.0 - Microsoft Software License Terms"
   cat <<'EOF'
 Copyright (c) Microsoft Corporation. All rights reserved.
 Redistributed under the Microsoft Software License Terms for Microsoft Windows App SDK.
 Third-party notices for the Windows App SDK are included in Appendix D.
 EOF
 
-  section "12. Windows ML (Microsoft.Windows.AI.MachineLearning 2.5.96) - Microsoft Software License Terms"
+  section "13. Windows ML (Microsoft.Windows.AI.MachineLearning 2.5.96) - Microsoft Software License Terms"
   cat <<'EOF'
 Copyright (c) Microsoft Corporation. All rights reserved.
 Redistributed under the Microsoft Software License Terms for Microsoft Windows ML Runtime.
@@ -125,7 +132,7 @@ Third-party notices for Windows ML (including ONNX Runtime) are included in Appe
 EOF
 
   # 見出しのバージョンは、src/NoteBridge.App/obj/project.assets.json の Microsoft.Windows.SDK.NET.Ref で確かめる
-  section "13. Windows SDK .NET Projection (Microsoft.Windows.SDK.NET.Ref 10.0.19041.57) - Microsoft Software License Terms"
+  section "14. Windows SDK .NET Projection (Microsoft.Windows.SDK.NET.Ref 10.0.19041.57) - Microsoft Software License Terms"
   cat <<'EOF'
 Copyright (c) Microsoft Corporation. All rights reserved.
 Redistributed under the Microsoft Software License Terms for the Windows SDK.
@@ -147,4 +154,7 @@ EOF
 
   section "付録 E. Windows ML - ThirdPartyNotices.txt"
   emit_file "$P/microsoft.windows.ai.machinelearning/2.5.96/ThirdPartyNotices.txt"
+
+  section "付録 F. .NET Runtime - THIRD-PARTY-NOTICES.TXT"
+  emit_file "$P/microsoft.netcore.app.runtime.win-x64/10.0.13/THIRD-PARTY-NOTICES.TXT"
 } | sed 's/$/\r/' > "$OUT"  # Windows で開くファイルのため、改行を CRLF にして書き出す

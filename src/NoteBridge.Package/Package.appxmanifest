@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!-- ストア版のパッケージ (開発指示書 9 章のフェーズ 4)。
+     Identity の Name と Publisher は仮の値。Partner Center でアプリ名を予約したら、Visual Studio の
+     「公開」→「アプリケーションをストアと関連付ける」で書き換わる (docs/BuildGuide.md の「ストア版のパッケージ」) -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop rescap">
+
+  <Identity
+    Name="SystemAzmax.NoteBridge"
+    Publisher="CN=SystemAzmax"
+    Version="1.0.0.0" />
+
+  <Properties>
+    <!-- 表示名と説明は Strings\<言語>\Resources.resw にある。日本語は「メモブリッジ」、それ以外は「NoteBridge」 -->
+    <DisplayName>ms-resource:AppDisplayName</DisplayName>
+    <PublisherDisplayName>あずま屋</PublisherDisplayName>
+    <Logo>Images\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26226.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="x-generate"/>
+  </Resources>
+
+  <Applications>
+    <Application Id="App"
+      Executable="$targetnametoken$.exe"
+      EntryPoint="$targetentrypoint$">
+      <uap:VisualElements
+        DisplayName="ms-resource:AppDisplayName"
+        Description="ms-resource:AppDescription"
+        BackgroundColor="transparent"
+        Square150x150Logo="Images\Square150x150Logo.png"
+        Square44x44Logo="Images\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Images\Wide310x150Logo.png" />
+        <uap:SplashScreen Image="Images\SplashScreen.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- 設定の「Windows の起動時に開始する」(StartupRegistration.cs)。
+             パッケージから HKCU の Run キーに書いても効かないため、StartupTask を使う。はじめはオフ。
+             Executable は Application の $targetnametoken$ と違って置き換わらないので、パッケージの中の場所を書く -->
+        <desktop:Extension
+          Category="windows.startupTask"
+          Executable="NoteBridge.App\NoteBridge.exe"
+          EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="NoteBridgeStartup" Enabled="false" DisplayName="ms-resource:AppDisplayName" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <!-- デスクトップ アプリとして動かすために必要 (制限付きの権限で、ストアの審査の対象になる) -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

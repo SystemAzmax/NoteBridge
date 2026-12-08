@@ -20,6 +20,13 @@
       <Platform Solution="*|x64" Project="x64" />
       <Platform Solution="*|x86" Project="x86" />
     </Project>
+    <Project Path="src/NoteBridge.Package/NoteBridge.Package.wapproj" Type="c7167f0d-bc9f-4e6e-afe1-012c56b48db5">
+      <Platform Solution="*|Any CPU" Project="x64" />
+      <Platform Solution="*|ARM64" Project="ARM64" />
+      <Platform Solution="*|x64" Project="x64" />
+      <Platform Solution="*|x86" Project="x86" />
+      <Deploy />
+    </Project>
     <Project Path="src/NoteBridge.Cli/NoteBridge.Cli.csproj" />
     <Project Path="src/NoteBridge.Core/NoteBridge.Core.csproj" />
   </Folder>

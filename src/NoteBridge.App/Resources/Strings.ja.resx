@@ -377,4 +377,10 @@ URL: {0}
   <data name="DialogOk" xml:space="preserve">
     <value>OK</value>
   </data>
+  <data name="StartupDisabledByUser" xml:space="preserve">
+    <value>設定は保存しましたが、Windows の起動時に開始できません。スタートアップ アプリ (タスク マネージャー、または「設定」→「アプリ」→「スタートアップ」) でオフにされています。そこでオンにしてください。</value>
+  </data>
+  <data name="StartupDisabledByPolicy" xml:space="preserve">
+    <value>設定は保存しましたが、組織のポリシーでオフにされているため、Windows の起動時に開始できません。</value>
+  </data>
 </root>

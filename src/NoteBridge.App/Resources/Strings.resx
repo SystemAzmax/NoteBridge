@@ -387,4 +387,10 @@ Details: {1}</value>
   <data name="DialogOk" xml:space="preserve">
     <value>OK</value>
   </data>
+  <data name="StartupDisabledByUser" xml:space="preserve">
+    <value>Settings were saved, but NoteBridge cannot start when Windows starts because it is turned off in Startup apps (Task Manager or Settings > Apps > Startup). Turn it on there.</value>
+  </data>
+  <data name="StartupDisabledByPolicy" xml:space="preserve">
+    <value>Settings were saved, but NoteBridge cannot start when Windows starts because your organization's policy turns it off.</value>
+  </data>
 </root>

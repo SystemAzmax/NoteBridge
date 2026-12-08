@@ -26,7 +26,7 @@ The app's screens are in English or Japanese. By default, the app uses English u
 
 ### Start the App
 
-Double-click `NoteBridge.exe`.
+Install NoteBridge from the Microsoft Store, and start it from **NoteBridge** on the Start menu.
 The app normally shows no window; it shows only an icon in the notification area.
 The first time you start it, there are no settings yet, so the Settings window opens.
 
@@ -190,6 +190,11 @@ Fix the file and save it; the note becomes one again.
 While you edit a note, your iPhone saves a new version every few seconds and only removes the label from the old version, so old versions remain in All Mail. This is how the iPhone works, and Gmail settings cannot prevent it.
 NoteBridge never touches mail outside the folder it syncs, so it does not clean them up.
 
+### NoteBridge doesn't start when I sign in to Windows
+
+If a message says that NoteBridge is turned off in startup apps when you turn on **Start when you sign in to Windows** in **Settings** and select **Save**,
+turn NoteBridge on in Startup apps in Task Manager, or in Windows Settings > Apps > Startup.
+
 ### I want to see what the sync is doing
 
 Select **Open logs** in the menu to open the log folder. There is one file per day (`app-date.log`).
@@ -197,12 +202,12 @@ A log includes the locations of synced files, note titles, and error details. It
 
 ## 4. Uninstall
 
-Exit NoteBridge with **Exit** in the menu, and then delete the folder where you put `NoteBridge.exe`.
-If you turned on **Start when you sign in to Windows**, turn it off and select **Save** before deleting.
+Exit NoteBridge with **Exit** in the menu, and then right-click **NoteBridge** on the Start menu and select **Uninstall**
+(you can also uninstall it from Settings > Apps > Installed apps).
+Settings, the mapping between files and notes, and logs (the `LocalState` folder in NoteBridge's package folder (its name contains `NoteBridge_`) in `%LOCALAPPDATA%\Packages`) are deleted when you uninstall the app.
 
-The following information remains after you delete the folder. Delete it manually if you don't need it.
+The following information remains after you uninstall the app. Delete it manually if you don't need it.
 
-- Settings, the mapping between files and notes, and logs: the `%LOCALAPPDATA%\NoteBridge` folder
 - The app password: `NoteBridge:imap:<address>@imap.gmail.com` under Windows Credentials in Windows Credential Manager
 - Previous versions of files and files of notes deleted on your iPhone: the `.notebridge` folder inside the sync folder
 

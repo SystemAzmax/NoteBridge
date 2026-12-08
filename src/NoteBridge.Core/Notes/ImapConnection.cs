@@ -32,7 +32,7 @@ public static class ImapConnection
         try
         {
             await client.ConnectAsync(imap.Host, imap.Port, SecureSocketOptions.SslOnConnect, timer.Token);
-            // アプリパスワードで認証する (OAuth2 はフェーズ 4)
+            // アプリパスワードで認証する (OAuth2 には対応しない。開発指示書 9 章のフェーズ 4)
             client.AuthenticationMechanisms.Remove("XOAUTH2");
             client.AuthenticationMechanisms.Remove("OAUTHBEARER");
             await client.AuthenticateAsync(new NetworkCredential(imap.UserName, password), timer.Token);
