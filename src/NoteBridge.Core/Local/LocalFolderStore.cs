@@ -61,22 +61,20 @@ public sealed class LocalFolderStore
     }
 
     /// <summary>同期の対象にするファイルか (拡張子と除外の規則、開発指示書 6.1)</summary>
-    public bool IsTarget(FileInfo file)
+    public bool IsTarget(FileInfo file) => IsTargetName(file.Name) && !file.Attributes.HasFlag(FileAttributes.Hidden);
+
+    /// <summary>ファイル名だけで判断できる範囲で、同期の対象にするファイルか (削除されたファイルの監視イベントにも使う)</summary>
+    public bool IsTargetName(string name)
     {
-        if (!_extensions.Contains(file.Extension))
+        if (!_extensions.Contains(Path.GetExtension(name)))
         {
             return false;
         }
-        var name = file.Name;
         if (name.StartsWith('~') || name.StartsWith(".~lock", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
-        if (FileNameGenerator.IsConflictFile(name))
-        {
-            return false;
-        }
-        return !file.Attributes.HasFlag(FileAttributes.Hidden);
+        return !FileNameGenerator.IsConflictFile(name);
     }
 
     public bool Exists(string relativePath) => File.Exists(FullPath(relativePath));

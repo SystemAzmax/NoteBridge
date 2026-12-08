@@ -42,6 +42,47 @@ public sealed class NoteBridgeSettings
 
     /// <summary>変更内容をログに出すだけで、ファイルにもメモにも書き込まない</summary>
     public bool DryRun { get; set; }
+
+    /// <summary>定期同期の間隔 (下限の 15 秒を下回らない)</summary>
+    public TimeSpan PollInterval => TimeSpan.FromSeconds(Math.Max(MinPollIntervalSeconds, PollIntervalSeconds));
+
+    /// <summary>同期できる設定かを確かめ、問題を返す (無ければ空)</summary>
+    public IReadOnlyList<string> Validate()
+    {
+        var errors = new List<string>();
+        if (string.IsNullOrWhiteSpace(LocalFolder))
+        {
+            errors.Add("LocalFolder (同期するフォルダー) が設定されていません。");
+        }
+        else if (!Directory.Exists(LocalFolder))
+        {
+            errors.Add($"LocalFolder のフォルダーがありません: {LocalFolder}");
+        }
+        if (Extensions.Count == 0)
+        {
+            errors.Add("Extensions (同期する拡張子) が空です。");
+        }
+        if (!Extensions.Any(e => string.Equals(e.TrimStart('.'), NewFileExtension.TrimStart('.'), StringComparison.OrdinalIgnoreCase)))
+        {
+            errors.Add($"NewFileExtension ({NewFileExtension}) が Extensions に含まれていません。");
+        }
+        if (string.IsNullOrWhiteSpace(Imap.UserName))
+        {
+            errors.Add("Imap.UserName (Gmail のアドレス) が設定されていません。");
+        }
+        if (string.IsNullOrWhiteSpace(Imap.Folder))
+        {
+            errors.Add("Imap.Folder (同期する IMAP フォルダー) が設定されていません。");
+        }
+        return errors;
+    }
+
+    /// <summary>
+    /// 同期対象 (ローカルフォルダーと IMAP フォルダー) を表す文字列。
+    /// 状態 DB に記録し、設定が変わったときに別の対象の状態で同期しないようにする。
+    /// </summary>
+    public string DescribeSyncTarget() =>
+        $"{Path.GetFullPath(LocalFolder).TrimEnd('\\', '/')}|{Imap.UserName.Trim()}@{Imap.Host.Trim()}:{Imap.Port}/{Imap.Folder.Trim()}".ToLowerInvariant();
 }
 
 /// <summary>メモを保存している Gmail の IMAP の接続先</summary>

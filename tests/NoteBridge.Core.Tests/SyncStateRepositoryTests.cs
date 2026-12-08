@@ -46,4 +46,19 @@ public sealed class SyncStateRepositoryTests : IDisposable
         a.LastSyncedAt.Should().Be(syncedAt);
         entries.Single(e => e.NoteUuid == "B").ImapUid.Should().BeNull();
     }
+
+    [Fact]
+    public void メタ情報は無ければnullで_書いた値を読み直せる()
+    {
+        var path = _folder.File("state.db");
+        using (var repository = new SyncStateRepository(path))
+        {
+            repository.GetMeta(SyncStateRepository.SyncTargetKey).Should().BeNull();
+            repository.SetMeta(SyncStateRepository.SyncTargetKey, "一");
+            repository.SetMeta(SyncStateRepository.SyncTargetKey, "二");
+        }
+
+        using var reopened = new SyncStateRepository(path);
+        reopened.GetMeta(SyncStateRepository.SyncTargetKey).Should().Be("二");
+    }
 }

@@ -1,6 +1,8 @@
+using System.Net.Sockets;
 using MailKit;
 using MailKit.Net.Imap;
 using MailKit.Search;
+using MailKit.Security;
 using Microsoft.Extensions.Logging;
 using MimeKit;
 using MimeKit.Utils;
@@ -11,13 +13,14 @@ namespace NoteBridge.Core.Notes;
 /// Gmail の IMAP のフォルダーに置いたメモ (開発指示書 5 章)。
 /// 読み書きするのはコンストラクターで指定した 1 つのフォルダーだけで、ほかには古い版をゴミ箱 (SPECIAL-USE の \Trash) へ移すことしかしない。
 /// メッセージを完全に削除する処理 (EXPUNGE など) は持たない。
+/// 接続が切れた・認証できないときは <see cref="NoteStoreConnectionException"/> を投げる。
 /// </summary>
 public sealed class ImapNoteStore : IMailNoteStore
 {
     private static readonly HeaderSet SummaryHeaders = new(
         [NoteMessage.TypeHeader, NoteMessage.UuidHeader, NoteMessage.CreatedDateHeader, "Date"]);
 
-    private readonly ImapClient _client;
+    private readonly Func<CancellationToken, Task<ImapClient>> _getClient;
     private readonly string _folderName;
     private readonly string _fromAddress;
     private readonly ILogger _logger;
@@ -27,8 +30,19 @@ public sealed class ImapNoteStore : IMailNoteStore
     /// <param name="folderName">同期対象の IMAP フォルダー (例: Notes/NoteBridgeTest)</param>
     /// <param name="fromAddress">アカウントのメールアドレス (新しく作るメモの From)</param>
     public ImapNoteStore(ImapClient client, string folderName, string fromAddress, ILogger logger, TimeProvider? time = null)
+        : this(_ => Task.FromResult(client ?? throw new ArgumentNullException(nameof(client))), folderName, fromAddress, logger, time)
     {
-        _client = client ?? throw new ArgumentNullException(nameof(client));
+    }
+
+    /// <param name="provider">接続が切れていれば接続し直すもの</param>
+    public ImapNoteStore(ImapClientProvider provider, string folderName, string fromAddress, ILogger logger, TimeProvider? time = null)
+        : this((provider ?? throw new ArgumentNullException(nameof(provider))).GetClientAsync, folderName, fromAddress, logger, time)
+    {
+    }
+
+    private ImapNoteStore(Func<CancellationToken, Task<ImapClient>> getClient, string folderName, string fromAddress, ILogger logger, TimeProvider? time)
+    {
+        _getClient = getClient;
         ArgumentException.ThrowIfNullOrWhiteSpace(folderName);
         ArgumentException.ThrowIfNullOrWhiteSpace(fromAddress);
         if (folderName.Equals("INBOX", StringComparison.OrdinalIgnoreCase) || folderName.StartsWith("[Gmail]", StringComparison.OrdinalIgnoreCase))
@@ -41,88 +55,113 @@ public sealed class ImapNoteStore : IMailNoteStore
         _time = time ?? TimeProvider.System;
     }
 
-    public async Task<IReadOnlyList<RemoteNoteInfo>> ListAsync(CancellationToken cancellationToken = default)
-    {
-        var folder = await OpenAsync(FolderAccess.ReadOnly, cancellationToken);
-        if (folder.Count == 0)
+    public Task<IReadOnlyList<RemoteNoteInfo>> ListAsync(CancellationToken cancellationToken = default) =>
+        RunAsync<IReadOnlyList<RemoteNoteInfo>>(async client =>
         {
-            return [];
-        }
+            var folder = await OpenAsync(client, FolderAccess.ReadOnly, cancellationToken);
+            if (folder.Count == 0)
+            {
+                return [];
+            }
 
-        var request = new FetchRequest(MessageSummaryItems.UniqueId) { Headers = SummaryHeaders };
-        var summaries = await folder.FetchAsync(0, -1, request, cancellationToken);
-        var notes = new List<RemoteNoteInfo>();
-        var versions = summaries
-            .Where(s => s.Headers is not null && IsNote(s.Headers))
-            .GroupBy(s => NoteMessage.NormalizeUuid(s.Headers![NoteMessage.UuidHeader]!));
-        foreach (var group in versions)
+            var request = new FetchRequest(MessageSummaryItems.UniqueId) { Headers = SummaryHeaders };
+            var summaries = await folder.FetchAsync(0, -1, request, cancellationToken);
+            var notes = new List<RemoteNoteInfo>();
+            var versions = summaries
+                .Where(s => s.Headers is not null && IsNote(s.Headers))
+                .GroupBy(s => NoteMessage.NormalizeUuid(s.Headers![NoteMessage.UuidHeader]!));
+            foreach (var group in versions)
+            {
+                // 最新の版: Date が新しいもの、同じなら UID が大きいもの
+                var ordered = group
+                    .OrderByDescending(s => ParseDate(s.Headers!["Date"]) ?? DateTimeOffset.MinValue)
+                    .ThenByDescending(s => s.UniqueId.Id)
+                    .ToList();
+                var latest = ordered[0];
+                notes.Add(new RemoteNoteInfo(
+                    group.Key,
+                    latest.UniqueId.Id,
+                    folder.UidValidity,
+                    ordered.Skip(1).Select(s => s.UniqueId.Id).ToList(),
+                    ParseDate(latest.Headers![NoteMessage.CreatedDateHeader])));
+            }
+            return notes;
+        }, cancellationToken);
+
+    public Task<NoteContent> GetAsync(RemoteNoteInfo note, CancellationToken cancellationToken = default) =>
+        RunAsync(async client =>
         {
-            // 最新の版: Date が新しいもの、同じなら UID が大きいもの
-            var ordered = group
-                .OrderByDescending(s => ParseDate(s.Headers!["Date"]) ?? DateTimeOffset.MinValue)
-                .ThenByDescending(s => s.UniqueId.Id)
-                .ToList();
-            var latest = ordered[0];
-            notes.Add(new RemoteNoteInfo(
-                group.Key,
-                latest.UniqueId.Id,
-                folder.UidValidity,
-                ordered.Skip(1).Select(s => s.UniqueId.Id).ToList(),
-                ParseDate(latest.Headers![NoteMessage.CreatedDateHeader])));
-        }
-        return notes;
-    }
+            var folder = await OpenAsync(client, FolderAccess.ReadOnly, cancellationToken);
+            EnsureSameUidValidity(folder, note);
+            // BODY.PEEK[] で取るので既読の状態は変わらない
+            using var message = await folder.GetMessageAsync(new UniqueId(note.UidValidity, note.Uid), cancellationToken);
+            return NoteMessage.Parse(message);
+        }, cancellationToken);
 
-    public async Task<NoteContent> GetAsync(RemoteNoteInfo note, CancellationToken cancellationToken = default)
-    {
-        var folder = await OpenAsync(FolderAccess.ReadOnly, cancellationToken);
-        EnsureSameUidValidity(folder, note);
-        // BODY.PEEK[] で取るので既読の状態は変わらない
-        using var message = await folder.GetMessageAsync(new UniqueId(note.UidValidity, note.Uid), cancellationToken);
-        return NoteMessage.Parse(message);
-    }
-
-    public async Task<RemoteNoteInfo> CreateAsync(string text, CancellationToken cancellationToken = default)
-    {
-        var uuid = Guid.NewGuid().ToString("D").ToUpperInvariant();
-        var now = _time.GetLocalNow();
-        var folder = await OpenAsync(FolderAccess.ReadWrite, cancellationToken);
-        var uid = await AppendAsync(folder, uuid, text, now, now, cancellationToken);
-        _logger.LogInformation("メモを作りました: {Uuid} (UID {Uid})", uuid, uid);
-        return new RemoteNoteInfo(uuid, uid, folder.UidValidity, [], now);
-    }
-
-    public async Task<RemoteNoteInfo> UpdateAsync(RemoteNoteInfo note, string text, CancellationToken cancellationToken = default)
-    {
-        var folder = await OpenAsync(FolderAccess.ReadWrite, cancellationToken);
-        EnsureSameUidValidity(folder, note);
-
-        // 一覧を取ったあとに iPhone で新しい版が追加されていたら、上書きせずに次の同期に回す
-        var current = await folder.SearchAsync(SearchQuery.HeaderContains(NoteMessage.UuidHeader, note.Uuid), cancellationToken);
-        var known = note.AllUids.ToHashSet();
-        if (current.Any(u => !known.Contains(u.Id)))
+    public Task<RemoteNoteInfo> CreateAsync(string text, CancellationToken cancellationToken = default) =>
+        RunAsync(async client =>
         {
-            throw new RemoteNoteChangedException(note.Uuid);
+            var uuid = Guid.NewGuid().ToString("D").ToUpperInvariant();
+            var now = _time.GetLocalNow();
+            var folder = await OpenAsync(client, FolderAccess.ReadWrite, cancellationToken);
+            var uid = await AppendAsync(folder, uuid, text, now, now, cancellationToken);
+            _logger.LogInformation("メモを作りました: {Uuid} (UID {Uid})", uuid, uid);
+            return new RemoteNoteInfo(uuid, uid, folder.UidValidity, [], now);
+        }, cancellationToken);
+
+    public Task<RemoteNoteInfo> UpdateAsync(RemoteNoteInfo note, string text, CancellationToken cancellationToken = default) =>
+        RunAsync(async client =>
+        {
+            var folder = await OpenAsync(client, FolderAccess.ReadWrite, cancellationToken);
+            EnsureSameUidValidity(folder, note);
+
+            // 一覧を取ったあとに iPhone で新しい版が追加されていたら、上書きせずに次の同期に回す
+            var current = await folder.SearchAsync(SearchQuery.HeaderContains(NoteMessage.UuidHeader, note.Uuid), cancellationToken);
+            var known = note.AllUids.ToHashSet();
+            if (current.Any(u => !known.Contains(u.Id)))
+            {
+                throw new RemoteNoteChangedException(note.Uuid);
+            }
+
+            var now = _time.GetLocalNow();
+            var uid = await AppendAsync(folder, note.Uuid, text, note.CreatedAt ?? now, now, cancellationToken);
+            await MoveToTrashAsync(client, folder, note.AllUids, cancellationToken);
+            _logger.LogInformation("メモを更新しました: {Uuid} (UID {OldUid} → {Uid})", note.Uuid, note.Uid, uid);
+            return new RemoteNoteInfo(note.Uuid, uid, folder.UidValidity, [], note.CreatedAt ?? now);
+        }, cancellationToken);
+
+    public Task TrashAsync(RemoteNoteInfo note, CancellationToken cancellationToken = default) =>
+        RunAsync(async client =>
+        {
+            var folder = await OpenAsync(client, FolderAccess.ReadWrite, cancellationToken);
+            EnsureSameUidValidity(folder, note);
+            await MoveToTrashAsync(client, folder, note.AllUids, cancellationToken);
+            _logger.LogInformation("メモをゴミ箱へ移しました: {Uuid}", note.Uuid);
+            return true;
+        }, cancellationToken);
+
+    /// <summary>接続を取り、接続まわりの失敗を <see cref="NoteStoreConnectionException"/> にして投げ直す</summary>
+    private async Task<T> RunAsync<T>(Func<ImapClient, Task<T>> action, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var client = await _getClient(cancellationToken);
+            return await action(client);
         }
-
-        var now = _time.GetLocalNow();
-        var uid = await AppendAsync(folder, note.Uuid, text, note.CreatedAt ?? now, now, cancellationToken);
-        await MoveToTrashAsync(folder, note.AllUids, cancellationToken);
-        _logger.LogInformation("メモを更新しました: {Uuid} (UID {OldUid} → {Uid})", note.Uuid, note.Uid, uid);
-        return new RemoteNoteInfo(note.Uuid, uid, folder.UidValidity, [], note.CreatedAt ?? now);
+        catch (AuthenticationException ex)
+        {
+            throw new NoteStoreConnectionException("IMAP の認証に失敗しました。アプリパスワードを確かめてください。", ex, isAuthenticationFailure: true);
+        }
+        catch (Exception ex) when (ex is IOException or SocketException or TimeoutException or ServiceNotConnectedException
+                                       or ServiceNotAuthenticatedException or ImapProtocolException or SslHandshakeException)
+        {
+            throw new NoteStoreConnectionException("IMAP の接続が切れました。", ex, isAuthenticationFailure: false);
+        }
     }
 
-    public async Task TrashAsync(RemoteNoteInfo note, CancellationToken cancellationToken = default)
+    private async Task<IMailFolder> OpenAsync(ImapClient client, FolderAccess access, CancellationToken cancellationToken)
     {
-        var folder = await OpenAsync(FolderAccess.ReadWrite, cancellationToken);
-        EnsureSameUidValidity(folder, note);
-        await MoveToTrashAsync(folder, note.AllUids, cancellationToken);
-        _logger.LogInformation("メモをゴミ箱へ移しました: {Uuid}", note.Uuid);
-    }
-
-    private async Task<IMailFolder> OpenAsync(FolderAccess access, CancellationToken cancellationToken)
-    {
-        var folder = await _client.GetFolderAsync(_folderName, cancellationToken);
+        var folder = await client.GetFolderAsync(_folderName, cancellationToken);
         if (!folder.IsOpen || (access == FolderAccess.ReadWrite && folder.Access != FolderAccess.ReadWrite))
         {
             await folder.OpenAsync(access, cancellationToken);
@@ -148,10 +187,10 @@ public sealed class ImapNoteStore : IMailNoteStore
     /// 古い版をゴミ箱 (SPECIAL-USE の \Trash) へ移す。Gmail ではラベルを外すだけだと「すべてのメール」に残るため (5.3)。
     /// ゴミ箱が見つからなければ、何もせずに例外にする (完全削除や EXPUNGE で代わりにしない)。
     /// </summary>
-    private async Task MoveToTrashAsync(IMailFolder folder, IEnumerable<uint> uids, CancellationToken cancellationToken)
+    private static async Task MoveToTrashAsync(ImapClient client, IMailFolder folder, IEnumerable<uint> uids, CancellationToken cancellationToken)
     {
-        var trash = _client.Capabilities.Contains(ImapCapability.SpecialUse) || _client.Capabilities.Contains(ImapCapability.XList)
-            ? _client.GetFolder(SpecialFolder.Trash)
+        var trash = client.Capabilities.Contains(ImapCapability.SpecialUse) || client.Capabilities.Contains(ImapCapability.XList)
+            ? client.GetFolder(SpecialFolder.Trash)
             : null;
         if (trash is null)
         {

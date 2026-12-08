@@ -466,6 +466,11 @@ public sealed class SyncEngine
             {
                 await action();
             }
+            catch (NoteStoreConnectionException)
+            {
+                // 接続が切れたら、その回の同期を打ち切る (呼び出し側で接続し直す)
+                throw;
+            }
             catch (RemoteNoteChangedException ex)
             {
                 Add(SyncActionKind.Deferred, path, uuid, title, ex.Message);

@@ -43,7 +43,33 @@ public sealed class SyncStateRepository : IDisposable
                 ConflictLocalHash  TEXT    NULL,
                 ConflictRemoteHash TEXT    NULL
             );
+            CREATE TABLE IF NOT EXISTS Meta (
+                Key   TEXT NOT NULL PRIMARY KEY,
+                Value TEXT NOT NULL
+            );
             """);
+    }
+
+    /// <summary>同期対象 (ローカルフォルダーと IMAP フォルダー) を記録するキー</summary>
+    public const string SyncTargetKey = "SyncTarget";
+
+    /// <summary>付随する情報を読む。無ければ null</summary>
+    public string? GetMeta(string key)
+    {
+        using var command = _connection.CreateCommand();
+        command.CommandText = "SELECT Value FROM Meta WHERE Key = $key;";
+        command.Parameters.AddWithValue("$key", key);
+        return command.ExecuteScalar() as string;
+    }
+
+    /// <summary>付随する情報を保存する</summary>
+    public void SetMeta(string key, string value)
+    {
+        using var command = _connection.CreateCommand();
+        command.CommandText = "INSERT INTO Meta (Key, Value) VALUES ($key, $value) ON CONFLICT (Key) DO UPDATE SET Value = excluded.Value;";
+        command.Parameters.AddWithValue("$key", key);
+        command.Parameters.AddWithValue("$value", value);
+        command.ExecuteNonQuery();
     }
 
     /// <summary>すべての対応付け (削除済みを含む)</summary>

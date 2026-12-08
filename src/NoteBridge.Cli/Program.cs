@@ -18,10 +18,10 @@ var usage = $"""
     コマンド:
     {DumpCommand.Usage}
     {CredentialCommand.Usage}
-      sync --once [--dry-run]  1 回だけ同期する (未実装)
-      watch                    フォルダー監視と定期同期を続ける (未実装)
+    {SyncCommand.Usage}
 
     --user を省くと、{AppPaths.SettingsFile} の Imap.UserName を使う。
+    sync と watch は、{AppPaths.SettingsFile} の設定で同期する。
     """;
 
 if (args.Length == 0)
@@ -53,9 +53,9 @@ try
         case "credential":
             return CredentialCommand.Run(args.Skip(1).ToList());
         case "sync":
+            return await new SyncCommand(logger).RunOnceAsync(args.Skip(1), cancellation.Token);
         case "watch":
-            Console.Error.WriteLine($"{args[0]} はまだ実装していません。");
-            return 1;
+            return await new SyncCommand(logger).WatchAsync(args.Skip(1), cancellation.Token);
         default:
             Console.Error.WriteLine($"不明なコマンドです: {args[0]}");
             Console.WriteLine(usage);
@@ -70,6 +70,12 @@ catch (CommandLineException ex)
 catch (OperationCanceledException)
 {
     Console.Error.WriteLine("中止しました。");
+    return 1;
+}
+catch (NoteBridge.Core.Notes.NoteStoreConnectionException ex)
+{
+    Console.Error.WriteLine($"{ex.Message} ({ex.InnerException?.Message})");
+    logger.LogError(ex, "IMAP に接続できませんでした");
     return 1;
 }
 catch (FolderNotFoundException ex)

@@ -36,6 +36,14 @@ public interface IMailNoteStore
     Task TrashAsync(RemoteNoteInfo note, CancellationToken cancellationToken = default);
 }
 
+/// <summary>メモの置き場所に接続できない (ネットワークが切れた、認証できないなど)。その回の同期は打ち切る</summary>
+public sealed class NoteStoreConnectionException(string message, Exception innerException, bool isAuthenticationFailure)
+    : Exception(message, innerException)
+{
+    /// <summary>認証の失敗 (アプリパスワードの誤りなど)。繰り返しても直らない</summary>
+    public bool IsAuthenticationFailure { get; } = isAuthenticationFailure;
+}
+
 /// <summary>更新しようとしたメモに、一覧を取ったあとで別の版が追加されていた</summary>
 public sealed class RemoteNoteChangedException(string uuid)
     : Exception($"メモが別の場所で更新されています ({uuid})。次の同期で改めて比べます。")

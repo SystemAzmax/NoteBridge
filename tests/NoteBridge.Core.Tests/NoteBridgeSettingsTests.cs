@@ -23,4 +23,41 @@ public class NoteBridgeSettingsTests
         settings.StartWithWindows.Should().BeFalse();
         settings.DryRun.Should().BeFalse();
     }
+
+    [Fact]
+    public void 足りない設定と_新しいファイルの拡張子が対象外であることを知らせる()
+    {
+        var settings = new NoteBridgeSettings { Extensions = [".md"], Imap = { UserName = "" } };
+
+        settings.Validate().Should().HaveCount(3)
+            .And.Contain(e => e.StartsWith("LocalFolder"))
+            .And.Contain(e => e.StartsWith("NewFileExtension"))
+            .And.Contain(e => e.StartsWith("Imap.UserName"));
+    }
+
+    [Fact]
+    public void そろった設定は問題なし()
+    {
+        var settings = new NoteBridgeSettings { LocalFolder = Path.GetTempPath(), Extensions = ["md", "TXT"], Imap = { UserName = "xxxx@gmail.com" } };
+
+        settings.Validate().Should().BeEmpty();
+    }
+
+    [Fact]
+    public void 定期同期の間隔は15秒を下回らない()
+    {
+        new NoteBridgeSettings { PollIntervalSeconds = 5 }.PollInterval.Should().Be(TimeSpan.FromSeconds(15));
+        new NoteBridgeSettings { PollIntervalSeconds = 90 }.PollInterval.Should().Be(TimeSpan.FromSeconds(90));
+    }
+
+    [Fact]
+    public void 同期対象の表し方は_大文字小文字と末尾の区切りを区別しない()
+    {
+        var a = new NoteBridgeSettings { LocalFolder = @"C:\Notes\", Imap = { UserName = "Xxxx@Gmail.com", Folder = "Notes/Test" } };
+        var b = new NoteBridgeSettings { LocalFolder = @"c:\notes", Imap = { UserName = "xxxx@gmail.com", Folder = "notes/test" } };
+        var c = new NoteBridgeSettings { LocalFolder = @"c:\notes", Imap = { UserName = "xxxx@gmail.com", Folder = "Notes/Other" } };
+
+        a.DescribeSyncTarget().Should().Be(b.DescribeSyncTarget());
+        a.DescribeSyncTarget().Should().NotBe(c.DescribeSyncTarget());
+    }
 }

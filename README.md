@@ -66,6 +66,41 @@ IMAP には書き込みません。フォルダーは読み取り専用 (EXAMINE
 
 確認した形式は [docs/note-format.md](docs/note-format.md) にまとめています。
 
+## フェーズ 2: CLI での同期
+
+1. 同期するフォルダーを作り、`%LOCALAPPDATA%\NoteBridge\settings.json` を書く (項目は開発指示書の 8 章。書いていない項目は既定値になる)
+
+   ```json
+   {
+     "LocalFolder": "C:\\Users\\<user>\\Documents\\NoteBridgeTest",
+     "Imap": { "UserName": "xxxx@gmail.com", "Folder": "Notes/NoteBridgeTest" }
+   }
+   ```
+
+   - OneDrive などの同期フォルダーの中は避けてください (別のアプリもファイルを書き換えるため)
+   - IMAP フォルダーには、iPhone のメモアプリで Gmail アカウントの下に作ったフォルダー (`Notes/<フォルダー名>`) を指定します。`INBOX` と `[Gmail]` の下は指定できません
+2. 何をするかを確かめる (何も書き込みません)
+
+   ```powershell
+   notebridge sync --once --dry-run
+   ```
+
+3. 初回の同期をする。することを表示するので、確かめて `y` と答えると同期します
+
+   ```powershell
+   notebridge sync --once
+   ```
+
+4. 監視と定期同期を続ける (Ctrl+C で止める)。保存を検知すると、`DebounceMilliseconds` (既定 2 秒) 待ってから同期します。iPhone 側の変更は `PollIntervalSeconds` (既定 60 秒) ごとの定期同期で取り込みます
+
+   ```powershell
+   notebridge watch
+   ```
+
+- 状態 DB (`%LOCALAPPDATA%\NoteBridge\state.db`) には同期対象 (フォルダーと IMAP のアドレス・フォルダー) を記録します。settings.json の同期対象を変えると、同期を止めてエラーにします。別の対象と同期し直すときは、NoteBridge を止めて state.db (`state.db-wal` などがあればそれも) を消してから、初回の同期をやり直してください
+- 同期は CLI とトレイアプリをあわせて 1 つしか動きません
+- ログは `%LOCALAPPDATA%\NoteBridge\logs\` に出します (メモの本文とパスワードは出しません)
+
 ## 進み具合
 
 - [x] フェーズ 0: Apple メモの IMAP 形式の実地確認 (読み取りのみ。結果は `docs/note-format.md` にまとめる)

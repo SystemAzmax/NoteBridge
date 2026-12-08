@@ -26,6 +26,17 @@ internal static class ImapLogin
         return imap;
     }
 
+    /// <summary>アプリパスワードが保存されていなければ、入力させて認証を確かめてから保存する</summary>
+    public static async Task EnsurePasswordStoredAsync(ImapSettings imap, CancellationToken cancellationToken)
+    {
+        if (WindowsCredentialStore.Read(WindowsCredentialStore.ImapTargetName(imap)) is not null)
+        {
+            return;
+        }
+        using var client = await ConnectAsync(imap, cancellationToken);
+        await client.DisconnectAsync(quit: true, cancellationToken);
+    }
+
     /// <summary>
     /// 接続して認証する。パスワードが保存されていなければ入力させ、認証できたら保存する。
     /// </summary>
