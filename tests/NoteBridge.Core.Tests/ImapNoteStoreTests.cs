@@ -89,6 +89,32 @@ public sealed class ImapNoteStoreTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task 別の接続で追加された版も_更新の直前に見つけて上書きしない()
+    {
+        // iPhone は別の接続で版を追加する。フォルダーを開いたままの接続から、それが見えるかを確かめる
+        var (client, store) = await ConnectAsync();
+        var (iPhoneClient, iPhone) = await ConnectAsync();
+        using var _ = client;
+        using var __ = iPhoneClient;
+        var title = $"NoteBridge 別接続の確認 {DateTime.Now:yyyy-MM-dd HHmmss}";
+        var created = await store.CreateAsync(title + "\n1");
+        var stale = (await store.ListAsync()).Single(n => n.Uuid == created.Uuid);
+
+        // 別の接続で編集する (iPhone の代わり)
+        var fromIPhone = (await iPhone.ListAsync()).Single(n => n.Uuid == created.Uuid);
+        var latest = await iPhone.UpdateAsync(fromIPhone, title + "\n2");
+        output.WriteLine($"別の接続で更新: UID {fromIPhone.Uid} → {latest.Uid}");
+
+        var overwrite = () => store.UpdateAsync(stale, title + "\n3");
+        await overwrite.Should().ThrowAsync<RemoteNoteChangedException>();
+
+        // 後片付け (ゴミ箱へ移す)
+        await iPhone.TrashAsync((await iPhone.ListAsync()).Single(n => n.Uuid == created.Uuid));
+        await client.DisconnectAsync(true);
+        await iPhoneClient.DisconnectAsync(true);
+    }
+
+    [Fact]
     public async Task フォルダーのメモをすべて読み戻して表示する()
     {
         var (client, store) = await ConnectAsync();

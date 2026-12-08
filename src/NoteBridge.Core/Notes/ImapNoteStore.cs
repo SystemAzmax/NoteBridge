@@ -162,13 +162,14 @@ public sealed class ImapNoteStore : IMailNoteStore
         }
     }
 
+    /// <summary>
+    /// フォルダーを毎回選び直す (SELECT / EXAMINE)。開いたままの接続からは、別の接続 (iPhone) が追加したメッセージが
+    /// サーバーから知らせが来るまで見えないため (docs/note-format.md 9 章)。選び直しても EXPUNGE は起きない
+    /// </summary>
     private async Task<IMailFolder> OpenAsync(ImapClient client, FolderAccess access, CancellationToken cancellationToken)
     {
         var folder = await client.GetFolderAsync(_folderName, cancellationToken);
-        if (!folder.IsOpen || (access == FolderAccess.ReadWrite && folder.Access != FolderAccess.ReadWrite))
-        {
-            await folder.OpenAsync(access, cancellationToken);
-        }
+        await folder.OpenAsync(access, cancellationToken);
         return folder;
     }
 
