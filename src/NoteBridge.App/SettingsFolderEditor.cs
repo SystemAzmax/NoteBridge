@@ -10,6 +10,7 @@ namespace NoteBridge.App;
 
 /// <summary>
 /// 設定画面の、同期するフォルダーの組 1 つ分の入力欄 (ローカルのフォルダー、メモのフォルダー、同期するファイル)。
+/// メモのフォルダーは、接続テストで読んだ一覧から選ぶか、入力するか、ボタンで作る (作るのは設定画面が行う)。
 /// 同期するファイルは、フォルダーにある同期できるファイルを一覧にして、チェックで選ぶ。
 /// 選んだのに見つからないファイルも、選んだまま一覧に残す (ファイルを戻したら、また同期する)
 /// </summary>
@@ -61,7 +62,15 @@ internal sealed class SettingsFolderEditor
             MinWidth = 320,
             PlaceholderText = "Notes/...",
             Text = folder.ImapFolder,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
         };
+        // iPhone のメモアプリでは Gmail の下にフォルダーを作れないので、ここで作れるようにする
+        var createImapFolder = new Button { Content = Strings.SettingsCreateImapFolder, VerticalAlignment = VerticalAlignment.Bottom };
+        createImapFolder.Click += (_, _) => CreateImapFolderRequested?.Invoke(this);
+        var imapRow = new Grid { ColumnSpacing = 8, ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } } };
+        imapRow.Children.Add(_imapFolderBox);
+        Grid.SetColumn(createImapFolder, 1);
+        imapRow.Children.Add(createImapFolder);
 
         // RadioButton の組は、組ごとに別の名前にする (同じ名前だと画面全体で 1 つだけしか選べない)
         var group = Guid.NewGuid().ToString("N");
@@ -79,7 +88,7 @@ internal sealed class SettingsFolderEditor
         var body = new StackPanel { Spacing = 8 };
         body.Children.Add(header);
         body.Children.Add(local);
-        body.Children.Add(_imapFolderBox);
+        body.Children.Add(imapRow);
         body.Children.Add(files);
         View = new Border
         {
@@ -104,6 +113,16 @@ internal sealed class SettingsFolderEditor
     /// <summary>この組を消すボタンが押された</summary>
     public event Action<SettingsFolderEditor>? RemoveRequested;
 
+    /// <summary>メモのフォルダーを作るボタンが押された</summary>
+    public event Action<SettingsFolderEditor>? CreateImapFolderRequested;
+
+    /// <summary>入力されたメモのフォルダー</summary>
+    public string ImapFolder
+    {
+        get => _imapFolderBox.Text.Trim();
+        set => _imapFolderBox.Text = value;
+    }
+
     /// <summary>見出しの番号 (1 から)。検証のメッセージの「同期するフォルダー 1」と合わせる</summary>
     public void SetNumber(int number) => _title.Text = string.Format(Strings.SettingsFolderTitle, number);
 
@@ -119,7 +138,7 @@ internal sealed class SettingsFolderEditor
     public SyncFolderSettings Build() => new()
     {
         LocalFolder = _localFolderBox.Text.Trim(),
-        ImapFolder = _imapFolderBox.Text.Trim(),
+        ImapFolder = ImapFolder,
         AllFiles = _selectedFilesButton.IsChecked != true,
         // すべて同期するときも、選んだファイルは残す (選ぶほうに戻したときのため)
         Files = _checked.Order(StringComparer.OrdinalIgnoreCase).ToList(),

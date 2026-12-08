@@ -18,7 +18,8 @@ The app's screens are in English or Japanese. By default, the app uses English u
 ### What You Need
 
 1. **Turn on Gmail notes on your iPhone**: On your iPhone, go to Settings > Apps > Mail > Mail Accounts > your Gmail account, and turn on Notes.
-2. **Create a notes folder to sync**: In the iPhone Notes app, create a folder under your Gmail account (for example, `Windows`). NoteBridge syncs only the notes in this folder and never touches notes in other folders.
+2. **Decide on a notes folder to sync**: The notes to sync are kept in a folder under `Notes` in Gmail (for example, `Notes/Windows`). NoteBridge syncs only the notes in this folder and never touches notes in other folders.
+   The iPhone Notes app cannot create folders under Gmail, so create the folder with **New folder...** in the Settings window (or create a label under `Notes` in Gmail on the web).
 3. **Create a Gmail app password**: Turn on 2-Step Verification for your Google account, and then create a 16-character app password at [App passwords](https://myaccount.google.com/apppasswords). Your Google account password cannot be used.
 4. **Choose a sync folder**: Choose a folder on Windows for your text files. Avoid folders inside OneDrive or other sync services, because the two syncs would overlap. Files in subfolders are not synced.
    You can sync up to 5 pairs of a Windows folder and an iPhone notes folder. You can also sync only some of the files in a folder.
@@ -39,7 +40,7 @@ To keep it always visible, drag the icon from inside "^" to the area near the cl
 ### Set Up and Start Syncing
 
 1. Enter your Gmail address in **Gmail address** and your app password in **App password**, and then select **Test connection**.
-2. When "Connected." appears, in **Folder 1**, enter the folder on Windows in **Local folder** (you can choose it with **Browse...**), and choose the folder you created on your iPhone (`Notes/folder name`) from the list in **Notes folder (IMAP)**.
+2. When "Connected." appears, in **Folder 1**, enter the folder on Windows in **Local folder** (you can choose it with **Browse...**), and choose the folder to sync (`Notes/folder name`) from the list in **Notes folder (IMAP)**. If it doesn't exist yet, select **New folder...**, enter a name, and select **Create**. The new folder is selected.
 3. To sync other folders too, select **Add folder** and fill them in the same way.
 4. Select **Save**. The app password is saved to Windows Credential Manager only when sign-in succeeds.
 5. The "Check what the first sync will do" window lists what the sync will do (files and notes to create or update). Nothing has been written yet. Check the list, and then select **Sync as shown**.
@@ -92,6 +93,7 @@ The same folder cannot be used in two pairs.
 | --- | --- |
 | Local folder | The folder on Windows. Files in subfolders are not synced |
 | Notes folder (IMAP) | The notes folder to sync (`Notes/folder name`). The default for the first pair is `Notes/Windows` |
+| New folder... | Creates a notes folder under `Notes` in Gmail and uses it for this pair. If a folder with the same name already exists, it is selected instead. It appears under Gmail in the iPhone Notes app (it may take a little while to show up) |
 | Sync all files in the folder | Syncs all files in the folder. Files are created from notes you make on your iPhone. This is the default |
 | Sync only the selected files | Syncs only the files you check in the list of files shown below. No files are created from notes you make on your iPhone |
 | Remove | Removes this pair from the settings. Files and notes are not deleted |
@@ -171,7 +173,7 @@ Create a new app password, enter it in **App password** from **Settings...**, an
 ### Test connection says the notes folder is not found
 
 In the iPhone Settings app, check that Notes is turned on for your Gmail account.
-After turning it on, create a note or folder under the Gmail account in the iPhone Notes app; the `Notes` folder is then created in Gmail.
+After turning it on, create a note under the Gmail account in the iPhone Notes app; the `Notes` folder is then created in Gmail.
 
 ### Changes saved on Windows don't appear on my iPhone
 

@@ -1,3 +1,4 @@
+using MailKit;
 using MailKit.Security;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
@@ -103,6 +104,7 @@ public sealed partial class SettingsWindow : Window
         var editor = new SettingsFolderEditor(this, folder, ParseExtensions);
         editor.SetImapFolders(_imapFolders);
         editor.RemoveRequested += RemoveFolderEditor;
+        editor.CreateImapFolderRequested += OnCreateImapFolderRequested;
         _folderEditors.Add(editor);
         FolderList.Children.Add(editor.View);
         UpdateFolderEditors();
@@ -132,18 +134,32 @@ public sealed partial class SettingsWindow : Window
 
     private void OnAddFolderClick(object sender, RoutedEventArgs e) => AddFolderEditor(new SyncFolderSettings());
 
-    private async void OnTestClick(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// 接続に使うアドレスとアプリパスワード (入力されたもの、無ければ保存済みのもの)。
+    /// 足りなければメッセージを出して false を返す
+    /// </summary>
+    private bool TryGetConnection(out ImapSettings imap, out string password)
     {
+        imap = ImapFor(UserName);
+        password = "";
         if (UserName.Length == 0)
         {
             ShowMessage(InfoBarSeverity.Error, Strings.SettingsEnterAddress);
-            return;
+            return false;
         }
-        var imap = ImapFor(UserName);
-        var password = EnteredPassword.Length > 0 ? EnteredPassword : WindowsCredentialStore.Read(WindowsCredentialStore.ImapTargetName(imap));
-        if (string.IsNullOrEmpty(password))
+        password = EnteredPassword.Length > 0 ? EnteredPassword : WindowsCredentialStore.Read(WindowsCredentialStore.ImapTargetName(imap)) ?? "";
+        if (password.Length == 0)
         {
             ShowMessage(InfoBarSeverity.Error, Strings.SettingsEnterPassword);
+            return false;
+        }
+        return true;
+    }
+
+    private async void OnTestClick(object sender, RoutedEventArgs e)
+    {
+        if (!TryGetConnection(out var imap, out var password))
+        {
             return;
         }
 
@@ -171,6 +187,99 @@ public sealed partial class SettingsWindow : Window
         finally
         {
             SetBusy(false);
+        }
+    }
+
+    /// <summary>メモのフォルダーを作る (名前を聞いて Gmail の Notes の下に作り、その組のメモのフォルダーにする)</summary>
+    private async void OnCreateImapFolderRequested(SettingsFolderEditor editor)
+    {
+        if (!TryGetConnection(out var imap, out var password))
+        {
+            return;
+        }
+        var name = await AskNewImapFolderNameAsync(editor.ImapFolder);
+        if (name is null)
+        {
+            return;
+        }
+        if (ImapFolders.ValidateNewFolderName(name) is { } error)
+        {
+            ShowMessage(InfoBarSeverity.Error, error);
+            return;
+        }
+
+        SetBusy(true);
+        try
+        {
+            using var client = await ImapConnection.ConnectAsync(imap, password);
+            var created = await ImapFolders.CreateNoteFolderAsync(client, name);
+            var folders = await ImapFolders.ListNoteFoldersAsync(client);
+            await client.DisconnectAsync(quit: true);
+            if (created.Created)
+            {
+                _logger.LogInformation("メモのフォルダーを作りました: {Folder}", created.FullName);
+            }
+            // 作ったばかりのフォルダーが一覧にまだ出ないことがあるので、足しておく
+            _imapFolders = folders.Contains(created.FullName) ? folders : [.. folders.Append(created.FullName).Order(StringComparer.Ordinal)];
+            _folderEditors.ForEach(e => e.SetImapFolders(_imapFolders));
+            editor.ImapFolder = created.FullName;
+            ShowMessage(InfoBarSeverity.Success,
+                string.Format(created.Created ? Strings.SettingsImapFolderCreated : Strings.SettingsImapFolderExists, created.FullName));
+        }
+        catch (AuthenticationException)
+        {
+            ShowMessage(InfoBarSeverity.Error, Strings.SettingsAuthFailed);
+        }
+        catch (FolderNotFoundException)
+        {
+            ShowMessage(InfoBarSeverity.Error, Strings.SettingsConnectedNoNotes);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "メモのフォルダーを作れませんでした");
+            ShowMessage(InfoBarSeverity.Error, string.Format(Strings.SettingsImapFolderCreateFailed, ex.Message));
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    /// <summary>作るフォルダーの名前を聞く。取りやめたら null</summary>
+    /// <param name="current">今の組のメモのフォルダー (一覧に無い名前なら、それを初めから入れておく)</param>
+    private async Task<string?> AskNewImapFolderNameAsync(string current)
+    {
+        var suggestion = current.StartsWith(ImapFolders.NotesFolder + "/", StringComparison.OrdinalIgnoreCase) && !_imapFolders.Contains(current)
+            ? current[(ImapFolders.NotesFolder.Length + 1)..]
+            : "";
+        var nameBox = new TextBox { Header = Strings.SettingsCreateImapFolderName, Text = suggestion };
+        var prefix = new TextBlock { Text = ImapFolders.NotesFolder + "/", VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 6) };
+        var nameRow = new Grid { ColumnSpacing = 4, ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition() } };
+        nameRow.Children.Add(prefix);
+        Grid.SetColumn(nameBox, 1);
+        nameRow.Children.Add(nameBox);
+        var content = new StackPanel { Spacing = 12, MinWidth = 360 };
+        content.Children.Add(new TextBlock { Text = Strings.SettingsCreateImapFolderDescription, TextWrapping = TextWrapping.Wrap });
+        content.Children.Add(nameRow);
+
+        var dialog = new ContentDialog
+        {
+            Title = Strings.SettingsCreateImapFolderTitle,
+            Content = content,
+            PrimaryButtonText = Strings.SettingsCreateImapFolderButton,
+            CloseButtonText = Strings.SettingsCancel,
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = Root.XamlRoot,
+        };
+        dialog.Opened += (_, _) => nameBox.Focus(FocusState.Programmatic);
+        try
+        {
+            return await dialog.ShowAsync() == ContentDialogResult.Primary ? nameBox.Text : null;
+        }
+        catch (Exception)
+        {
+            // ほかのダイアログを表示中などで表示できないときは、取りやめにする
+            return null;
         }
     }
 

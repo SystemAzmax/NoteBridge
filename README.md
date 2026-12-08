@@ -60,7 +60,7 @@ The Gmail app password is stored in Windows Credential Manager (a generic creden
 
 Nothing is written to IMAP. Folders are opened read-only (EXAMINE), and message bodies are fetched without marking them as read (`BODY.PEEK[]`).
 
-1. On your iPhone, go to Settings > Apps > Mail > Mail Accounts > Gmail and turn on Notes. In the Notes app, create a folder `NoteBridgeTest` under the Gmail account and add some test notes
+1. On your iPhone, go to Settings > Apps > Mail > Mail Accounts > Gmail and turn on Notes. In Gmail on the web, create a label `NoteBridgeTest` nested under `Notes` (the iPhone Notes app cannot create folders under Gmail), and add some test notes to it in the Notes app
 2. Check the folder names and attributes (replace `xxxx@gmail.com` with your Gmail address)
 
    ```powershell
@@ -132,7 +132,7 @@ dotnet build src/NoteBridge.App -p:Platform=x64
 
 - The icon color shows the status: blue (synced), green (syncing), red (error), gray (paused or stopped). Point to the icon to see the time of the last sync or the error details
 - Click the icon to open the menu: Sync now / Pause or Resume / Open sync folder / Settings / Open logs / Exit
-- If there are no settings (the first time you start it), the settings window opens. Enter the app password and select Test connection to choose the Notes folder from a list. The app password is saved to Credential Manager only when sign-in succeeds
+- If there are no settings (the first time you start it), the settings window opens. Enter the app password and select Test connection to choose the Notes folder from a list. New folder... creates a notes folder under `Notes` in Gmail. The app password is saved to Credential Manager only when sign-in succeeds
 - In Folders to sync in the settings window, you can add up to 5 pairs of a local folder and a Notes folder. If you choose "Sync only the selected files" for a pair, you can check the files to sync in a list of the files in the folder
 - The first sync shows a list of what it will do and asks for confirmation before syncing
 - When you add a pair or change a pair's folders, that pair starts over from the first sync. If you cancel the first sync of a pair, that pair is not synced and the other pairs keep syncing (select Sync now to check it again)

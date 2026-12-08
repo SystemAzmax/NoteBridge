@@ -221,8 +221,32 @@
   <data name="SettingsImapFolder" xml:space="preserve">
     <value>メモのフォルダー (IMAP)</value>
   </data>
+  <data name="SettingsCreateImapFolder" xml:space="preserve">
+    <value>新しいフォルダー...</value>
+  </data>
+  <data name="SettingsCreateImapFolderTitle" xml:space="preserve">
+    <value>メモのフォルダーを作る</value>
+  </data>
+  <data name="SettingsCreateImapFolderDescription" xml:space="preserve">
+    <value>Gmail の「Notes」の下にフォルダーを作ります。iPhone のメモアプリでは Gmail の下に出ます (出るまで少し時間がかかることがあります)。</value>
+  </data>
+  <data name="SettingsCreateImapFolderName" xml:space="preserve">
+    <value>フォルダーの名前</value>
+  </data>
+  <data name="SettingsCreateImapFolderButton" xml:space="preserve">
+    <value>作成</value>
+  </data>
+  <data name="SettingsImapFolderCreated" xml:space="preserve">
+    <value>{0} を作って選びました。</value>
+  </data>
+  <data name="SettingsImapFolderExists" xml:space="preserve">
+    <value>{0} はもうあるので、それを選びました。</value>
+  </data>
+  <data name="SettingsImapFolderCreateFailed" xml:space="preserve">
+    <value>フォルダーを作れませんでした: {0}</value>
+  </data>
   <data name="SettingsImapFolderHint" xml:space="preserve">
-    <value>メモのフォルダーは、iPhone のメモアプリで Gmail アカウントの下に作ったフォルダーです (Notes/フォルダー名)。接続テストをすると一覧から選べます。</value>
+    <value>メモのフォルダーは、Gmail の「Notes」の下のフォルダーです (Notes/フォルダー名)。iPhone のメモアプリでは Gmail の下に出ます。接続テストをすると一覧から選べます。「新しいフォルダー」で作ることもできます (iPhone のメモアプリでは Gmail の下にフォルダーを作れません)。</value>
   </data>
   <data name="SettingsAllFiles" xml:space="preserve">
     <value>フォルダーのファイルをすべて同期する</value>

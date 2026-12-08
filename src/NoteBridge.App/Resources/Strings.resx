@@ -229,8 +229,32 @@
   <data name="SettingsImapFolder" xml:space="preserve">
     <value>Notes folder (IMAP)</value>
   </data>
+  <data name="SettingsCreateImapFolder" xml:space="preserve">
+    <value>New folder...</value>
+  </data>
+  <data name="SettingsCreateImapFolderTitle" xml:space="preserve">
+    <value>Create a notes folder</value>
+  </data>
+  <data name="SettingsCreateImapFolderDescription" xml:space="preserve">
+    <value>Creates a folder under “Notes” in Gmail. It appears under Gmail in the iPhone Notes app (it may take a little while to show up).</value>
+  </data>
+  <data name="SettingsCreateImapFolderName" xml:space="preserve">
+    <value>Folder name</value>
+  </data>
+  <data name="SettingsCreateImapFolderButton" xml:space="preserve">
+    <value>Create</value>
+  </data>
+  <data name="SettingsImapFolderCreated" xml:space="preserve">
+    <value>Created {0} and selected it.</value>
+  </data>
+  <data name="SettingsImapFolderExists" xml:space="preserve">
+    <value>{0} already exists, so it was selected.</value>
+  </data>
+  <data name="SettingsImapFolderCreateFailed" xml:space="preserve">
+    <value>Could not create the folder: {0}</value>
+  </data>
   <data name="SettingsImapFolderHint" xml:space="preserve">
-    <value>The Notes folder is the folder you created under your Gmail account in the iPhone Notes app (Notes/folder name). Test the connection to choose it from a list.</value>
+    <value>The Notes folder is a folder under “Notes” in Gmail (Notes/folder name). It appears under Gmail in the iPhone Notes app. Test the connection to choose it from a list, or use New folder to create one (the iPhone Notes app cannot create folders under Gmail).</value>
   </data>
   <data name="SettingsAllFiles" xml:space="preserve">
     <value>Sync all files in the folder</value>

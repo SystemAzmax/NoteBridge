@@ -124,6 +124,12 @@
   <data name="ImapAuthenticationFailed" xml:space="preserve">
     <value>IMAP authentication failed. Check your app password.</value>
   </data>
+  <data name="ImapFolderNameEmpty" xml:space="preserve">
+    <value>Enter a folder name.</value>
+  </data>
+  <data name="ImapFolderNameInvalid" xml:space="preserve">
+    <value>A folder name cannot contain "/" or control characters.</value>
+  </data>
   <data name="ImapConnectTimeout" xml:space="preserve">
     <value>Could not connect to {0} within {1} seconds.</value>
   </data>
