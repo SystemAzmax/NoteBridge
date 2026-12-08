@@ -352,7 +352,12 @@ public partial class App : Application
         _logger.LogInformation("終了します");
         await _controller.StopAsync();
         _settingsWindow?.Close();
-        _trayIcon?.Dispose();
+
+        // 同期を止めたときの状態の知らせ (ShowStatus) は UI スレッドにあとから届くため、
+        // 先に null にして、破棄したアイコンに触らないようにする (ShowStatus と Notify は null なら何もしない)
+        var trayIcon = _trayIcon;
+        _trayIcon = null;
+        trayIcon?.Dispose();
         _instanceMutex?.ReleaseMutex();
         _instanceMutex?.Dispose();
         _loggerFactory?.Dispose();
