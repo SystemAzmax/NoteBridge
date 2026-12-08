@@ -45,7 +45,7 @@ public sealed class ImapNoteStore : IMailNoteStore
         _getClient = getClient;
         ArgumentException.ThrowIfNullOrWhiteSpace(folderName);
         ArgumentException.ThrowIfNullOrWhiteSpace(fromAddress);
-        if (folderName.Equals("INBOX", StringComparison.OrdinalIgnoreCase) || folderName.StartsWith("[Gmail]", StringComparison.OrdinalIgnoreCase))
+        if (!ImapFolders.IsSyncable(folderName))
         {
             throw new ArgumentException($"メモの同期には使えないフォルダーです: {folderName}", nameof(folderName));
         }

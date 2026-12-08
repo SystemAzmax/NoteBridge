@@ -45,6 +45,9 @@ public enum SyncActionKind
     /// <summary>読み取り専用のメモなので、ファイルの変更をメモに反映しなかった</summary>
     ReadOnlySkipped,
 
+    /// <summary>画像などを含む、読み取り専用のメモを見つけた (新しく見つけたときと、読み取り専用に変わったとき)</summary>
+    ReadOnlyDetected,
+
     /// <summary>本文が空のメモ (iPhone で作った直後) なので、まだファイルを作らなかった</summary>
     EmptyNoteSkipped,
 

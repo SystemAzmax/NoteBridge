@@ -1,9 +1,5 @@
 using Microsoft.Extensions.Logging;
 using NoteBridge.Core;
-using NoteBridge.Core.Credentials;
-using NoteBridge.Core.Local;
-using NoteBridge.Core.Notes;
-using NoteBridge.Core.State;
 using NoteBridge.Core.Sync;
 
 namespace NoteBridge.Cli;
@@ -29,7 +25,7 @@ internal sealed class SyncCommand(ILogger logger)
             throw new CommandLineException("sync には --once を付けてください (同期を続けるときは watch を使います)。");
         }
 
-        using var context = await SyncContext.OpenAsync(logger, cancellationToken);
+        using var context = await OpenSessionAsync(logger, cancellationToken);
         var dryRun = args.Has("--dry-run") || context.Settings.DryRun;
 
         if (context.IsFirstSync && !dryRun)
@@ -63,14 +59,14 @@ internal sealed class SyncCommand(ILogger logger)
     public async Task<int> WatchAsync(IEnumerable<string> rawArgs, CancellationToken cancellationToken)
     {
         var args = CommandArgs.Parse(rawArgs, [], ["--dry-run"]);
-        using var context = await SyncContext.OpenAsync(logger, cancellationToken);
+        using var context = await OpenSessionAsync(logger, cancellationToken);
         var dryRun = args.Has("--dry-run") || context.Settings.DryRun;
         if (context.IsFirstSync && !dryRun)
         {
             throw new CommandLineException("初回の同期がまだです。先に notebridge sync --once で、内容を確かめて同期してください。");
         }
 
-        var service = new SyncService(context.Engine, context.Local, SyncServiceOptions.From(context.Settings, dryRun), context.Provider.Reset, logger);
+        var service = context.CreateService(dryRun, logger);
         service.SyncCompleted += (reason, report) =>
         {
             if (report.Actions.Count > 0)
@@ -94,100 +90,31 @@ internal sealed class SyncCommand(ILogger logger)
         return 0;
     }
 
-    /// <summary>同期に使うものをまとめて用意する</summary>
-    private sealed class SyncContext : IDisposable
+    /// <summary>設定を読み、同期に使うものを用意する。アプリパスワードが無ければ入力させる</summary>
+    private static async Task<SyncSession> OpenSessionAsync(ILogger logger, CancellationToken cancellationToken)
     {
-        private readonly SyncLock _lock;
-        private readonly SyncStateRepository _state;
-        private readonly string _target;
-
-        private SyncContext(NoteBridgeSettings settings, SyncLock syncLock, SyncStateRepository state, string target, bool isFirstSync,
-            ImapClientProvider provider, LocalFolderStore local, SyncEngine engine)
+        if (!File.Exists(AppPaths.SettingsFile))
         {
-            Settings = settings;
-            _lock = syncLock;
-            _state = state;
-            _target = target;
-            IsFirstSync = isFirstSync;
-            Provider = provider;
-            Local = local;
-            Engine = engine;
+            throw new CommandLineException($"設定ファイルがありません: {AppPaths.SettingsFile}");
         }
-
-        public NoteBridgeSettings Settings { get; }
-
-        public bool IsFirstSync { get; private set; }
-
-        public ImapClientProvider Provider { get; }
-
-        public LocalFolderStore Local { get; }
-
-        public SyncEngine Engine { get; }
-
-        public static async Task<SyncContext> OpenAsync(ILogger logger, CancellationToken cancellationToken)
+        var settings = SettingsStore.Load(AppPaths.SettingsFile);
+        if (settings.Validate().Count == 0)
         {
-            if (!File.Exists(AppPaths.SettingsFile))
-            {
-                throw new CommandLineException($"設定ファイルがありません: {AppPaths.SettingsFile}");
-            }
-            var settings = SettingsStore.Load(AppPaths.SettingsFile);
-            var errors = settings.Validate();
-            if (errors.Count > 0)
-            {
-                throw new CommandLineException($"設定に問題があります ({AppPaths.SettingsFile}):\n  " + string.Join("\n  ", errors));
-            }
-
-            var syncLock = SyncLock.TryAcquire()
-                ?? throw new CommandLineException("ほかの NoteBridge が同期しています。そちらを止めてから実行してください。");
-            SyncStateRepository? state = null;
-            ImapClientProvider? provider = null;
-            try
-            {
-                state = new SyncStateRepository(AppPaths.StateDatabase);
-                var target = settings.DescribeSyncTarget();
-                var savedTarget = state.GetMeta(SyncStateRepository.SyncTargetKey);
-                if (savedTarget is not null && savedTarget != target)
-                {
-                    throw new CommandLineException(
-                        $"状態 DB ({AppPaths.StateDatabase}) は別の同期対象のものです。\n  状態 DB: {savedTarget}\n  設定    : {target}\n" +
-                        "設定を戻すか、状態 DB を別の名前に変えてから同期してください。");
-                }
-                var isFirstSync = savedTarget is null && state.GetAll().Count == 0;
-
-                await ImapLogin.EnsurePasswordStoredAsync(settings.Imap, cancellationToken);
-                var targetName = WindowsCredentialStore.ImapTargetName(settings.Imap);
-                provider = new ImapClientProvider(settings.Imap, () => WindowsCredentialStore.Read(targetName)
-                    ?? throw new InvalidOperationException("アプリパスワードが資格情報マネージャーにありません。"));
-                var store = new ImapNoteStore(provider, settings.Imap.Folder, settings.Imap.UserName, logger);
-                var local = new LocalFolderStore(settings.LocalFolder, settings.Extensions,
-                    TextFileFormat.ForNewFile(settings.NewFileEncoding, settings.NewFileNewLine), settings.HistoryGenerations);
-                var engine = new SyncEngine(store, local, state, SyncOptions.From(settings), logger);
-                return new SyncContext(settings, syncLock, state, target, isFirstSync, provider, local, engine);
-            }
-            catch
-            {
-                provider?.Dispose();
-                state?.Dispose();
-                syncLock.Dispose();
-                throw;
-            }
+            await ImapLogin.EnsurePasswordStoredAsync(settings.Imap, cancellationToken);
         }
-
-        /// <summary>同期が成り立ったので、状態 DB に同期対象を記録する</summary>
-        public void MarkSynced()
+        try
         {
-            if (IsFirstSync || _state.GetMeta(SyncStateRepository.SyncTargetKey) is null)
-            {
-                _state.SetMeta(SyncStateRepository.SyncTargetKey, _target);
-                IsFirstSync = false;
-            }
+            return SyncSession.Open(settings, AppPaths.StateDatabase, logger);
         }
-
-        public void Dispose()
+        catch (SyncSessionException ex)
         {
-            Provider.Dispose();
-            _state.Dispose();
-            _lock.Dispose();
+            var hint = ex.Error switch
+            {
+                SyncSessionError.InvalidSettings => $"\n({AppPaths.SettingsFile})",
+                SyncSessionError.TargetMismatch => "\n設定を戻すか、状態 DB を別の名前に変えてから同期してください。",
+                _ => "",
+            };
+            throw new CommandLineException(ex.Message + hint);
         }
     }
 }
@@ -205,9 +132,7 @@ internal static class ReportPrinter
         }
         foreach (var action in report.Actions)
         {
-            var target = action.RelativePath ?? action.Title ?? action.NoteUuid ?? "";
-            var detail = action.Detail is null ? "" : $" ({action.Detail})";
-            var line = $"  {prefix}{Label(action.Kind)}: {target}{detail}";
+            var line = $"  {prefix}{SyncActionText.Describe(action)}";
             if (action.Kind == SyncActionKind.Error)
             {
                 Console.Error.WriteLine(line);
@@ -218,26 +143,4 @@ internal static class ReportPrinter
             }
         }
     }
-
-    private static string Label(SyncActionKind kind) => kind switch
-    {
-        SyncActionKind.UpdatedRemote => "ファイル → メモ",
-        SyncActionKind.UpdatedLocal => "メモ → ファイル",
-        SyncActionKind.CreatedRemote => "新しいメモを作成",
-        SyncActionKind.CreatedLocal => "新しいファイルを作成",
-        SyncActionKind.Linked => "同じ内容のファイルとメモを対応付け",
-        SyncActionKind.Merged => "両方で同じ変更",
-        SyncActionKind.Conflict => "競合 (メモの内容を競合ファイルに保存)",
-        SyncActionKind.ConflictResolved => "競合を解消 (ファイルの内容でメモを更新)",
-        SyncActionKind.Renamed => "改名",
-        SyncActionKind.DeletedLocal => "メモが削除されたのでファイルを .notebridge/trash へ移動",
-        SyncActionKind.DeletedRemote => "ファイルが削除されたのでメモをゴミ箱へ移動",
-        SyncActionKind.LocalDeleteNotPropagated => "ファイルが削除された (メモは残し、以後同期しない)",
-        SyncActionKind.RemoteMissing => "メモが見当たらない (次も無ければ削除とみなす)",
-        SyncActionKind.ReadOnlySkipped => "読み取り専用のメモなので反映しない",
-        SyncActionKind.EmptyNoteSkipped => "本文が空のメモなのでまだファイルを作らない",
-        SyncActionKind.Deferred => "次の同期に回す",
-        SyncActionKind.Error => "失敗",
-        _ => kind.ToString(),
-    };
 }

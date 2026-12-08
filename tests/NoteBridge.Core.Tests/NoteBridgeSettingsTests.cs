@@ -43,6 +43,29 @@ public class NoteBridgeSettingsTests
         settings.Validate().Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("INBOX")]
+    [InlineData("[Gmail]/すべてのメール")]
+    public void メモの同期に使えないIMAPフォルダーを知らせる(string folder)
+    {
+        var settings = new NoteBridgeSettings { LocalFolder = Path.GetTempPath(), Imap = { UserName = "xxxx@gmail.com", Folder = folder } };
+
+        settings.Validate().Should().ContainSingle().Which.Should().StartWith("Imap.Folder");
+    }
+
+    [Theory]
+    [InlineData("no-such-encoding", "CRLF")]
+    [InlineData("utf-8", "CR")]
+    public void 使えない文字コードと改行を知らせる(string encoding, string newLine)
+    {
+        var settings = new NoteBridgeSettings
+        {
+            LocalFolder = Path.GetTempPath(), Imap = { UserName = "xxxx@gmail.com" }, NewFileEncoding = encoding, NewFileNewLine = newLine,
+        };
+
+        settings.Validate().Should().ContainSingle().Which.Should().StartWith("NewFileEncoding");
+    }
+
     [Fact]
     public void 定期同期の間隔は15秒を下回らない()
     {

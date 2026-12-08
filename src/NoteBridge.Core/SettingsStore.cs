@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace NoteBridge.Core;
 
-/// <summary>設定ファイル (settings.json) を読む</summary>
+/// <summary>設定ファイル (settings.json) を読み書きする</summary>
 public static class SettingsStore
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -10,6 +10,8 @@ public static class SettingsStore
         PropertyNameCaseInsensitive = true,
         ReadCommentHandling = JsonCommentHandling.Skip,
         AllowTrailingCommas = true,
+        WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
     /// <summary>設定を読む。ファイルが無ければ既定値を返す。書いていない項目は既定値になる</summary>
@@ -22,5 +24,19 @@ public static class SettingsStore
 
         using var stream = File.OpenRead(path);
         return JsonSerializer.Deserialize<NoteBridgeSettings>(stream, JsonOptions) ?? new NoteBridgeSettings();
+    }
+
+    /// <summary>設定を書く。書きかけのファイルが残らないよう、一時ファイルに書いてから置き換える</summary>
+    public static void Save(string path, NoteBridgeSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var directory = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (directory is not null)
+        {
+            Directory.CreateDirectory(directory);
+        }
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(settings, JsonOptions));
+        File.Move(temp, path, overwrite: true);
     }
 }

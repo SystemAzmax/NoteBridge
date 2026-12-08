@@ -105,6 +105,17 @@ public sealed class SyncStateRepository : IDisposable
         return result;
     }
 
+    /// <summary>対応付けと付随する情報をすべて消す (同期対象を変えて、初回の同期からやり直すとき)</summary>
+    public void Clear()
+    {
+        using var transaction = _connection.BeginTransaction();
+        using var command = _connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "DELETE FROM SyncEntries; DELETE FROM Meta;";
+        command.ExecuteNonQuery();
+        transaction.Commit();
+    }
+
     /// <summary>対応付けを保存する (無ければ追加、あれば置き換え)</summary>
     public void Save(SyncEntry entry)
     {

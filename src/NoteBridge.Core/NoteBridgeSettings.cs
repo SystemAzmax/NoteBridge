@@ -74,6 +74,18 @@ public sealed class NoteBridgeSettings
         {
             errors.Add("Imap.Folder (同期する IMAP フォルダー) が設定されていません。");
         }
+        else if (!Notes.ImapFolders.IsSyncable(Imap.Folder))
+        {
+            errors.Add($"Imap.Folder ({Imap.Folder}) はメモの同期に使えません (INBOX と [Gmail] の下は使えません)。");
+        }
+        try
+        {
+            Local.TextFileFormat.ForNewFile(NewFileEncoding, NewFileNewLine);
+        }
+        catch (ArgumentException ex)
+        {
+            errors.Add($"NewFileEncoding ({NewFileEncoding}) か NewFileNewLine ({NewFileNewLine}) が使えません: {ex.Message}");
+        }
         return errors;
     }
 

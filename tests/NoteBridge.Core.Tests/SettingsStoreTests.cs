@@ -40,4 +40,25 @@ public sealed class SettingsStoreTests : IDisposable
         settings.PollIntervalSeconds.Should().Be(30);
         settings.Extensions.Should().Equal(".txt", ".md");
     }
+
+    [Fact]
+    public void 書いた設定を読み直すと同じになり_日本語はそのまま書く()
+    {
+        var path = Path.Combine(_folder, "sub", "settings.json");
+        var settings = new NoteBridgeSettings
+        {
+            LocalFolder = @"C:\Users\someone\Documents\メモ",
+            Extensions = [".txt"],
+            Imap = { UserName = "xxxx@gmail.com", Folder = "Notes/仕事" },
+            PollIntervalSeconds = 120,
+            StartWithWindows = true,
+        };
+
+        SettingsStore.Save(path, settings);
+        var reread = SettingsStore.Load(path);
+
+        reread.Should().BeEquivalentTo(settings);
+        File.ReadAllText(path).Should().Contain("Notes/仕事");
+        File.Exists(path + ".tmp").Should().BeFalse();
+    }
 }

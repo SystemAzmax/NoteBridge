@@ -431,8 +431,9 @@ public sealed class SyncEngineTests : IDisposable
     public async Task 画像入りのメモは読み取り専用のファイルにし_ファイルの変更はメモに反映しない()
     {
         var uuid = _remote.SimulateNewNote("写真\n説明", readOnly: true);
-        await SyncAsync();
+        var created = await SyncAsync();
         File.GetAttributes(LocalPath("写真.txt")).Should().HaveFlag(FileAttributes.ReadOnly);
+        created.Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.ReadOnlyDetected && a.RelativePath == "写真.txt");
 
         File.SetAttributes(LocalPath("写真.txt"), FileAttributes.Normal);
         WriteLocal("写真.txt", "写真\r\nWindows で編集");
@@ -450,9 +451,10 @@ public sealed class SyncEngineTests : IDisposable
         await SyncAsync();
 
         _remote.SimulateEdit(uuid, "写真\n説明を直した");
-        await SyncAsync();
+        var updated = await SyncAsync();
 
         ReadLocal("写真.txt").Should().Be("写真\r\n説明を直した\r\n");
+        updated.Actions.Should().NotContain(a => a.Kind == SyncActionKind.ReadOnlyDetected);
         File.GetAttributes(LocalPath("写真.txt")).Should().HaveFlag(FileAttributes.ReadOnly);
     }
 

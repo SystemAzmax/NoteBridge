@@ -80,6 +80,19 @@ public sealed class SyncStateRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void 消すと対応付けもメタ情報も無くなる()
+    {
+        using var repository = new SyncStateRepository(_folder.File("state.db"));
+        repository.Save(new SyncEntry { NoteUuid = "A", RelativePath = "a.txt" });
+        repository.SetMeta(SyncStateRepository.SyncTargetKey, "対象");
+
+        repository.Clear();
+
+        repository.GetAll().Should().BeEmpty();
+        repository.GetMeta(SyncStateRepository.SyncTargetKey).Should().BeNull();
+    }
+
+    [Fact]
     public void メタ情報は無ければnullで_書いた値を読み直せる()
     {
         var path = _folder.File("state.db");

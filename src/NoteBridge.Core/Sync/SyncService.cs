@@ -54,6 +54,9 @@ public sealed class SyncService
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
+    /// <summary>同期を始める (同期する理由)</summary>
+    public event Action<string>? SyncStarted;
+
     /// <summary>同期が終わった (同期した理由と結果)</summary>
     public event Action<string, SyncReport>? SyncCompleted;
 
@@ -106,6 +109,7 @@ public sealed class SyncService
 
             try
             {
+                SyncStarted?.Invoke(reason);
                 var report = await _engine.SyncOnceAsync(_options.DryRun, cancellationToken);
                 failures = 0;
                 RememberOwnWrites(report);

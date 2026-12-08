@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 初回の同期の前に、ドライランの結果を見せて確認を取る (開発指示書 7 章) -->
+<Window
+    x:Class="NoteBridge.App.FirstSyncWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid Padding="24" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Spacing="4">
+            <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="初回の同期の内容を確かめてください" />
+            <TextBlock x:Name="SummaryText" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <ListView
+            x:Name="ActionList"
+            Grid.Row="1"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="4"
+            SelectionMode="None" />
+
+        <StackPanel
+            Grid.Row="2"
+            HorizontalAlignment="Right"
+            Orientation="Horizontal"
+            Spacing="8">
+            <Button
+                x:Name="SyncButton"
+                Click="OnSyncClick"
+                Content="この内容で同期する"
+                Style="{StaticResource AccentButtonStyle}" />
+            <Button Click="OnCancelClick" Content="同期しない" />
+        </StackPanel>
+    </Grid>
+</Window>

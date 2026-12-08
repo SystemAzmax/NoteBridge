@@ -165,6 +165,7 @@ public sealed class SyncEngine
         private async Task SyncEntryAsync(SyncEntry entry, RemoteNoteInfo? note, LocalFile? file, CancellationToken cancellationToken)
         {
             var path = entry.RelativePath;
+            var wasReadOnly = entry.IsReadOnly;
 
             if (note is null)
             {
@@ -282,7 +283,7 @@ public sealed class SyncEngine
                 localHash = remoteHash;
                 entry.BaseHash = remoteHash;
                 Add(SyncActionKind.UpdatedLocal, path, entry.NoteUuid, remoteContent.Title);
-                WarnIfReadOnly(path, remoteContent);
+                WarnIfReadOnly(path, remoteContent, wasReadOnly);
             }
             else if (localChanged && remoteChanged)
             {
@@ -545,10 +546,12 @@ public sealed class SyncEngine
             }
         }
 
-        private void WarnIfReadOnly(string path, NoteContent content)
+        /// <summary>読み取り専用のメモを新しく見つけたら知らせる (iPhone で編集されるたびには知らせない)</summary>
+        private void WarnIfReadOnly(string path, NoteContent content, bool wasReadOnly = false)
         {
-            if (content.IsReadOnly)
+            if (content.IsReadOnly && !wasReadOnly)
             {
+                Add(SyncActionKind.ReadOnlyDetected, path, content.Uuid, content.Title);
                 engine._logger.LogWarning("画像などを含む読み取り専用のメモです。ファイルの変更はメモに反映しません: {Path} ({Uuid} {Title})", path, content.Uuid, content.Title);
             }
         }
