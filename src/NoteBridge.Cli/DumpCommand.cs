@@ -19,17 +19,19 @@ internal sealed class DumpCommand(ILogger logger)
     public const string Usage = """
           dump --list-folders [--user <アドレス>]
               IMAP フォルダーの名前と属性 (SPECIAL-USE の \Trash など) を表示する。メッセージは読まない
-          dump --folder <IMAP フォルダー> [--trace-versions] [--out <フォルダー>] [--user <アドレス>]
+          dump --folder <IMAP フォルダー> [--trace-versions] [--uuid <UUID>[,<UUID>...]] [--out <フォルダー>] [--user <アドレス>]
               指定したフォルダーを読み取り専用で開き、メッセージを生の MIME のまま <UID>.eml に出力する
               --trace-versions  出力したメモの UUID で「すべてのメール」と「ゴミ箱」を検索し、
                                 一致したメッセージ (古い版など) だけを versions/ に出力する
+              --uuid            フォルダーに無いメモ (iPhone で削除したメモなど) の UUID も検索する。
+                                --trace-versions を付けたのと同じく検索する
               --out             出力先 (既定: %LOCALAPPDATA%\NoteBridge\dump)。
                                 その下の <フォルダー名>\<日時>\ に出力する
         """;
 
     private const string UuidHeader = "X-Universally-Unique-Identifier";
 
-    private static readonly string[] OptionNames = ["--folder", "--out", "--user"];
+    private static readonly string[] OptionNames = ["--folder", "--out", "--user", "--uuid"];
     private static readonly string[] SwitchNames = ["--list-folders", "--trace-versions"];
 
     private static readonly MessageSummaryItems SummaryItems =
@@ -46,6 +48,11 @@ internal sealed class DumpCommand(ILogger logger)
         {
             throw new CommandLineException("--list-folders か --folder のどちらか一方を指定してください。");
         }
+        var extraUuids = ParseUuids(args.Get("--uuid"));
+        if (listFolders && extraUuids.Count > 0)
+        {
+            throw new CommandLineException("--uuid は --folder と一緒に指定してください。");
+        }
 
         var imap = ImapLogin.ResolveSettings(args);
         using var client = await ImapLogin.ConnectAsync(imap, cancellationToken);
@@ -58,7 +65,7 @@ internal sealed class DumpCommand(ILogger logger)
             else
             {
                 var outRoot = args.Get("--out") ?? Path.Combine(AppPaths.DataFolder, "dump");
-                await DumpFolderAsync(client, folderName!, outRoot, args.Has("--trace-versions"), cancellationToken);
+                await DumpFolderAsync(client, folderName!, outRoot, args.Has("--trace-versions"), extraUuids, cancellationToken);
             }
         }
         finally
@@ -86,7 +93,7 @@ internal sealed class DumpCommand(ILogger logger)
         }
     }
 
-    private async Task DumpFolderAsync(ImapClient client, string folderName, string outRoot, bool traceVersions, CancellationToken cancellationToken)
+    private async Task DumpFolderAsync(ImapClient client, string folderName, string outRoot, bool traceVersions, IReadOnlyList<string> extraUuids, CancellationToken cancellationToken)
     {
         var folder = await client.GetFolderAsync(folderName, cancellationToken);
         await folder.OpenAsync(FolderAccess.ReadOnly, cancellationToken);
@@ -105,12 +112,13 @@ internal sealed class DumpCommand(ILogger logger)
             $"Folder\t{folder.FullName}\nUidValidity\t{folder.UidValidity}\nCount\t{folder.Count}\nDumpedAt\t{DateTimeOffset.Now:O}\n",
             cancellationToken);
 
-        if (traceVersions)
+        if (traceVersions || extraUuids.Count > 0)
         {
             var uuids = summaries
                 .Select(s => s.Headers?[UuidHeader])
                 .Where(u => !string.IsNullOrWhiteSpace(u))
                 .Select(u => u!.Trim())
+                .Concat(extraUuids)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
             await TraceVersionsAsync(client, uuids, Path.Combine(outDir, "versions"), cancellationToken);
@@ -190,6 +198,25 @@ internal sealed class DumpCommand(ILogger logger)
         }
 
         await File.WriteAllTextAsync(Path.Combine(outDir, "index.tsv"), index.ToString(), new UTF8Encoding(false), cancellationToken);
+    }
+
+    /// <summary>--uuid の値 (カンマ区切り) を、メモのヘッダーと同じ大文字・ハイフン区切りの形にする</summary>
+    private static List<string> ParseUuids(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return [];
+        }
+        var result = new List<string>();
+        foreach (var part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!Guid.TryParse(part, out var guid))
+            {
+                throw new CommandLineException($"UUID の形ではありません: {part}");
+            }
+            result.Add(guid.ToString("D").ToUpperInvariant());
+        }
+        return result;
     }
 
     private static string Tsv(string value) => value.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');

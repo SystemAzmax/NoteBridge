@@ -39,21 +39,25 @@ Gmail のアプリパスワードは、Windows の資格情報マネージャー
 IMAP には書き込みません。フォルダーは読み取り専用 (EXAMINE) で開き、本文は既読にしない形 (`BODY.PEEK[]`) で取ります。
 
 1. iPhone の 設定 → アプリ → メール → メールアカウント → Gmail で「メモ」をオンにし、メモアプリで Gmail アカウントの下にフォルダー `NoteBridgeTest` を作って、テスト用のメモを入れる
-2. フォルダーの名前と属性を確かめる
+2. フォルダーの名前と属性を確かめる (`xxxx@gmail.com` は Gmail のアドレスに置き換える)
 
    ```powershell
-   notebridge dump --list-folders --user <Gmail のアドレス>
+   notebridge dump --list-folders --user xxxx@gmail.com
    ```
 
-3. テスト用のフォルダーを出力する。`--trace-versions` を付けると、出力したメモの UUID で「すべてのメール」と「ゴミ箱」も検索し、一致したメッセージ (古い版など) だけを出力する
+3. テスト用のフォルダーを出力する。`--trace-versions` を付けると、出力したメモの UUID で「すべてのメール」と「ゴミ箱」も検索し、一致したメッセージ (古い版など) だけを出力する。フォルダーに無いメモ (iPhone で削除したメモなど) は `--uuid` で UUID を指定して検索する
 
    ```powershell
-   notebridge dump --folder Notes/NoteBridgeTest --trace-versions --user <Gmail のアドレス>
+   notebridge dump --folder Notes/NoteBridgeTest --trace-versions --user xxxx@gmail.com
    ```
+
+   リポジトリのフォルダーで実行するときは、`notebridge` の代わりに `dotnet run --project src/NoteBridge.Cli --` を使います。
 
    出力先は `%LOCALAPPDATA%\NoteBridge\dump\<フォルダー名>\<日時>\` です (`--out` で変えられます)。メールアドレスとメモの本文が入るので、リポジトリには入れません。
 
 `--user` を省くと、`%LOCALAPPDATA%\NoteBridge\settings.json` の `Imap.UserName` を使います。
+
+確認した形式は [docs/note-format.md](docs/note-format.md) にまとめています。
 
 ## 進み具合
 
