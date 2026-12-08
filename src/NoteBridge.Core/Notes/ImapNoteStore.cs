@@ -156,7 +156,11 @@ public sealed class ImapNoteStore : IMailNoteStore
         {
             throw new NoteStoreConnectionException(Strings.ImapAuthenticationFailed, ex, isAuthenticationFailure: true);
         }
-        catch (Exception ex) when (ex is IOException or SocketException or TimeoutException or ServiceNotConnectedException
+        catch (TimeoutException ex)
+        {
+            throw new NoteStoreConnectionException(ex.Message, ex, isAuthenticationFailure: false);
+        }
+        catch (Exception ex) when (ex is IOException or SocketException or ServiceNotConnectedException
                                        or ServiceNotAuthenticatedException or ImapProtocolException or SslHandshakeException)
         {
             throw new NoteStoreConnectionException(Strings.ImapDisconnected, ex, isAuthenticationFailure: false);

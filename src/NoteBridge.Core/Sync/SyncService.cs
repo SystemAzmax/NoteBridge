@@ -207,6 +207,7 @@ public sealed class SyncService
     private async Task RunLoopAsync(CancellationToken cancellationToken)
     {
         var failures = 0;
+        var synced = false;
         var deferredRetries = 0;
         var deferred = new HashSet<FolderRuntime>();
         // 次にすべての組を同期する時刻。組だけの同期 (保存の検知など) では延ばさない
@@ -268,6 +269,12 @@ public sealed class SyncService
                         deferred.Remove(folder);
                     }
                     FolderSynced?.Invoke(result);
+                }
+                // 何も変えない同期はログに出さないので、始めてからと、失敗から戻ったときの最初の同期だけは残す
+                if (!synced || failures > 0)
+                {
+                    _logger.LogInformation("同期しました ({Reason}): {Folders}", reason, string.Join(", ", round.Select(f => f.Folder.Name)));
+                    synced = true;
                 }
                 failures = 0;
                 if (all)

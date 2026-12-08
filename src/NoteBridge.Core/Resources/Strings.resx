@@ -124,6 +124,9 @@
   <data name="ImapAuthenticationFailed" xml:space="preserve">
     <value>IMAP authentication failed. Check your app password.</value>
   </data>
+  <data name="ImapConnectTimeout" xml:space="preserve">
+    <value>Could not connect to {0} within {1} seconds.</value>
+  </data>
   <data name="ImapDisconnected" xml:space="preserve">
     <value>The IMAP connection was lost.</value>
   </data>

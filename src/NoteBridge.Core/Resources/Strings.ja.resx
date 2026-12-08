@@ -122,6 +122,9 @@
   <data name="ImapAuthenticationFailed" xml:space="preserve">
     <value>IMAP の認証に失敗しました。アプリパスワードを確かめてください。</value>
   </data>
+  <data name="ImapConnectTimeout" xml:space="preserve">
+    <value>{0} に {1} 秒以内に接続できませんでした。</value>
+  </data>
   <data name="ImapDisconnected" xml:space="preserve">
     <value>IMAP の接続が切れました。</value>
   </data>
