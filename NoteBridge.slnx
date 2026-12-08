@@ -1,0 +1,24 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="ARM64" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Folder Name="/docs/">
+    <File Path="docs/NoteBridge_開発指示書.md" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/NoteBridge.App/NoteBridge.App.csproj">
+      <Platform Solution="*|Any CPU" Project="x64" />
+      <Platform Solution="*|ARM64" Project="ARM64" />
+      <Platform Solution="*|x64" Project="x64" />
+      <Platform Solution="*|x86" Project="x86" />
+    </Project>
+    <Project Path="src/NoteBridge.Cli/NoteBridge.Cli.csproj" />
+    <Project Path="src/NoteBridge.Core/NoteBridge.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NoteBridge.Core.Tests/NoteBridge.Core.Tests.csproj" />
+  </Folder>
+</Solution>

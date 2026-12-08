@@ -1,0 +1,25 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 同期ロジック (UI に依存しない)。CLI とトレイアプリの両方から使い、単体テストの対象の中心にする -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NoteBridge.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- IMAP の読み書きと MIME の組み立て・解析 (MimeKit は MailKit が引き込む) -->
+    <PackageReference Include="MailKit" Version="5.0.0" />
+    <!-- メモの本文 (HTML) をテキストにする -->
+    <PackageReference Include="AngleSharp" Version="1.11.1" />
+    <!-- ファイルとメモの対応付け (state.db) -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <!-- ログは ILogger で書き、出力先 (Serilog) は CLI とアプリの側で決める -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
+  </ItemGroup>
+
+</Project>
