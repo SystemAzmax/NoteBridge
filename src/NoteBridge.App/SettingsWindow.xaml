@@ -123,6 +123,7 @@
                     SpinButtonPlacementMode="Inline"
                     SmallChange="500" />
 
+                <CheckBox x:Name="UseImapIdleBox" Content="{x:Bind res:Strings.SettingsUseImapIdle}" />
                 <CheckBox x:Name="StartWithWindowsBox" Content="{x:Bind res:Strings.SettingsStartWithWindows}" />
                 <CheckBox x:Name="DryRunBox" Content="{x:Bind res:Strings.SettingsDryRun}" />
 

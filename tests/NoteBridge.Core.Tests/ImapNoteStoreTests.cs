@@ -115,6 +115,40 @@ public sealed class ImapNoteStoreTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task 別の接続でメモを追加すると_IMAP_IDLEで変化の知らせを受け取る()
+    {
+        // iPhone が版を足したことを、IDLE で待っている接続が知らされるかを確かめる (フェーズ 4)
+        var (client, store) = await ConnectAsync();
+        using var _ = client;
+        var watcher = new ImapIdleWatcher(async _ => (await ConnectAsync()).Client, TestFolder, NullLogger.Instance);
+        var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        watcher.Changed += () => changed.TrySetResult();
+        using var stop = new CancellationTokenSource();
+        var running = Task.Run(() => watcher.RunAsync(stop.Token));
+
+        // IDLE に入るまで待ってから、別の接続でメモを追加する (iPhone の代わり)
+        await Task.Delay(TimeSpan.FromSeconds(5));
+        var title = $"NoteBridge IDLE の確認 {DateTime.Now:yyyy-MM-dd HHmmss}";
+        var started = DateTime.Now;
+        var created = await store.CreateAsync(title + "\n1");
+
+        // Gmail は IDLE 中の知らせを 30〜80 秒ほど遅らせるが、IDLE を 10 秒ごとにかけ直すので、ふつうは 10 秒ほどで届く。
+        // Gmail 側の反映がまれに遅れる (45 秒を超えたことがある) ため、テストでは 90 秒まで待つ
+        var completed = await Task.WhenAny(changed.Task, Task.Delay(TimeSpan.FromSeconds(90)));
+        output.WriteLine(completed == changed.Task
+            ? $"知らせを受け取るまで: {(DateTime.Now - started).TotalSeconds:F1} 秒"
+            : "90 秒たっても知らせが来ませんでした");
+
+        // 後片付け (ゴミ箱へ移す)
+        await store.TrashAsync((await store.ListAsync()).Single(n => n.Uuid == created.Uuid));
+        await stop.CancelAsync();
+        await running;
+        await client.DisconnectAsync(true);
+
+        completed.Should().Be(changed.Task, "別の接続で追加したメッセージは、IDLE で知らされる");
+    }
+
+    [Fact]
     public async Task フォルダーのメモをすべて読み戻して表示する()
     {
         var (client, store) = await ConnectAsync();

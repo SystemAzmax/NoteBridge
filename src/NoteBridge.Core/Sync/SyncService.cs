@@ -31,6 +31,8 @@ public sealed record SyncServiceOptions(TimeSpan PollInterval, TimeSpan Debounce
 /// 同期を続ける (CLI の watch とトレイアプリで使う)。開発指示書 6.2 と 7 章。
 /// - フォルダーの保存検知 (デバウンス付き)、定期同期、手動の同期の求めを 1 つの待ち行列にまとめ、同期は 1 つずつ行う
 /// - 自分が書いたファイルの監視イベントは、内容のハッシュが同じなら無視する (ループ防止)
+/// - リモートの変化の知らせ (IMAP IDLE) は、保存の検知と同じ時間だけ止むのを待ってから同期を求める。
+///   自分がメモを書いたときにも知らせが来て同期し直すが、変化が無いので何も書かない
 /// - 使用中で読めなかったファイルがあれば、間隔をあけて数回やり直す
 /// - 接続に失敗したら、指数バックオフで待ってから接続し直す
 /// </summary>
@@ -40,19 +42,23 @@ public sealed class SyncService
     private readonly LocalFolderStore _local;
     private readonly SyncServiceOptions _options;
     private readonly Action _resetConnection;
+    private readonly IRemoteChangeWatcher? _remoteWatcher;
     private readonly ILogger _logger;
     private readonly Channel<string> _triggers = Channel.CreateUnbounded<string>();
     private readonly Dictionary<string, OwnWrite> _ownWrites = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _ownWritesGate = new();
 
     /// <param name="resetConnection">接続を捨てる処理 (次の同期で接続し直す)</param>
-    public SyncService(SyncEngine engine, LocalFolderStore local, SyncServiceOptions options, Action resetConnection, ILogger logger)
+    /// <param name="remoteWatcher">リモートの変化を知らせるもの (IMAP IDLE)。null なら定期同期だけでリモートの変化を拾う</param>
+    public SyncService(SyncEngine engine, LocalFolderStore local, SyncServiceOptions options, Action resetConnection, ILogger logger,
+        IRemoteChangeWatcher? remoteWatcher = null)
     {
         _engine = engine ?? throw new ArgumentNullException(nameof(engine));
         _local = local ?? throw new ArgumentNullException(nameof(local));
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _resetConnection = resetConnection ?? throw new ArgumentNullException(nameof(resetConnection));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _remoteWatcher = remoteWatcher;
     }
 
     /// <summary>同期を始める (同期する理由)</summary>
@@ -86,8 +92,63 @@ public sealed class SyncService
             RequestSync(Strings.SyncReasonWatcherOverflow);
         };
         watcher.Start();
-        RequestSync(Strings.SyncReasonStart);
 
+        // リモートの変化の知らせは、止んでから保存の検知と同じ時間がたったら同期を求める (iPhone は入力中、数秒ごとに版を足す)
+        using var remoteDebounce = new Timer(_ => RequestSync(Strings.SyncReasonRemoteChanged));
+        var remoteDebounceGate = new Lock();
+        var remoteStopped = false;
+        void OnRemoteChanged()
+        {
+            lock (remoteDebounceGate)
+            {
+                if (!remoteStopped)
+                {
+                    remoteDebounce.Change(_options.Debounce, Timeout.InfiniteTimeSpan);
+                }
+            }
+        }
+        Task? remoteTask = null;
+        if (_remoteWatcher is not null)
+        {
+            _remoteWatcher.Changed += OnRemoteChanged;
+            remoteTask = Task.Run(() => _remoteWatcher.RunAsync(cancellationToken), CancellationToken.None);
+        }
+
+        try
+        {
+            RequestSync(Strings.SyncReasonStart);
+            await RunLoopAsync(cancellationToken);
+        }
+        finally
+        {
+            if (_remoteWatcher is not null)
+            {
+                _remoteWatcher.Changed -= OnRemoteChanged;
+                lock (remoteDebounceGate)
+                {
+                    remoteStopped = true;
+                }
+                await AwaitQuietlyAsync(remoteTask!);
+            }
+        }
+    }
+
+    /// <summary>リモートの変化を待つ処理の終わりを待つ (失敗していても、同期は止めずに終える)</summary>
+    private async Task AwaitQuietlyAsync(Task task)
+    {
+        try
+        {
+            await task;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "リモートの変化を待つ処理が失敗していました");
+        }
+    }
+
+    /// <summary>止めるまで、同期の求めを待っては同期する</summary>
+    private async Task RunLoopAsync(CancellationToken cancellationToken)
+    {
         var failures = 0;
         var deferredRetries = 0;
         var wait = TimeSpan.Zero;

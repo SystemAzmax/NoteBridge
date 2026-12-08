@@ -246,6 +246,9 @@
   <data name="SettingsDebounce" xml:space="preserve">
     <value>保存してから同期するまで待つ時間 (ミリ秒)</value>
   </data>
+  <data name="SettingsUseImapIdle" xml:space="preserve">
+    <value>iPhone での変更をすぐに反映する (IMAP IDLE)</value>
+  </data>
   <data name="SettingsStartWithWindows" xml:space="preserve">
     <value>Windows にサインインしたら起動する</value>
   </data>

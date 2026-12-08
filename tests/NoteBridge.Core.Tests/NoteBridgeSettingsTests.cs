@@ -15,6 +15,7 @@ public class NoteBridgeSettingsTests
         settings.Imap.Folder.Should().Be("Notes/Windows");
         settings.PollIntervalSeconds.Should().Be(60);
         settings.DebounceMilliseconds.Should().Be(2000);
+        settings.UseImapIdle.Should().BeTrue();
         settings.PropagateLocalDeletes.Should().BeFalse();
         settings.NewFileEncoding.Should().Be("utf-8");
         settings.NewFileNewLine.Should().Be("CRLF");

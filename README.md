@@ -106,7 +106,7 @@ The verified format is summarized in [docs/note-format.md](docs/note-format.md) 
    notebridge sync --once
    ```
 
-4. Keep watching and syncing periodically (stop with Ctrl+C). When a save is detected, it waits `DebounceMilliseconds` (2 seconds by default) before syncing. Changes on the iPhone are picked up by the periodic sync every `PollIntervalSeconds` (60 seconds by default)
+4. Keep watching and syncing periodically (stop with Ctrl+C). When a save is detected, it waits `DebounceMilliseconds` (2 seconds by default) before syncing. Changes on the iPhone are picked up by the periodic sync every `PollIntervalSeconds` (60 seconds by default). When `UseImapIdle` is on (the default), a separate IMAP connection also waits with IMAP IDLE, and changes on the iPhone usually reach Windows in about 10 seconds
 
    ```powershell
    notebridge watch

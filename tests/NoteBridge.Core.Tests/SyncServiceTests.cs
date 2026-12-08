@@ -34,15 +34,16 @@ public sealed class SyncServiceTests : IDisposable
         _root.Dispose();
     }
 
-    private (SyncService Service, CancellationTokenSource Stop, Task Running) Start()
+    /// <param name="debounce">保存の検知とリモートの変化の知らせが止んでから同期するまでの時間 (既定 200 ミリ秒)</param>
+    private (SyncService Service, CancellationTokenSource Stop, Task Running) Start(IRemoteChangeWatcher? remoteWatcher = null, TimeSpan? debounce = null)
     {
         var engine = new SyncEngine(_remote, _local, _state, new SyncOptions(), NullLogger.Instance);
-        var options = new SyncServiceOptions(TimeSpan.FromHours(1), TimeSpan.FromMilliseconds(200), DryRun: false)
+        var options = new SyncServiceOptions(TimeSpan.FromHours(1), debounce ?? TimeSpan.FromMilliseconds(200), DryRun: false)
         {
             InitialBackoff = TimeSpan.FromMilliseconds(100),
             DeferredRetryInterval = TimeSpan.FromMilliseconds(100),
         };
-        var service = new SyncService(engine, _local, options, () => Interlocked.Increment(ref _resets), NullLogger.Instance);
+        var service = new SyncService(engine, _local, options, () => Interlocked.Increment(ref _resets), NullLogger.Instance, remoteWatcher);
         service.SyncCompleted += (reason, _) => _reasons.Enqueue(reason);
         service.SyncFailed += (ex, _) => _failures.Enqueue(ex);
         var stop = new CancellationTokenSource();
@@ -97,6 +98,60 @@ public sealed class SyncServiceTests : IDisposable
 
         stop.Cancel();
         await running;
+    }
+
+    [Fact]
+    public async Task リモートの変化の知らせが止んでから1回だけ同期し_止めると待つ処理も止まる()
+    {
+        // 知らせの間隔 (50 ミリ秒) が PC の負荷で延びても、待ち時間を超えないよう長めにする
+        var watcher = new FakeRemoteChangeWatcher();
+        var (_, stop, running) = Start(watcher, debounce: TimeSpan.FromSeconds(1));
+        await WaitUntilAsync(() => _reasons.Contains("開始") && watcher.IsRunning, "開始時に同期し、リモートの変化を待ち始める");
+
+        // iPhone で新しいメモを作り、入力中に数秒ごとに版を足す (知らせが続けて来る)
+        _inner.SimulateNewNote("iPhone のメモ\n1");
+        for (var i = 0; i < 5; i++)
+        {
+            watcher.RaiseChanged();
+            await Task.Delay(50);
+        }
+        await WaitUntilAsync(() => File.Exists(Path.Combine(_syncFolder, "iPhone のメモ.txt")), "知らせで同期してファイルを作る");
+
+        // 知らせが止んでから 1 回だけ同期する (待ち時間は保存の検知と同じ)
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        _reasons.Count(r => r == "メモの変更を検知").Should().Be(1);
+
+        stop.Cancel();
+        await running;
+        watcher.IsRunning.Should().BeFalse("同期を止めたら、リモートの変化を待つ処理も止める");
+    }
+
+    /// <summary>リモートの変化の知らせを、テストから起こす</summary>
+    private sealed class FakeRemoteChangeWatcher : IRemoteChangeWatcher
+    {
+        private volatile bool _isRunning;
+
+        public event Action? Changed;
+
+        public bool IsRunning => _isRunning;
+
+        public void RaiseChanged() => Changed?.Invoke();
+
+        public async Task RunAsync(CancellationToken cancellationToken)
+        {
+            _isRunning = true;
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            finally
+            {
+                _isRunning = false;
+            }
+        }
     }
 
     /// <summary>決めた回数だけ接続の失敗を起こす</summary>

@@ -203,6 +203,9 @@
   <data name="SyncReasonPeriodic" xml:space="preserve">
     <value>定期同期</value>
   </data>
+  <data name="SyncReasonRemoteChanged" xml:space="preserve">
+    <value>メモの変更を検知</value>
+  </data>
   <data name="SessionInvalidSettings" xml:space="preserve">
     <value>設定に問題があります:
 {0}</value>

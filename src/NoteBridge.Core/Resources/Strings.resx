@@ -206,6 +206,9 @@
   <data name="SyncReasonPeriodic" xml:space="preserve">
     <value>periodic sync</value>
   </data>
+  <data name="SyncReasonRemoteChanged" xml:space="preserve">
+    <value>notes changed in Gmail</value>
+  </data>
   <data name="SessionInvalidSettings" xml:space="preserve">
     <value>There is a problem with the settings:
 {0}</value>

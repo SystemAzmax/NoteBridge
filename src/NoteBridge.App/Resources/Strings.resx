@@ -254,6 +254,9 @@ Clear the mapping between files and notes and start over from the first sync? (F
   <data name="SettingsDebounce" xml:space="preserve">
     <value>Wait after saving before syncing (milliseconds)</value>
   </data>
+  <data name="SettingsUseImapIdle" xml:space="preserve">
+    <value>Reflect changes made on iPhone right away (IMAP IDLE)</value>
+  </data>
   <data name="SettingsStartWithWindows" xml:space="preserve">
     <value>Start when you sign in to Windows</value>
   </data>

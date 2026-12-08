@@ -44,6 +44,7 @@ public sealed partial class SettingsWindow : Window
         PropagateDeletesBox.IsChecked = _original.PropagateLocalDeletes;
         PollIntervalBox.Value = _original.PollIntervalSeconds;
         DebounceBox.Value = _original.DebounceMilliseconds;
+        UseImapIdleBox.IsChecked = _original.UseImapIdle;
         StartWithWindowsBox.IsChecked = _original.StartWithWindows;
         DryRunBox.IsChecked = _original.DryRun;
         // 日本語と English は、どちらの言語の画面でもその言語の名前で出す
@@ -194,6 +195,7 @@ public sealed partial class SettingsWindow : Window
         Imap = ImapFor(UserName),
         PollIntervalSeconds = ToInt(PollIntervalBox.Value, _original.PollIntervalSeconds),
         DebounceMilliseconds = ToInt(DebounceBox.Value, _original.DebounceMilliseconds),
+        UseImapIdle = UseImapIdleBox.IsChecked == true,
         PropagateLocalDeletes = PropagateDeletesBox.IsChecked == true,
         NewFileEncoding = EncodingBox.Text.Trim(),
         NewFileNewLine = NewLineBox.SelectedItem as string ?? "CRLF",

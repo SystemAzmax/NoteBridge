@@ -23,8 +23,17 @@ public sealed class NoteBridgeSettings
     /// <summary>リモートを含むフル照合の間隔 (秒)</summary>
     public int PollIntervalSeconds { get; set; } = 60;
 
-    /// <summary>同じファイルへの保存イベントが止んでから同期するまでの待ち時間 (ミリ秒)</summary>
+    /// <summary>
+    /// 同じファイルへの保存イベントが止んでから同期するまでの待ち時間 (ミリ秒)。
+    /// IMAP IDLE のリモートの変化の知らせが止んでから同期するまでも、この時間だけ待つ
+    /// </summary>
     public int DebounceMilliseconds { get; set; } = 2000;
+
+    /// <summary>
+    /// IMAP IDLE で、iPhone での変更をすぐに知る (開発指示書 6.2 の 4)。同期とは別に IMAP の接続をもう 1 本使う。
+    /// オフでも、定期同期でリモートの変化を拾う
+    /// </summary>
+    public bool UseImapIdle { get; set; } = true;
 
     /// <summary>ローカルで消したファイルのメモをゴミ箱へ移すか。既定は移さない</summary>
     public bool PropagateLocalDeletes { get; set; }

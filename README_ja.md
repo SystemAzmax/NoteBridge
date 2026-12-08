@@ -108,7 +108,7 @@ IMAP には書き込みません。フォルダーは読み取り専用 (EXAMINE
    notebridge sync --once
    ```
 
-4. 監視と定期同期を続ける (Ctrl+C で止める)。保存を検知すると、`DebounceMilliseconds` (既定 2 秒) 待ってから同期します。iPhone 側の変更は `PollIntervalSeconds` (既定 60 秒) ごとの定期同期で取り込みます
+4. 監視と定期同期を続ける (Ctrl+C で止める)。保存を検知すると、`DebounceMilliseconds` (既定 2 秒) 待ってから同期します。iPhone 側の変更は `PollIntervalSeconds` (既定 60 秒) ごとの定期同期で取り込みます。`UseImapIdle` がオン (既定) のときは、別の IMAP の接続で IMAP IDLE でも待ち、iPhone の変更はふつう 10 秒ほどで Windows に届きます
 
    ```powershell
    notebridge watch

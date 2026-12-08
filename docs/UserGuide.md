@@ -3,7 +3,7 @@
 English | [日本語](UserGuide_ja.md)
 
 NoteBridge syncs text files (`.txt`, `.md`) in a folder on Windows with the notes of a Gmail account in the iPhone Notes app, in both directions, through Gmail.
-It runs in the notification area (system tray) and syncs when you save a file and at a regular interval.
+It runs in the notification area (system tray) and syncs when you save a file, when Gmail tells it about changes on your iPhone, and at a regular interval.
 
 The app's screens are in English or Japanese. By default, the app uses English unless the Windows display language is Japanese. To change it, see [Language](#language). This guide uses the labels of the English screens.
 
@@ -100,7 +100,8 @@ Click the icon (left or right) to open the menu. The top line shows the current 
 | Item | Description |
 | --- | --- |
 | Sync interval (seconds, 15 or more) | How often the app checks for changes on your iPhone. The default is 60 seconds |
-| Wait after saving before syncing (milliseconds) | How long the app waits after you save a file before syncing, so that repeated saves are synced together. The default is 2000 milliseconds (2 seconds) |
+| Wait after saving before syncing (milliseconds) | How long the app waits after you save a file before syncing, so that repeated saves are synced together. The default is 2000 milliseconds (2 seconds). The app also waits this long after it is told about changes on your iPhone |
+| Reflect changes made on iPhone right away (IMAP IDLE) | When on, Gmail tells the app about changes on your iPhone right away, and they usually reach your files on Windows in about 10 seconds. This uses one more connection to Gmail. When off, changes are still reflected at every **Sync interval**. On by default |
 | Start when you sign in to Windows | When on, NoteBridge starts when you sign in to Windows |
 | Dry run (only log what would be done; write nothing) | When on, the app only writes to the log what syncing would do, and writes nothing to files or notes. Use it to check the behavior |
 | Language | The language of the app's screens: Automatic (Windows display language), 日本語 (Japanese), or English. See [Language](#language) |

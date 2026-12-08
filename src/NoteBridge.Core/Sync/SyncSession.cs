@@ -40,14 +40,16 @@ public sealed class SyncSession : IDisposable
     private readonly SyncLock _lock;
     private readonly SyncStateRepository _state;
     private readonly string _target;
+    private readonly Func<string> _password;
 
     private SyncSession(NoteBridgeSettings settings, SyncLock syncLock, SyncStateRepository state, string target, bool isFirstSync,
-        ImapClientProvider provider, LocalFolderStore local, SyncEngine engine)
+        Func<string> password, ImapClientProvider provider, LocalFolderStore local, SyncEngine engine)
     {
         Settings = settings;
         _lock = syncLock;
         _state = state;
         _target = target;
+        _password = password;
         IsFirstSync = isFirstSync;
         Provider = provider;
         Local = local;
@@ -108,13 +110,14 @@ public sealed class SyncSession : IDisposable
             {
                 throw new SyncSessionException(SyncSessionError.PasswordMissing, string.Format(Strings.SessionPasswordMissing, settings.Imap.UserName));
             }
-            provider = new ImapClientProvider(settings.Imap, () => WindowsCredentialStore.Read(targetName)
-                ?? throw new InvalidOperationException(Strings.SessionPasswordNotInCredentialManager));
+            string Password() => WindowsCredentialStore.Read(targetName)
+                ?? throw new InvalidOperationException(Strings.SessionPasswordNotInCredentialManager);
+            provider = new ImapClientProvider(settings.Imap, Password);
             var store = new ImapNoteStore(provider, settings.Imap.Folder, settings.Imap.UserName, logger);
             var local = new LocalFolderStore(settings.LocalFolder, settings.Extensions,
                 TextFileFormat.ForNewFile(settings.NewFileEncoding, settings.NewFileNewLine), settings.HistoryGenerations);
             var engine = new SyncEngine(store, local, state, SyncOptions.From(settings), logger);
-            return new SyncSession(settings, syncLock, state, target, isFirstSync, provider, local, engine);
+            return new SyncSession(settings, syncLock, state, target, isFirstSync, Password, provider, local, engine);
         }
         catch
         {
@@ -135,9 +138,15 @@ public sealed class SyncSession : IDisposable
         }
     }
 
-    /// <summary>同期を続けるもの (保存の検知と定期同期) を作る</summary>
-    public SyncService CreateService(bool dryRun, ILogger logger) =>
-        new(Engine, Local, SyncServiceOptions.From(Settings, dryRun), Provider.Reset, logger);
+    /// <summary>同期を続けるもの (保存の検知、定期同期、設定でオンなら IMAP IDLE) を作る</summary>
+    public SyncService CreateService(bool dryRun, ILogger logger)
+    {
+        // IDLE は同期とは別の接続で待つ (IDLE の間はその接続でほかのコマンドを送れないため)
+        var remoteWatcher = Settings.UseImapIdle
+            ? new ImapIdleWatcher(ct => ImapConnection.ConnectAsync(Settings.Imap, _password(), ct), Settings.Imap.Folder, logger)
+            : null;
+        return new SyncService(Engine, Local, SyncServiceOptions.From(Settings, dryRun), Provider.Reset, logger, remoteWatcher);
+    }
 
     public void Dispose()
     {

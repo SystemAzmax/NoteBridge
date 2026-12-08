@@ -144,6 +144,11 @@ NoteBridge がメモを更新するときは、次の手順にする。
 2. **定期同期**: 設定間隔（既定 60 秒、最小 15 秒）でリモートを含むフル照合
 3. **手動同期**: トレイメニューの「今すぐ同期」
 4. （任意・フェーズ4）IMAP IDLE によるリモート変更の即時検知
+   - フェーズ4の実装: 設定 `UseImapIdle`（既定オン）。同期とは別の IMAP の接続で、同期するフォルダーを読み取り専用で開いて IDLE で待つ（IDLE の間はその接続でほかのコマンドを送れないため）
+   - メッセージが増えた・減った（EXISTS / EXPUNGE）と知らされたら、保存検知と同じ待ち時間（`DebounceMilliseconds`）だけ知らせが止むのを待ってから同期する。iPhone は入力中に数秒ごとに版を足すため
+   - Gmail は IDLE 中の知らせを 30〜80 秒ほど遅らせるため、**IDLE を 10 秒ごとにかけ直す**（かけ直すと、その時点の変化をすぐに返す。docs/note-format.md 10 章）。IDLE に対応していないサーバーでは、同じ間隔で NOOP を送って確かめる
+   - NoteBridge 自身がメモを書いたときにも知らせが来て同期し直すが、変化が無いので何も書かない
+   - IDLE の接続が切れたら、同期と同じ指数バックオフ（5 秒から最大 5 分）で接続し直し、つながったら同期する。その間も定期同期は続ける（定期同期の間隔は IDLE を使っていても変えない）
 
 ### 6.3 ファイルとメモの対応付け
 
@@ -238,6 +243,7 @@ SQLite（`%LOCALAPPDATA%\NoteBridge\state.db`）に以下を保存する。
   "Imap": { "Host": "imap.gmail.com", "Port": 993, "UserName": "<gmail address>", "Folder": "Notes/Windows" },
   "PollIntervalSeconds": 60,
   "DebounceMilliseconds": 2000,
+  "UseImapIdle": true,
   "PropagateLocalDeletes": false,
   "NewFileEncoding": "utf-8",
   "NewFileNewLine": "CRLF",
@@ -250,6 +256,7 @@ SQLite（`%LOCALAPPDATA%\NoteBridge\state.db`）に以下を保存する。
 ```
 
 - パスワードは JSON に含めず、資格情報マネージャーに保存する
+- `UseImapIdle` は、IMAP IDLE で iPhone の変更をすぐに知るか（6.2 の 4。既定オン）。設定画面の「iPhone での変更をすぐに反映する (IMAP IDLE)」で切り替える
 - `Language` はトレイアプリの表示言語。`auto`（Windows の表示言語に合わせる。日本語以外は英語）/ `ja` / `en`。知らない値は `auto` として扱い、設定の誤りにはしない
   - 設定画面の「言語 (Language)」で選び、保存するとすぐにメニューと画面に反映する
   - 表示言語に合わせるのは、画面・通知・メッセージ、競合ファイルの名前（6.5）、タイトルの無いメモから作るファイルの名前（6.4）。ログと CLI は日本語のまま
