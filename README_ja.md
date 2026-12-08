@@ -147,7 +147,11 @@ dotnet build src/NoteBridge.App -p:Platform=x64
 - [x] フェーズ 1: Core の単体実装
 - [x] フェーズ 2: CLI での同期
 - [x] フェーズ 3: トレイ常駐アプリ
-- [ ] フェーズ 4 (任意): IMAP IDLE、サブフォルダー対応、OAuth2、MSIX
+- [ ] フェーズ 4 (任意)
+  - [x] IMAP IDLE による即時反映
+  - [ ] サブフォルダー対応 (ローカルのサブフォルダー ⇔ メモのフォルダー)
+  - [ ] Gmail の OAuth2 対応
+  - [ ] MSIX パッケージ化
 
 ## 制約
 

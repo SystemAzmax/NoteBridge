@@ -145,7 +145,11 @@ For details on each setting and troubleshooting, see the [User Guide](docs/UserG
 - [x] Phase 1: Core implementation
 - [x] Phase 2: Syncing with the CLI
 - [x] Phase 3: Notification-area app
-- [ ] Phase 4 (optional): IMAP IDLE, subfolders, OAuth2, MSIX
+- [ ] Phase 4 (optional)
+  - [x] Instant updates with IMAP IDLE
+  - [ ] Subfolders (local subfolders ⇔ Notes folders)
+  - [ ] OAuth2 for Gmail
+  - [ ] MSIX packaging
 
 ## Limitations
 
