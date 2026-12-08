@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using NoteBridge.Core.Conversion;
@@ -27,110 +28,166 @@ public sealed record SyncServiceOptions(TimeSpan PollInterval, TimeSpan Debounce
         new(settings.PollInterval, TimeSpan.FromMilliseconds(Math.Max(0, settings.DebounceMilliseconds)), dryRun || settings.DryRun);
 }
 
+/// <summary>同期を続けるフォルダーの組 1 つ</summary>
+/// <param name="name">ログと画面に出す名前</param>
+/// <param name="remoteWatcher">リモートの変化を知らせるもの (IMAP IDLE)。null なら定期同期だけでリモートの変化を拾う</param>
+public sealed class SyncServiceFolder(string name, SyncEngine engine, LocalFolderStore local, IRemoteChangeWatcher? remoteWatcher = null)
+{
+    public string Name { get; } = name ?? throw new ArgumentNullException(nameof(name));
+
+    public SyncEngine Engine { get; } = engine ?? throw new ArgumentNullException(nameof(engine));
+
+    public LocalFolderStore Local { get; } = local ?? throw new ArgumentNullException(nameof(local));
+
+    public IRemoteChangeWatcher? RemoteWatcher { get; } = remoteWatcher;
+}
+
+/// <summary>組 1 つの同期の結果</summary>
+/// <param name="Failure">
+/// 組の同期を最後までできなかった理由 (フォルダーが見つからないなど)。<see cref="Report"/> にもエラーとして入れる。
+/// 接続の失敗は組ごとではなく <see cref="SyncService.SyncFailed"/> で知らせる
+/// </param>
+public sealed record SyncFolderResult(SyncServiceFolder Folder, SyncReport Report, Exception? Failure = null);
+
 /// <summary>
 /// 同期を続ける (CLI の watch とトレイアプリで使う)。開発指示書 6.2 と 7 章。
-/// - フォルダーの保存検知 (デバウンス付き)、定期同期、手動の同期の求めを 1 つの待ち行列にまとめ、同期は 1 つずつ行う
+/// - 組ごとのフォルダーの保存検知 (デバウンス付き)、定期同期、手動の同期の求めを 1 つの待ち行列にまとめ、同期は 1 つずつ行う。
+///   組はすべて同じ IMAP の接続で同期する
+/// - 保存やリモートの変化を検知したら、その組だけを同期する。定期同期と手動の同期は、すべての組を同期する
 /// - 自分が書いたファイルの監視イベントは、内容のハッシュが同じなら無視する (ループ防止)
 /// - リモートの変化の知らせ (IMAP IDLE) は、保存の検知と同じ時間だけ止むのを待ってから同期を求める。
 ///   自分がメモを書いたときにも知らせが来て同期し直すが、変化が無いので何も書かない
 /// - 使用中で読めなかったファイルがあれば、間隔をあけて数回やり直す
-/// - 接続に失敗したら、指数バックオフで待ってから接続し直す
+/// - 接続に失敗したら、指数バックオフで待ってから接続し直す。組のフォルダーが見つからないなど、組だけの失敗では、ほかの組の同期を止めない
 /// </summary>
 public sealed class SyncService
 {
-    private readonly SyncEngine _engine;
-    private readonly LocalFolderStore _local;
+    private readonly IReadOnlyList<FolderRuntime> _folders;
     private readonly SyncServiceOptions _options;
     private readonly Action _resetConnection;
-    private readonly IRemoteChangeWatcher? _remoteWatcher;
     private readonly ILogger _logger;
-    private readonly Channel<string> _triggers = Channel.CreateUnbounded<string>();
-    private readonly Dictionary<string, OwnWrite> _ownWrites = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Lock _ownWritesGate = new();
+    private readonly Channel<Trigger> _triggers = Channel.CreateUnbounded<Trigger>();
 
     /// <param name="resetConnection">接続を捨てる処理 (次の同期で接続し直す)</param>
-    /// <param name="remoteWatcher">リモートの変化を知らせるもの (IMAP IDLE)。null なら定期同期だけでリモートの変化を拾う</param>
-    public SyncService(SyncEngine engine, LocalFolderStore local, SyncServiceOptions options, Action resetConnection, ILogger logger,
-        IRemoteChangeWatcher? remoteWatcher = null)
+    public SyncService(IReadOnlyList<SyncServiceFolder> folders, SyncServiceOptions options, Action resetConnection, ILogger logger)
     {
-        _engine = engine ?? throw new ArgumentNullException(nameof(engine));
-        _local = local ?? throw new ArgumentNullException(nameof(local));
+        ArgumentNullException.ThrowIfNull(folders);
+        if (folders.Count == 0)
+        {
+            throw new ArgumentException("同期するフォルダーがありません。", nameof(folders));
+        }
+        _folders = folders.Select(f => new FolderRuntime(f)).ToList();
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _resetConnection = resetConnection ?? throw new ArgumentNullException(nameof(resetConnection));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _remoteWatcher = remoteWatcher;
     }
 
     /// <summary>同期を始める (同期する理由)</summary>
     public event Action<string>? SyncStarted;
 
-    /// <summary>同期が終わった (同期した理由と結果)</summary>
-    public event Action<string, SyncReport>? SyncCompleted;
+    /// <summary>組 1 つの同期が終わった</summary>
+    public event Action<SyncFolderResult>? FolderSynced;
+
+    /// <summary>同期が終わった (同期した理由と、同期した組の結果)</summary>
+    public event Action<string, IReadOnlyList<SyncFolderResult>>? SyncCompleted;
 
     /// <summary>同期に失敗した (次に試すまでの待ち時間)</summary>
     public event Action<Exception, TimeSpan>? SyncFailed;
 
-    /// <summary>今すぐ同期することを求める (トレイの「今すぐ同期」など)。理由を省くと「手動」</summary>
-    public void RequestSync(string? reason = null) => _triggers.Writer.TryWrite(reason ?? Strings.SyncReasonManual);
+    /// <summary>すべての組を今すぐ同期することを求める (トレイの「今すぐ同期」など)。理由を省くと「手動」</summary>
+    public void RequestSync(string? reason = null) => _triggers.Writer.TryWrite(new Trigger(reason ?? Strings.SyncReasonManual, null));
+
+    private void RequestSync(string reason, FolderRuntime folder) => _triggers.Writer.TryWrite(new Trigger(reason, folder));
 
     /// <summary>止めるまで同期を続ける (止めたときは例外を投げずに終わる)</summary>
     public async Task RunAsync(CancellationToken cancellationToken)
     {
-        using var watcher = new FolderWatcher(_local.Root, _local.IsTargetName, _options.Debounce);
-        watcher.FileSettled += name =>
-        {
-            if (IsOwnWrite(name))
-            {
-                _logger.LogDebug("同期で書いたファイルのイベントなので無視します: {Name}", name);
-                return;
-            }
-            RequestSync(string.Format(Strings.SyncReasonSaved, name));
-        };
-        watcher.OverflowDetected += ex =>
-        {
-            _logger.LogWarning(ex, "フォルダー監視のイベントを取りこぼした可能性があります。フル照合します");
-            RequestSync(Strings.SyncReasonWatcherOverflow);
-        };
-        watcher.Start();
-
-        // リモートの変化の知らせは、止んでから保存の検知と同じ時間がたったら同期を求める (iPhone は入力中、数秒ごとに版を足す)
-        using var remoteDebounce = new Timer(_ => RequestSync(Strings.SyncReasonRemoteChanged));
-        var remoteDebounceGate = new Lock();
-        var remoteStopped = false;
-        void OnRemoteChanged()
-        {
-            lock (remoteDebounceGate)
-            {
-                if (!remoteStopped)
-                {
-                    remoteDebounce.Change(_options.Debounce, Timeout.InfiniteTimeSpan);
-                }
-            }
-        }
-        Task? remoteTask = null;
-        if (_remoteWatcher is not null)
-        {
-            _remoteWatcher.Changed += OnRemoteChanged;
-            remoteTask = Task.Run(() => _remoteWatcher.RunAsync(cancellationToken), CancellationToken.None);
-        }
-
+        var remoteTasks = new List<Task>();
         try
         {
+            foreach (var folder in _folders)
+            {
+                StartFolderWatcher(folder);
+                if (folder.Folder.RemoteWatcher is { } remoteWatcher)
+                {
+                    StartRemoteWatcher(folder, remoteWatcher);
+                    remoteTasks.Add(Task.Run(() => remoteWatcher.RunAsync(cancellationToken), CancellationToken.None));
+                }
+            }
+
             RequestSync(Strings.SyncReasonStart);
             await RunLoopAsync(cancellationToken);
         }
         finally
         {
-            if (_remoteWatcher is not null)
+            foreach (var folder in _folders)
             {
-                _remoteWatcher.Changed -= OnRemoteChanged;
-                lock (remoteDebounceGate)
-                {
-                    remoteStopped = true;
-                }
-                await AwaitQuietlyAsync(remoteTask!);
+                folder.Stop();
+            }
+            foreach (var task in remoteTasks)
+            {
+                await AwaitQuietlyAsync(task);
             }
         }
+    }
+
+    /// <summary>組のフォルダーの保存を検知し始める。フォルダーが無いなどで監視できなければ、定期同期だけで拾う</summary>
+    private void StartFolderWatcher(FolderRuntime folder)
+    {
+        FolderWatcher watcher;
+        try
+        {
+            watcher = new FolderWatcher(folder.Folder.Local.Root, folder.Folder.Local.IsTargetName, _options.Debounce);
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "フォルダーの保存を検知できません。定期同期で同期します: {Folder}", folder.Folder.Name);
+            return;
+        }
+        watcher.FileSettled += name =>
+        {
+            if (folder.IsOwnWrite(name))
+            {
+                _logger.LogDebug("同期で書いたファイルのイベントなので無視します: {Name}", name);
+                return;
+            }
+            RequestSync(string.Format(Strings.SyncReasonSaved, name), folder);
+        };
+        watcher.OverflowDetected += ex =>
+        {
+            _logger.LogWarning(ex, "フォルダー監視のイベントを取りこぼした可能性があります。フル照合します: {Folder}", folder.Folder.Name);
+            RequestSync(Strings.SyncReasonWatcherOverflow, folder);
+        };
+        watcher.Start();
+        folder.Watcher = watcher;
+    }
+
+    /// <summary>リモートの変化の知らせは、止んでから保存の検知と同じ時間がたったら同期を求める (iPhone は入力中、数秒ごとに版を足す)</summary>
+    private void StartRemoteWatcher(FolderRuntime folder, IRemoteChangeWatcher remoteWatcher)
+    {
+        var debounce = new Timer(_ => RequestSync(Strings.SyncReasonRemoteChanged, folder));
+        var gate = new Lock();
+        var stopped = false;
+        void OnRemoteChanged()
+        {
+            lock (gate)
+            {
+                if (!stopped)
+                {
+                    debounce.Change(_options.Debounce, Timeout.InfiniteTimeSpan);
+                }
+            }
+        }
+        remoteWatcher.Changed += OnRemoteChanged;
+        folder.StopRemote = () =>
+        {
+            remoteWatcher.Changed -= OnRemoteChanged;
+            lock (gate)
+            {
+                stopped = true;
+            }
+            debounce.Dispose();
+        };
     }
 
     /// <summary>リモートの変化を待つ処理の終わりを待つ (失敗していても、同期は止めずに終える)</summary>
@@ -151,41 +208,85 @@ public sealed class SyncService
     {
         var failures = 0;
         var deferredRetries = 0;
+        var deferred = new HashSet<FolderRuntime>();
+        // 次にすべての組を同期する時刻。組だけの同期 (保存の検知など) では延ばさない
+        var nextFullSync = Stopwatch.GetTimestamp();
         var wait = TimeSpan.Zero;
         while (!cancellationToken.IsCancellationRequested)
         {
             // 接続に失敗した後のバックオフ中は、保存の検知でも早めに試さない
-            string reason;
+            Trigger? trigger;
             try
             {
-                reason = await WaitForTriggerAsync(wait, listen: failures == 0, cancellationToken) ?? Strings.SyncReasonPeriodic;
+                trigger = await WaitForTriggerAsync(wait, listen: failures == 0, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 break;
             }
-            while (_triggers.Reader.TryRead(out _))
+
+            // 待っている間にたまった求めは、この 1 回の同期にまとめる。
+            // 時間切れは、定期同期の時刻ならすべての組、そうでなければ読めなかったファイルのある組をやり直す
+            var all = failures > 0 || (trigger is null ? deferred.Count == 0 || IsDue(nextFullSync) : trigger.Folder is null);
+            var targets = new HashSet<FolderRuntime>();
+            if (trigger is null)
             {
-                // 待っている間にたまった求めは、この 1 回の同期にまとめる
+                targets.UnionWith(deferred);
             }
+            else if (trigger.Folder is not null)
+            {
+                targets.Add(trigger.Folder);
+            }
+            while (_triggers.Reader.TryRead(out var more))
+            {
+                if (more.Folder is null)
+                {
+                    all = true;
+                }
+                else
+                {
+                    targets.Add(more.Folder);
+                }
+            }
+            var reason = trigger?.Reason ?? Strings.SyncReasonPeriodic;
+            var round = all ? _folders : _folders.Where(targets.Contains).ToList();
 
             try
             {
                 SyncStarted?.Invoke(reason);
-                var report = await _engine.SyncOnceAsync(_options.DryRun, cancellationToken);
+                var results = new List<SyncFolderResult>(round.Count);
+                foreach (var folder in round)
+                {
+                    var result = await SyncFolderAsync(folder, cancellationToken);
+                    results.Add(result);
+                    if (result.Report.Actions.Any(a => a.Kind == SyncActionKind.Deferred))
+                    {
+                        deferred.Add(folder);
+                    }
+                    else
+                    {
+                        deferred.Remove(folder);
+                    }
+                    FolderSynced?.Invoke(result);
+                }
                 failures = 0;
-                RememberOwnWrites(report);
-                SyncCompleted?.Invoke(reason, report);
+                if (all)
+                {
+                    nextFullSync = Stopwatch.GetTimestamp() + (long)(_options.PollInterval.TotalSeconds * Stopwatch.Frequency);
+                }
+                SyncCompleted?.Invoke(reason, results);
 
-                if (report.Actions.Any(a => a.Kind == SyncActionKind.Deferred) && deferredRetries < _options.MaxDeferredRetries)
+                if (deferred.Count > 0 && deferredRetries < _options.MaxDeferredRetries)
                 {
                     deferredRetries++;
-                    wait = _options.DeferredRetryInterval;
+                    wait = Min(_options.DeferredRetryInterval, Until(nextFullSync));
                 }
                 else
                 {
+                    // やり直しの回数を使い切ったら、次の定期同期に任せる
                     deferredRetries = 0;
-                    wait = _options.PollInterval;
+                    deferred.Clear();
+                    wait = Until(nextFullSync);
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -205,14 +306,45 @@ public sealed class SyncService
         }
     }
 
+    /// <summary>
+    /// 組 1 つを同期する。接続の失敗は投げ直して、すべての組の同期を止める (同じ接続を使うため)。
+    /// それ以外の失敗 (フォルダーが見つからないなど) は、その組のエラーとして結果に入れる
+    /// </summary>
+    private async Task<SyncFolderResult> SyncFolderAsync(FolderRuntime folder, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var report = await folder.Folder.Engine.SyncOnceAsync(_options.DryRun, cancellationToken);
+            folder.RememberOwnWrites(report, _options.Debounce);
+            return new SyncFolderResult(folder.Folder, report);
+        }
+        catch (Exception ex) when (ex is not (OperationCanceledException or NoteStoreConnectionException))
+        {
+            _logger.LogError(ex, "同期に失敗しました: {Folder}", folder.Folder.Name);
+            var report = new SyncReport(_options.DryRun);
+            report.Actions.Add(new SyncAction(SyncActionKind.Error, null, null, null, ex.Message));
+            return new SyncFolderResult(folder.Folder, report, ex);
+        }
+    }
+
+    private static bool IsDue(long timestamp) => Stopwatch.GetTimestamp() >= timestamp;
+
+    private static TimeSpan Until(long timestamp)
+    {
+        var remaining = Stopwatch.GetElapsedTime(Stopwatch.GetTimestamp(), timestamp);
+        return remaining < TimeSpan.Zero ? TimeSpan.Zero : remaining;
+    }
+
+    private static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
+
     private TimeSpan Backoff(int failures)
     {
         var seconds = _options.InitialBackoff.TotalSeconds * Math.Pow(2, Math.Min(failures - 1, 16));
         return TimeSpan.FromSeconds(Math.Min(seconds, _options.MaxBackoff.TotalSeconds));
     }
 
-    /// <summary>同期の求めを待つ。時間切れなら null (定期同期)</summary>
-    private async Task<string?> WaitForTriggerAsync(TimeSpan timeout, bool listen, CancellationToken cancellationToken)
+    /// <summary>同期の求めを待つ。時間切れなら null (定期同期か、やり直し)</summary>
+    private async Task<Trigger?> WaitForTriggerAsync(TimeSpan timeout, bool listen, CancellationToken cancellationToken)
     {
         if (listen && _triggers.Reader.TryRead(out var ready))
         {
@@ -228,9 +360,9 @@ public sealed class SyncService
             }
             while (await _triggers.Reader.WaitToReadAsync(timer.Token))
             {
-                if (_triggers.Reader.TryRead(out var reason))
+                if (_triggers.Reader.TryRead(out var trigger))
                 {
-                    return reason;
+                    return trigger;
                 }
             }
             return null;
@@ -241,76 +373,102 @@ public sealed class SyncService
         }
     }
 
-    /// <summary>同期で書いた・移したファイルを覚えておく (直後の監視イベントを無視するため)</summary>
-    private void RememberOwnWrites(SyncReport report)
+    /// <summary>同期の求め</summary>
+    /// <param name="Folder">同期する組。null ならすべての組</param>
+    private sealed record Trigger(string Reason, FolderRuntime? Folder);
+
+    /// <summary>組 1 つの、同期を続けている間の状態 (保存の検知、自分が書いたファイル)</summary>
+    private sealed class FolderRuntime(SyncServiceFolder folder)
     {
-        if (report.DryRun)
+        private readonly Dictionary<string, OwnWrite> _ownWrites = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Lock _ownWritesGate = new();
+
+        public SyncServiceFolder Folder { get; } = folder;
+
+        public FolderWatcher? Watcher { get; set; }
+
+        /// <summary>リモートの変化の知らせを聞くのをやめる</summary>
+        public Action? StopRemote { get; set; }
+
+        public void Stop()
         {
-            return;
+            Watcher?.Dispose();
+            Watcher = null;
+            StopRemote?.Invoke();
+            StopRemote = null;
         }
-        var expires = DateTimeOffset.UtcNow + _options.Debounce + TimeSpan.FromSeconds(30);
-        lock (_ownWritesGate)
+
+        /// <summary>同期で書いた・移したファイルを覚えておく (直後の監視イベントを無視するため)</summary>
+        public void RememberOwnWrites(SyncReport report, TimeSpan debounce)
         {
-            foreach (var key in _ownWrites.Where(kv => kv.Value.Expires < DateTimeOffset.UtcNow).Select(kv => kv.Key).ToList())
+            if (report.DryRun)
             {
-                _ownWrites.Remove(key);
+                return;
             }
-            foreach (var action in report.Actions)
+            var expires = DateTimeOffset.UtcNow + debounce + TimeSpan.FromSeconds(30);
+            lock (_ownWritesGate)
             {
-                switch (action.Kind)
+                foreach (var key in _ownWrites.Where(kv => kv.Value.Expires < DateTimeOffset.UtcNow).Select(kv => kv.Key).ToList())
                 {
-                    case SyncActionKind.UpdatedLocal or SyncActionKind.CreatedLocal or SyncActionKind.CreatedRemote or SyncActionKind.Linked:
-                        Remember(action.RelativePath, expires);
-                        break;
-                    case SyncActionKind.Conflict:
-                        Remember(action.Detail, expires);
-                        break;
-                    case SyncActionKind.DeletedLocal when action.RelativePath is not null:
-                        _ownWrites[action.RelativePath] = new OwnWrite(null, expires);
-                        break;
+                    _ownWrites.Remove(key);
+                }
+                foreach (var action in report.Actions)
+                {
+                    switch (action.Kind)
+                    {
+                        case SyncActionKind.UpdatedLocal or SyncActionKind.CreatedLocal or SyncActionKind.CreatedRemote or SyncActionKind.Linked:
+                            Remember(action.RelativePath, expires);
+                            break;
+                        case SyncActionKind.Conflict:
+                            Remember(action.Detail, expires);
+                            break;
+                        case SyncActionKind.DeletedLocal when action.RelativePath is not null:
+                            _ownWrites[action.RelativePath] = new OwnWrite(null, expires);
+                            break;
+                    }
                 }
             }
         }
-    }
 
-    private void Remember(string? path, DateTimeOffset expires)
-    {
-        if (path is null)
+        private void Remember(string? path, DateTimeOffset expires)
         {
-            return;
+            if (path is null)
+            {
+                return;
+            }
+            try
+            {
+                var file = Folder.Local.Read(path);
+                _ownWrites[path] = new OwnWrite(file is null ? null : TextNormalizer.Hash(file.Text), expires);
+            }
+            catch (IOException)
+            {
+                // 読めなければ覚えない (イベントが来たら同期する)
+            }
         }
-        try
-        {
-            var file = _local.Read(path);
-            _ownWrites[path] = new OwnWrite(file is null ? null : TextNormalizer.Hash(file.Text), expires);
-        }
-        catch (IOException)
-        {
-            // 読めなければ覚えない (イベントが来たら同期する)
-        }
-    }
 
-    private bool IsOwnWrite(string name)
-    {
-        OwnWrite own;
-        lock (_ownWritesGate)
+        public bool IsOwnWrite(string name)
         {
-            if (!_ownWrites.TryGetValue(name, out own!) || own.Expires < DateTimeOffset.UtcNow)
+            OwnWrite own;
+            lock (_ownWritesGate)
+            {
+                if (!_ownWrites.TryGetValue(name, out own!) || own.Expires < DateTimeOffset.UtcNow)
+                {
+                    return false;
+                }
+            }
+            try
+            {
+                var file = Folder.Local.Read(name);
+                return own.Hash is null ? file is null : file is not null && TextNormalizer.Hash(file.Text) == own.Hash;
+            }
+            catch (IOException)
             {
                 return false;
             }
         }
-        try
-        {
-            var file = _local.Read(name);
-            return own.Hash is null ? file is null : file is not null && TextNormalizer.Hash(file.Text) == own.Hash;
-        }
-        catch (IOException)
-        {
-            return false;
-        }
-    }
 
-    /// <param name="Hash">書いた内容のハッシュ。null はファイルを移した (無いはず)</param>
-    private sealed record OwnWrite(string? Hash, DateTimeOffset Expires);
+        /// <param name="Hash">書いた内容のハッシュ。null はファイルを移した (無いはず)</param>
+        private sealed record OwnWrite(string? Hash, DateTimeOffset Expires);
+    }
 }

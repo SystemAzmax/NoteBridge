@@ -21,6 +21,7 @@ The app's screens are in English or Japanese. By default, the app uses English u
 2. **Create a notes folder to sync**: In the iPhone Notes app, create a folder under your Gmail account (for example, `Windows`). NoteBridge syncs only the notes in this folder and never touches notes in other folders.
 3. **Create a Gmail app password**: Turn on 2-Step Verification for your Google account, and then create a 16-character app password at [App passwords](https://myaccount.google.com/apppasswords). Your Google account password cannot be used.
 4. **Choose a sync folder**: Choose a folder on Windows for your text files. Avoid folders inside OneDrive or other sync services, because the two syncs would overlap. Files in subfolders are not synced.
+   You can sync up to 5 pairs of a Windows folder and an iPhone notes folder. You can also sync only some of the files in a folder.
 
 ### Start the App
 
@@ -37,9 +38,9 @@ To keep it always visible, drag the icon from inside "^" to the area near the cl
 
 ### Set Up and Start Syncing
 
-1. In **Sync folder**, enter the folder on Windows (you can choose it with **Browse...**).
-2. Enter your Gmail address in **Gmail address** and your app password in **App password**, and then select **Test connection**.
-3. When "Connected." appears, choose the folder you created on your iPhone (`Notes/folder name`) from the list in **IMAP folder**.
+1. Enter your Gmail address in **Gmail address** and your app password in **App password**, and then select **Test connection**.
+2. When "Connected." appears, in **Folder 1**, enter the folder on Windows in **Local folder** (you can choose it with **Browse...**), and choose the folder you created on your iPhone (`Notes/folder name`) from the list in **Notes folder (IMAP)**.
+3. To sync other folders too, select **Add folder** and fill them in the same way.
 4. Select **Save**. The app password is saved to Windows Credential Manager only when sign-in succeeds.
 5. The "Check what the first sync will do" window lists what the sync will do (files and notes to create or update). Nothing has been written yet. Check the list, and then select **Sync as shown**.
 
@@ -67,7 +68,7 @@ Click the icon (left or right) to open the menu. The top line shows the current 
 | --- | --- |
 | Sync now | Syncs right away without waiting for the interval |
 | Pause / Resume | Pauses syncing. While paused, the item changes to Resume |
-| Open sync folder | Opens the sync folder in File Explorer |
+| Open sync folder | Opens the sync folder in File Explorer. When there are two or more sync folders, you choose the folder to open |
 | Settings... | Opens the Settings window |
 | Open logs | Opens the folder of activity logs |
 | Exit | Exits NoteBridge. The icon disappears |
@@ -78,11 +79,23 @@ Click the icon (left or right) to open the menu. The top line shows the current 
 
 | Item | Description |
 | --- | --- |
-| Sync folder | The folder on Windows. Files in subfolders are not synced |
 | Gmail address | The Gmail address where your notes are stored |
 | App password | The app password (16 characters) created in your Google account. If one is already saved, enter it only when you want to change it |
 | Test connection | Checks that the app can connect to Gmail and loads the list of notes folders |
-| IMAP folder | The notes folder to sync (`Notes/folder name`). The default is `Notes/Windows` |
+
+#### Folders to sync
+
+Each folder on Windows (local folder) is synced with a notes folder on your iPhone. You can add up to 5 pairs.
+The same folder cannot be used in two pairs.
+
+| Item | Description |
+| --- | --- |
+| Local folder | The folder on Windows. Files in subfolders are not synced |
+| Notes folder (IMAP) | The notes folder to sync (`Notes/folder name`). The default for the first pair is `Notes/Windows` |
+| Sync all files in the folder | Syncs all files in the folder. Files are created from notes you make on your iPhone. This is the default |
+| Sync only the selected files | Syncs only the files you check in the list of files shown below. No files are created from notes you make on your iPhone |
+| Remove | Removes this pair from the settings. Files and notes are not deleted |
+| Add folder | Adds a pair |
 
 #### Files
 
@@ -101,12 +114,13 @@ Click the icon (left or right) to open the menu. The top line shows the current 
 | --- | --- |
 | Sync interval (seconds, 15 or more) | How often the app checks for changes on your iPhone. The default is 60 seconds |
 | Wait after saving before syncing (milliseconds) | How long the app waits after you save a file before syncing, so that repeated saves are synced together. The default is 2000 milliseconds (2 seconds). The app also waits this long after it is told about changes on your iPhone |
-| Reflect changes made on iPhone right away (IMAP IDLE) | When on, Gmail tells the app about changes on your iPhone right away, and they usually reach your files on Windows in about 10 seconds. This uses one more connection to Gmail. When off, changes are still reflected at every **Sync interval**. On by default |
+| Reflect changes made on iPhone right away (IMAP IDLE) | When on, Gmail tells the app about changes on your iPhone right away, and they usually reach your files on Windows in about 10 seconds. This uses one more connection to Gmail for each pair of folders. When off, changes are still reflected at every **Sync interval**. On by default |
 | Start when you sign in to Windows | When on, NoteBridge starts when you sign in to Windows |
 | Dry run (only log what would be done; write nothing) | When on, the app only writes to the log what syncing would do, and writes nothing to files or notes. Use it to check the behavior |
 | Language | The language of the app's screens: Automatic (Windows display language), 日本語 (Japanese), or English. See [Language](#language) |
 
-If you change **Sync folder** or **IMAP folder** and save, the app asks for confirmation, clears the mapping between files and notes, and starts over from the first sync. Files and notes are not deleted.
+When you add a pair, or change **Local folder** or **Notes folder (IMAP)** of a pair, and save, that pair starts over from the first sync (you check what it will do before it syncs). Files and notes are not deleted.
+If you cancel the first sync of a pair, that pair is not synced and the other pairs keep syncing. Select **Sync now** to show the check again.
 
 #### App information
 
@@ -136,6 +150,8 @@ Logs are always written in Japanese.
 - Note titles and file names: The title of a note is the first line of its text. A new file becomes a note whose text is the contents of the file (if the first line is empty, the file name without the extension is added as the first line). A new note on your iPhone becomes a file named after its title. If the title changes later, the file name is not changed.
 - When the same note is edited on both sides (a conflict): The file is kept as it is, the iPhone version is saved as a conflict file named like `original name (iPhone conflict 2026-12-08 1530).txt`, and a notification appears. Compare the two, fix the original file, and save it; the note is then updated with its contents. Delete the conflict file when you no longer need it. (When the app is in Japanese, the name is like `original name (iPhone 競合 2026-12-08 1530).txt`. Conflict files are not synced, whichever name they have.)
 - When a note is deleted on your iPhone: The file is not deleted; it is moved to `.notebridge\trash` in the sync folder.
+- When you move a note on your iPhone to the folder of another pair: In the pair it was moved from, the file is moved to `.notebridge\trash` as if the note were deleted; in the pair it was moved to, a new file is created.
+- When you sync only the selected files: If you uncheck a file, it stops syncing, but the app remembers which note it matches; if you check it again, syncing continues from where it stopped. If a note has the same contents as a selected file, the app matches them instead of creating a new note.
 - Notes with images, checklists, or tables: NoteBridge handles only text, so such notes are treated as read-only. Their files are created as read-only; changes on your iPhone are applied to the files, but changes to the files are not applied to the notes. A notification appears when such a note is found.
 - When NoteBridge updates a note, the old version is moved to the Gmail trash. Nothing is permanently deleted.
 

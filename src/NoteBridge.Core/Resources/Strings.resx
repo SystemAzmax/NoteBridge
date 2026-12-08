@@ -67,14 +67,26 @@
   <data name="LocalFolderFileNameRequired" xml:space="preserve">
     <value>Specify a file name directly under the sync folder: {0}</value>
   </data>
+  <data name="SettingsFoldersEmpty" xml:space="preserve">
+    <value>Folders (folders to sync) is not set.</value>
+  </data>
+  <data name="SettingsFoldersTooMany" xml:space="preserve">
+    <value>Folders (folders to sync) can have up to {0} entries.</value>
+  </data>
+  <data name="SettingsFolderPrefix" xml:space="preserve">
+    <value>Folder {0}: </value>
+  </data>
   <data name="NewLineInvalid" xml:space="preserve">
     <value>Specify the line ending as CRLF or LF: {0}</value>
   </data>
   <data name="SettingsLocalFolderMissing" xml:space="preserve">
-    <value>LocalFolder (sync folder) is not set.</value>
+    <value>LocalFolder (local folder) is not set.</value>
   </data>
   <data name="SettingsLocalFolderNotFound" xml:space="preserve">
     <value>The LocalFolder folder does not exist: {0}</value>
+  </data>
+  <data name="SettingsLocalFolderDuplicate" xml:space="preserve">
+    <value>LocalFolder ({0}) is the same folder as folder {1}.</value>
   </data>
   <data name="SettingsExtensionsEmpty" xml:space="preserve">
     <value>Extensions (file extensions to sync) is empty.</value>
@@ -86,10 +98,19 @@
     <value>Imap.UserName (Gmail address) is not set.</value>
   </data>
   <data name="SettingsFolderMissing" xml:space="preserve">
-    <value>Imap.Folder (IMAP folder to sync) is not set.</value>
+    <value>ImapFolder (Notes folder) is not set.</value>
   </data>
   <data name="SettingsFolderNotAllowed" xml:space="preserve">
-    <value>Imap.Folder ({0}) cannot be used for syncing notes (folders under INBOX and [Gmail] cannot be used).</value>
+    <value>ImapFolder ({0}) cannot be used for syncing notes (folders under INBOX and [Gmail] cannot be used).</value>
+  </data>
+  <data name="SettingsImapFolderDuplicate" xml:space="preserve">
+    <value>ImapFolder ({0}) is the same folder as folder {1}.</value>
+  </data>
+  <data name="SettingsFilesEmpty" xml:space="preserve">
+    <value>Files (files to sync) has no files selected.</value>
+  </data>
+  <data name="SettingsFileNameInvalid" xml:space="preserve">
+    <value>{0} in Files is not the name of a file in the folder that can be synced.</value>
   </data>
   <data name="SettingsFileFormatInvalid" xml:space="preserve">
     <value>NewFileEncoding ({0}) or NewFileNewLine ({1}) cannot be used: {2}</value>

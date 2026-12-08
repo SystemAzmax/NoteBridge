@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 設定画面 (開発指示書 9 章のフェーズ 3)。8 章の項目、アプリパスワードと接続テスト、IMAP フォルダーの一覧。
+<!-- 設定画面 (開発指示書 9 章のフェーズ 3)。8 章の項目、アプリパスワードと接続テスト、同期するフォルダーの組 (5 組まで)。
      文字列は Resources\Strings.resx (英語) と Strings.ja.resx (日本語) にある -->
 <Window
     x:Class="NoteBridge.App.SettingsWindow"
@@ -18,25 +18,6 @@
                 <InfoBar x:Name="Message" IsClosable="True" />
 
                 <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{x:Bind res:Strings.SettingsHeaderWhatToSync}" />
-
-                <StackPanel Spacing="4">
-                    <TextBlock Text="{x:Bind res:Strings.SettingsLocalFolder}" />
-                    <Grid ColumnSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBox x:Name="LocalFolderBox" PlaceholderText="C:\Users\...\Documents\Notes" />
-                        <Button
-                            Grid.Column="1"
-                            Click="OnBrowseClick"
-                            Content="{x:Bind res:Strings.SettingsBrowse}" />
-                    </Grid>
-                    <TextBlock
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="{x:Bind res:Strings.SettingsLocalFolderHint}"
-                        TextWrapping="Wrap" />
-                </StackPanel>
 
                 <TextBox
                     x:Name="UserNameBox"
@@ -62,17 +43,27 @@
                     </StackPanel>
                 </StackPanel>
 
-                <StackPanel Spacing="4">
-                    <ComboBox
-                        x:Name="FolderBox"
-                        MinWidth="320"
-                        Header="{x:Bind res:Strings.SettingsImapFolder}"
-                        IsEditable="True" />
+                <!-- 同期するフォルダーの組 (ローカルのフォルダー ⇔ メモのフォルダー)。組ごとの入力欄は SettingsFolderEditor で作る -->
+                <StackPanel Margin="0,8,0,0" Spacing="4">
+                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind res:Strings.SettingsFolders}" />
+                    <TextBlock
+                        x:Name="FoldersHint"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextWrapping="Wrap" />
                     <TextBlock
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         Text="{x:Bind res:Strings.SettingsImapFolderHint}"
                         TextWrapping="Wrap" />
+                    <TextBlock
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="{x:Bind res:Strings.SettingsLocalFolderHint}"
+                        TextWrapping="Wrap" />
                 </StackPanel>
+                <StackPanel x:Name="FolderList" Spacing="8" />
+                <Button
+                    x:Name="AddFolderButton"
+                    Click="OnAddFolderClick"
+                    Content="{x:Bind res:Strings.SettingsAddFolder}" />
 
                 <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{x:Bind res:Strings.SettingsHeaderFiles}" />
 

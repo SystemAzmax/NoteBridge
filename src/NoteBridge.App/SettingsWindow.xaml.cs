@@ -9,18 +9,22 @@ using NoteBridge.Core.Credentials;
 using NoteBridge.Core.Notes;
 using NoteBridge.Core.Services;
 using Windows.Graphics;
-using Windows.Storage.Pickers;
 
 namespace NoteBridge.App;
 
 /// <summary>
 /// 設定画面。保存すると settings.json とアプリパスワード (資格情報マネージャー) を書き、<see cref="Saved"/> で知らせる。
 /// アプリパスワードは、認証できたときだけ保存する。
+/// 同期するフォルダーの組は、組ごとの入力欄 (<see cref="SettingsFolderEditor"/>) を並べ、5 組まで足せる。
 /// </summary>
 public sealed partial class SettingsWindow : Window
 {
     private readonly NoteBridgeSettings _original;
     private readonly ILogger _logger;
+    private readonly List<SettingsFolderEditor> _folderEditors = [];
+
+    /// <summary>メモのフォルダーの候補 (接続テストで読んだ一覧)</summary>
+    private IReadOnlyList<string> _imapFolders = [];
 
     /// <param name="message">開いたときに出す知らせ (設定が足りないときなど)</param>
     internal SettingsWindow(ILogger logger, string? message = null)
@@ -33,10 +37,19 @@ public sealed partial class SettingsWindow : Window
         AppWindow.Resize(new SizeInt32(680, 860));
 
         _original = SettingsStore.Load(AppPaths.SettingsFile);
-        LocalFolderBox.Text = _original.LocalFolder;
         UserNameBox.Text = _original.Imap.UserName;
-        FolderBox.Text = _original.Imap.Folder;
         ExtensionsBox.Text = string.Join(", ", _original.Extensions);
+        FoldersHint.Text = string.Format(Strings.SettingsFoldersHint, NoteBridgeSettings.MaxFolders);
+        foreach (var folder in _original.Folders)
+        {
+            AddFolderEditor(folder);
+        }
+        if (_folderEditors.Count == 0)
+        {
+            AddFolderEditor(new SyncFolderSettings { ImapFolder = NoteBridgeSettings.DefaultImapFolder });
+        }
+        // 拡張子を変えたら、組ごとの同期するファイルの一覧を作り直す
+        ExtensionsBox.LostFocus += (_, _) => _folderEditors.ForEach(editor => editor.RefreshFiles());
         NewFileExtensionBox.Text = _original.NewFileExtension;
         EncodingBox.Text = _original.NewFileEncoding;
         NewLineBox.SelectedItem = _original.NewFileNewLine.Trim().ToUpperInvariant() == "LF" ? "LF" : "CRLF";
@@ -62,8 +75,8 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
-    /// <summary>保存した (同期対象を変えたら true。対応付けを消して初回の同期からやり直す)</summary>
-    internal event Action<bool>? Saved;
+    /// <summary>保存した</summary>
+    internal event Action? Saved;
 
     private string UserName => UserNameBox.Text.Trim();
 
@@ -75,7 +88,6 @@ public sealed partial class SettingsWindow : Window
         Host = _original.Imap.Host,
         Port = _original.Imap.Port,
         UserName = userName,
-        Folder = FolderBox.Text.Trim(),
     };
 
     private void UpdatePasswordHint()
@@ -86,17 +98,39 @@ public sealed partial class SettingsWindow : Window
             : Strings.SettingsPasswordHintNew;
     }
 
-    private async void OnBrowseClick(object sender, RoutedEventArgs e)
+    private void AddFolderEditor(SyncFolderSettings folder)
     {
-        var picker = new FolderPicker();
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
-        picker.FileTypeFilter.Add("*");
-        var folder = await picker.PickSingleFolderAsync();
-        if (folder is not null)
-        {
-            LocalFolderBox.Text = folder.Path;
-        }
+        var editor = new SettingsFolderEditor(this, folder, ParseExtensions);
+        editor.SetImapFolders(_imapFolders);
+        editor.RemoveRequested += RemoveFolderEditor;
+        _folderEditors.Add(editor);
+        FolderList.Children.Add(editor.View);
+        UpdateFolderEditors();
     }
+
+    private void RemoveFolderEditor(SettingsFolderEditor editor)
+    {
+        if (_folderEditors.Count <= 1)
+        {
+            return;
+        }
+        _folderEditors.Remove(editor);
+        FolderList.Children.Remove(editor.View);
+        UpdateFolderEditors();
+    }
+
+    /// <summary>組の番号を振り直し、足す・消すボタンを押せるかを決める (1〜5 組)</summary>
+    private void UpdateFolderEditors()
+    {
+        for (var i = 0; i < _folderEditors.Count; i++)
+        {
+            _folderEditors[i].SetNumber(i + 1);
+            _folderEditors[i].RemoveButton.IsEnabled = _folderEditors.Count > 1;
+        }
+        AddFolderButton.IsEnabled = _folderEditors.Count < NoteBridgeSettings.MaxFolders;
+    }
+
+    private void OnAddFolderClick(object sender, RoutedEventArgs e) => AddFolderEditor(new SyncFolderSettings());
 
     private async void OnTestClick(object sender, RoutedEventArgs e)
     {
@@ -119,9 +153,8 @@ public sealed partial class SettingsWindow : Window
             using var client = await ImapConnection.ConnectAsync(imap, password);
             var folders = await ImapFolders.ListNoteFoldersAsync(client);
             await client.DisconnectAsync(quit: true);
-            var current = FolderBox.Text;
-            FolderBox.ItemsSource = folders;
-            FolderBox.Text = current;
+            _imapFolders = folders;
+            _folderEditors.ForEach(editor => editor.SetImapFolders(folders));
             ShowMessage(InfoBarSeverity.Success, folders.Count > 0
                 ? Strings.SettingsConnected
                 : Strings.SettingsConnectedNoNotes);
@@ -159,16 +192,11 @@ public sealed partial class SettingsWindow : Window
                 return;
             }
 
-            var targetChanged = _original.Validate().Count == 0 && _original.DescribeSyncTarget() != settings.DescribeSyncTarget();
-            if (targetChanged && !await ConfirmTargetChangeAsync())
-            {
-                return;
-            }
-
+            // 組のフォルダーを変えると、その組は別の状態 DB になり、初回の同期 (することを確かめてから同期) からやり直す
             SettingsStore.Save(AppPaths.SettingsFile, settings);
             StartupRegistration.Apply(settings.StartWithWindows);
-            _logger.LogInformation("設定を保存しました (同期対象の変更: {TargetChanged})", targetChanged);
-            Saved?.Invoke(targetChanged);
+            _logger.LogInformation("設定を保存しました (同期するフォルダー {Count} 組)", settings.Folders.Count);
+            Saved?.Invoke();
             Close();
         }
         catch (Exception ex)
@@ -186,12 +214,8 @@ public sealed partial class SettingsWindow : Window
 
     private NoteBridgeSettings BuildSettings() => new()
     {
-        LocalFolder = LocalFolderBox.Text.Trim(),
-        Extensions = ExtensionsBox.Text
-            .Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries)
-            .Select(x => x.StartsWith('.') ? x : "." + x)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList(),
+        Folders = _folderEditors.Select(editor => editor.Build()).ToList(),
+        Extensions = ParseExtensions(),
         Imap = ImapFor(UserName),
         PollIntervalSeconds = ToInt(PollIntervalBox.Value, _original.PollIntervalSeconds),
         DebounceMilliseconds = ToInt(DebounceBox.Value, _original.DebounceMilliseconds),
@@ -205,6 +229,13 @@ public sealed partial class SettingsWindow : Window
         Language = (LanguageBox.SelectedItem as ComboBoxItem)?.Tag as string ?? AppLanguage.AUTO,
         DryRun = DryRunBox.IsChecked == true,
     };
+
+    /// <summary>入力された拡張子 (カンマ・空白・セミコロン区切り。先頭の . は省いてもよい)</summary>
+    private List<string> ParseExtensions() => ExtensionsBox.Text
+        .Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries)
+        .Select(x => x.StartsWith('.') ? x : "." + x)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToList();
 
     private static int ToInt(double value, int fallback) => double.IsNaN(value) ? fallback : (int)Math.Round(value);
 
@@ -243,20 +274,6 @@ public sealed partial class SettingsWindow : Window
         PasswordBox.Password = "";
         _logger.LogInformation("アプリパスワードを資格情報マネージャーに保存しました ({Target})", targetName);
         return true;
-    }
-
-    private async Task<bool> ConfirmTargetChangeAsync()
-    {
-        var dialog = new ContentDialog
-        {
-            XamlRoot = Root.XamlRoot,
-            Title = Strings.TargetChangeTitle,
-            Content = Strings.TargetChangeMessage,
-            PrimaryButtonText = Strings.TargetChangeConfirm,
-            CloseButtonText = Strings.TargetChangeCancel,
-            DefaultButton = ContentDialogButton.Close,
-        };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
 
     // ---- アプリの情報 (StoreReleaseKit の決まり) ----

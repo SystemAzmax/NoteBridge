@@ -16,12 +16,14 @@ public sealed record LocalFile(string RelativePath, string Text, TextFileFormat 
 public sealed class LocalFolderStore
 {
     private readonly HashSet<string> _extensions;
+    private readonly HashSet<string>? _selectedFiles;
     private readonly TimeProvider _time;
     private readonly Action<string> _retireHistoryFile;
 
     /// <param name="retireHistoryFile">世代数を超えた履歴のファイルを片付ける処理。既定は Windows のごみ箱へ送る (テストで差し替える)</param>
+    /// <param name="selectedFiles">同期するファイルの名前。null ならフォルダーの (拡張子と除外の規則に合う) ファイルをすべて同期する</param>
     public LocalFolderStore(string root, IEnumerable<string> extensions, TextFileFormat newFileFormat, int historyGenerations,
-        TimeProvider? time = null, Action<string>? retireHistoryFile = null)
+        TimeProvider? time = null, Action<string>? retireHistoryFile = null, IEnumerable<string>? selectedFiles = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         ArgumentNullException.ThrowIfNull(extensions);
@@ -32,6 +34,7 @@ public sealed class LocalFolderStore
         HistoryGenerations = Math.Max(0, historyGenerations);
         _time = time ?? TimeProvider.System;
         _retireHistoryFile = retireHistoryFile ?? SendToRecycleBin;
+        _selectedFiles = selectedFiles is null ? null : new HashSet<string>(selectedFiles, StringComparer.OrdinalIgnoreCase);
     }
 
     public string Root { get; }
@@ -41,6 +44,12 @@ public sealed class LocalFolderStore
     public int HistoryGenerations { get; }
 
     private string WorkFolder => Path.Combine(Root, AppPaths.WorkFolderName);
+
+    /// <summary>フォルダーのファイルをすべて同期する (同期するファイルを選んでいない)</summary>
+    public bool SelectsAllFiles => _selectedFiles is null;
+
+    /// <summary>同期するファイルとして選んだものか (ファイルを選んでいなければ常に true)</summary>
+    public bool IsSelected(string relativePath) => _selectedFiles?.Contains(relativePath) ?? true;
 
     /// <summary>同期の対象にする拡張子か</summary>
     public bool IsTargetExtension(string extension) => _extensions.Contains(NormalizeExtension(extension));
@@ -61,12 +70,16 @@ public sealed class LocalFolderStore
             .ToList();
     }
 
-    /// <summary>同期の対象にするファイルか (拡張子と除外の規則、開発指示書 6.1)</summary>
+    /// <summary>同期の対象にするファイルか (拡張子と除外の規則、開発指示書 6.1。ファイルを選んでいれば、選んだものだけ)</summary>
     public bool IsTarget(FileInfo file) => IsTargetName(file.Name) && !file.Attributes.HasFlag(FileAttributes.Hidden);
 
     /// <summary>ファイル名だけで判断できる範囲で、同期の対象にするファイルか (削除されたファイルの監視イベントにも使う)</summary>
     public bool IsTargetName(string name)
     {
+        if (!IsSelected(name))
+        {
+            return false;
+        }
         if (!_extensions.Contains(Path.GetExtension(name)))
         {
             return false;

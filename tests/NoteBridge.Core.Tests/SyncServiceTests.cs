@@ -15,7 +15,15 @@ public sealed class SyncServiceTests : IDisposable
     private readonly FlakyNoteStore _remote;
     private readonly SyncStateRepository _state;
     private readonly LocalFolderStore _local;
+
+    /// <summary>2 組目 (複数の組のテストで使う)</summary>
+    private readonly string _syncFolderB;
+    private readonly InMemoryNoteStore _remoteB = new();
+    private readonly SyncStateRepository _stateB;
+
     private readonly ConcurrentQueue<string> _reasons = new();
+    private readonly ConcurrentQueue<(string Reason, string[] Folders)> _rounds = new();
+    private readonly ConcurrentQueue<SyncFolderResult> _results = new();
     private readonly ConcurrentQueue<Exception> _failures = new();
     private int _resets;
 
@@ -26,25 +34,45 @@ public sealed class SyncServiceTests : IDisposable
         _remote = new FlakyNoteStore(_inner);
         _state = new SyncStateRepository(Path.Combine(_root.Path, "state.db"));
         _local = new LocalFolderStore(_syncFolder, [".txt"], TextFileFormat.ForNewFile("utf-8", "CRLF"), 10, retireHistoryFile: File.Delete);
+
+        _syncFolderB = Path.Combine(_root.Path, "Work");
+        Directory.CreateDirectory(_syncFolderB);
+        _stateB = new SyncStateRepository(Path.Combine(_root.Path, "stateB.db"));
     }
 
     public void Dispose()
     {
         _state.Dispose();
+        _stateB.Dispose();
         _root.Dispose();
     }
 
     /// <param name="debounce">保存の検知とリモートの変化の知らせが止んでから同期するまでの時間 (既定 200 ミリ秒)</param>
-    private (SyncService Service, CancellationTokenSource Stop, Task Running) Start(IRemoteChangeWatcher? remoteWatcher = null, TimeSpan? debounce = null)
+    /// <param name="withFolderB">2 組目 (Work ⇔ 別のメモのフォルダー) も同期する</param>
+    private (SyncService Service, CancellationTokenSource Stop, Task Running) Start(IRemoteChangeWatcher? remoteWatcher = null, TimeSpan? debounce = null,
+        bool withFolderB = false)
     {
-        var engine = new SyncEngine(_remote, _local, _state, new SyncOptions(), NullLogger.Instance);
+        var folders = new List<SyncServiceFolder>
+        {
+            new("A", new SyncEngine(_remote, _local, _state, new SyncOptions(), NullLogger.Instance), _local, remoteWatcher),
+        };
+        if (withFolderB)
+        {
+            var localB = new LocalFolderStore(_syncFolderB, [".txt"], TextFileFormat.ForNewFile("utf-8", "CRLF"), 10, retireHistoryFile: File.Delete);
+            folders.Add(new SyncServiceFolder("B", new SyncEngine(_remoteB, localB, _stateB, new SyncOptions(), NullLogger.Instance), localB));
+        }
         var options = new SyncServiceOptions(TimeSpan.FromHours(1), debounce ?? TimeSpan.FromMilliseconds(200), DryRun: false)
         {
             InitialBackoff = TimeSpan.FromMilliseconds(100),
             DeferredRetryInterval = TimeSpan.FromMilliseconds(100),
         };
-        var service = new SyncService(engine, _local, options, () => Interlocked.Increment(ref _resets), NullLogger.Instance, remoteWatcher);
-        service.SyncCompleted += (reason, _) => _reasons.Enqueue(reason);
+        var service = new SyncService(folders, options, () => Interlocked.Increment(ref _resets), NullLogger.Instance);
+        service.FolderSynced += result => _results.Enqueue(result);
+        service.SyncCompleted += (reason, results) =>
+        {
+            _rounds.Enqueue((reason, results.Select(r => r.Folder.Name).ToArray()));
+            _reasons.Enqueue(reason);
+        };
         service.SyncFailed += (ex, _) => _failures.Enqueue(ex);
         var stop = new CancellationTokenSource();
         var running = Task.Run(() => service.RunAsync(stop.Token));
@@ -58,6 +86,19 @@ public sealed class SyncServiceTests : IDisposable
             await Task.Delay(50);
         }
         condition().Should().BeTrue(because);
+    }
+
+    /// <summary>ファイルの内容。同期が書いている途中で読めなければ null (まだ待つ)</summary>
+    private static string? TryReadAllText(string path)
+    {
+        try
+        {
+            return File.ReadAllText(path);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
     }
 
     [Fact]
@@ -74,7 +115,7 @@ public sealed class SyncServiceTests : IDisposable
         // iPhone で編集 → 手動の同期でファイルに反映される
         _inner.SimulateEdit(uuid, "a\n2");
         service.RequestSync("手動");
-        await WaitUntilAsync(() => File.ReadAllText(Path.Combine(_syncFolder, "a.txt")) == "a\r\n2", "メモの変更をファイルに反映する");
+        await WaitUntilAsync(() => TryReadAllText(Path.Combine(_syncFolder, "a.txt")) == "a\r\n2", "メモの変更をファイルに反映する");
 
         // 同期で書いたファイルの監視イベントでは、同期し直さない
         await Task.Delay(1000);
@@ -124,6 +165,47 @@ public sealed class SyncServiceTests : IDisposable
         stop.Cancel();
         await running;
         watcher.IsRunning.Should().BeFalse("同期を止めたら、リモートの変化を待つ処理も止める");
+    }
+
+    [Fact]
+    public async Task 保存を検知した組だけを同期し_手動の同期はすべての組を同期する()
+    {
+        var (service, stop, running) = Start(withFolderB: true);
+        await WaitUntilAsync(() => _reasons.Contains("開始"), "開始時に同期する");
+        _rounds.Single(r => r.Reason == "開始").Folders.Should().Equal("A", "B");
+
+        // 2 組目で保存 → 2 組目のメモの置き場所にだけメモができる
+        await File.WriteAllTextAsync(Path.Combine(_syncFolderB, "b.txt"), "b");
+        await WaitUntilAsync(() => _remoteB.Uuids.Count == 1, "保存を検知して、その組のメモを作る");
+        _inner.Uuids.Should().BeEmpty();
+        _rounds.Single(r => r.Reason.StartsWith("保存を検知")).Folders.Should().Equal("B");
+
+        service.RequestSync("手動");
+        await WaitUntilAsync(() => _reasons.Contains("手動"), "手動で同期する");
+        _rounds.Single(r => r.Reason == "手動").Folders.Should().Equal("A", "B");
+
+        stop.Cancel();
+        await running;
+    }
+
+    [Fact]
+    public async Task 組のフォルダーが見つからなくても_ほかの組の同期は続ける()
+    {
+        Directory.Delete(_syncFolder);
+
+        var (_, stop, running) = Start(withFolderB: true);
+        await WaitUntilAsync(() => _reasons.Contains("開始"), "開始時に同期する");
+        var failed = _results.Single(r => r.Folder.Name == "A");
+        failed.Failure.Should().BeOfType<DirectoryNotFoundException>();
+        failed.Report.HasErrors.Should().BeTrue();
+
+        await File.WriteAllTextAsync(Path.Combine(_syncFolderB, "b.txt"), "b");
+        await WaitUntilAsync(() => _remoteB.Uuids.Count == 1, "ほかの組は同期を続ける");
+        _failures.Should().BeEmpty("組だけの失敗では、接続の失敗として待たない");
+        _resets.Should().Be(0);
+
+        stop.Cancel();
+        await running;
     }
 
     /// <summary>リモートの変化の知らせを、テストから起こす</summary>

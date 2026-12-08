@@ -14,7 +14,10 @@ public static class SettingsStore
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    /// <summary>設定を読む。ファイルが無ければ既定値を返す。書いていない項目は既定値になる</summary>
+    /// <summary>
+    /// 設定を読む。ファイルが無ければ既定値を返す。書いていない項目は既定値になる。
+    /// 古い形式 (同期するフォルダーが 1 組だけの LocalFolder と Imap.Folder) は、Folders の 1 組目に移す
+    /// </summary>
     public static NoteBridgeSettings Load(string path)
     {
         if (!File.Exists(path))
@@ -22,8 +25,13 @@ public static class SettingsStore
             return new NoteBridgeSettings();
         }
 
-        using var stream = File.OpenRead(path);
-        return JsonSerializer.Deserialize<NoteBridgeSettings>(stream, JsonOptions) ?? new NoteBridgeSettings();
+        NoteBridgeSettings settings;
+        using (var stream = File.OpenRead(path))
+        {
+            settings = JsonSerializer.Deserialize<NoteBridgeSettings>(stream, JsonOptions) ?? new NoteBridgeSettings();
+        }
+        settings.MigrateLegacyFolder();
+        return settings;
     }
 
     /// <summary>設定を書く。書きかけのファイルが残らないよう、一時ファイルに書いてから置き換える</summary>

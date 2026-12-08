@@ -6,12 +6,15 @@ using Windows.Graphics;
 
 namespace NoteBridge.App;
 
-/// <summary>初回の同期の前に、することの一覧を見せて確認を取る。閉じたら「同期しない」</summary>
+/// <summary>
+/// 初回の同期の前に、することの一覧を見せて確認を取る。閉じたら「同期しない」。
+/// 初回の同期がまだの組をまとめて見せ、組ごとに名前 (ローカルのフォルダー ⇔ メモのフォルダー) の下に並べる
+/// </summary>
 public sealed partial class FirstSyncWindow : Window
 {
     private readonly TaskCompletionSource<bool> _result = new();
 
-    public FirstSyncWindow(SyncReport plan)
+    internal FirstSyncWindow(IReadOnlyList<FirstSyncPlan> plans)
     {
         InitializeComponent();
         // 表示言語に合わせて日本語名と英語名を切り替える
@@ -19,10 +22,18 @@ public sealed partial class FirstSyncWindow : Window
         WindowIcon.Apply(AppWindow);
         AppWindow.Resize(new SizeInt32(720, 560));
 
-        var lines = plan.Actions.Select(SyncActionText.Describe).ToList();
-        ActionList.ItemsSource = lines.Count > 0 ? lines : [Strings.FirstSyncNoChanges];
-        var errors = plan.Actions.Count(a => a.Kind == SyncActionKind.Error);
-        SummaryText.Text = string.Format(Strings.FirstSyncSummary, plan.Actions.Count) +
+        var lines = new List<string>();
+        foreach (var plan in plans)
+        {
+            lines.Add(plan.FolderName);
+            lines.AddRange(plan.Plan.Actions.Count > 0
+                ? plan.Plan.Actions.Select(a => "    " + SyncActionText.Describe(a))
+                : ["    " + Strings.FirstSyncNoChanges]);
+        }
+        ActionList.ItemsSource = lines;
+        var actions = plans.Sum(p => p.Plan.Actions.Count);
+        var errors = plans.Sum(p => p.Plan.Actions.Count(a => a.Kind == SyncActionKind.Error));
+        SummaryText.Text = string.Format(Strings.FirstSyncSummary, actions) +
                            (errors > 0 ? "\n" + string.Format(Strings.FirstSyncUnchecked, errors) : "");
         Closed += (_, _) => _result.TrySetResult(false);
     }

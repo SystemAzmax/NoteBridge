@@ -26,7 +26,8 @@ public sealed class SettingsStoreTests : IDisposable
         File.WriteAllText(path, """
             {
               // コメントと末尾のカンマを許す
-              "imap": { "UserName": "someone@example.com", "Folder": "Notes/NoteBridgeTest", },
+              "imap": { "UserName": "someone@example.com", },
+              "folders": [ { "LocalFolder": "C:\\Notes", "ImapFolder": "Notes/NoteBridgeTest" } ],
               "PollIntervalSeconds": 30,
             }
             """);
@@ -34,7 +35,8 @@ public sealed class SettingsStoreTests : IDisposable
         var settings = SettingsStore.Load(path);
 
         settings.Imap.UserName.Should().Be("someone@example.com");
-        settings.Imap.Folder.Should().Be("Notes/NoteBridgeTest");
+        settings.Folders.Should().ContainSingle().Which.Should().BeEquivalentTo(
+            new SyncFolderSettings { LocalFolder = @"C:\Notes", ImapFolder = "Notes/NoteBridgeTest", AllFiles = true });
         settings.Imap.Host.Should().Be("imap.gmail.com");
         settings.Imap.Port.Should().Be(993);
         settings.PollIntervalSeconds.Should().Be(30);
@@ -47,9 +49,13 @@ public sealed class SettingsStoreTests : IDisposable
         var path = Path.Combine(_folder, "sub", "settings.json");
         var settings = new NoteBridgeSettings
         {
-            LocalFolder = @"C:\Users\someone\Documents\メモ",
+            Folders =
+            [
+                new SyncFolderSettings { LocalFolder = @"C:\Users\someone\Documents\メモ", ImapFolder = "Notes/仕事" },
+                new SyncFolderSettings { LocalFolder = @"D:\Projects\A", ImapFolder = "Notes/A", AllFiles = false, Files = ["TODO.txt"] },
+            ],
             Extensions = [".txt"],
-            Imap = { UserName = "xxxx@gmail.com", Folder = "Notes/仕事" },
+            Imap = { UserName = "xxxx@gmail.com" },
             PollIntervalSeconds = 120,
             StartWithWindows = true,
         };
@@ -58,7 +64,28 @@ public sealed class SettingsStoreTests : IDisposable
         var reread = SettingsStore.Load(path);
 
         reread.Should().BeEquivalentTo(settings);
-        File.ReadAllText(path).Should().Contain("Notes/仕事");
+        var json = File.ReadAllText(path);
+        json.Should().Contain("Notes/仕事");
+        json.Should().NotContain("\"LocalFolder\": null", "前の形式の項目は書かない").And.NotContain("\"Folder\"");
         File.Exists(path + ".tmp").Should().BeFalse();
+    }
+
+    [Fact]
+    public void 前の形式の設定は_Foldersの1組目にして読む()
+    {
+        var path = Path.Combine(_folder, "settings.json");
+        File.WriteAllText(path, """
+            {
+              "LocalFolder": "C:\\Users\\someone\\Documents\\Notes",
+              "Imap": { "UserName": "xxxx@gmail.com", "Folder": "Notes/Windows" }
+            }
+            """);
+
+        var settings = SettingsStore.Load(path);
+
+        settings.Folders.Should().ContainSingle().Which.Should().BeEquivalentTo(
+            new SyncFolderSettings { LocalFolder = @"C:\Users\someone\Documents\Notes", ImapFolder = "Notes/Windows" });
+        settings.LocalFolder.Should().BeNull();
+        settings.Imap.Folder.Should().BeNull();
     }
 }

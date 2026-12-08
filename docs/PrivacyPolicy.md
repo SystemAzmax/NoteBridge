@@ -36,7 +36,7 @@ Gmail に送ったメモは Google のサービスで扱われ、[Google プラ�
 
 - 設定（同期するフォルダー、Gmail のアドレス、メモのフォルダー、同期の間隔など）。`%LOCALAPPDATA%\NoteBridge\settings.json` に保存します
 - Gmail のアプリパスワード。Windows の資格情報マネージャーに保存します（設定ファイルやログには書きません）
-- ファイルとメモの対応付け（ファイルの場所、メモの識別子、内容のハッシュ値など）と、同期の対象（同期するフォルダー、Gmail のアドレス、メモのフォルダー）。`%LOCALAPPDATA%\NoteBridge\state.db` に保存します
+- ファイルとメモの対応付け（ファイルの場所、メモの識別子、内容のハッシュ値など）と、同期の対象（同期するフォルダー、Gmail のアドレス、メモのフォルダー）。同期するフォルダーごとに `%LOCALAPPDATA%\NoteBridge\state` フォルダーに保存します（前の版では `%LOCALAPPDATA%\NoteBridge\state.db`）
 - 動作の記録（ログ）。同期したファイルの場所とメモのタイトル、エラーの内容が記録されます（メモの本文とパスワードは記録しません）。ファイルの場所には Windows のユーザー名を含むことがあります。`%LOCALAPPDATA%\NoteBridge\logs` に保存します
 - 上書きする前のファイルと、iPhone で削除されたメモのファイル。同期フォルダーの中の `.notebridge` フォルダーに保存します
 - 「Windows にサインインしたら起動する」をオンにした場合は、Windows のスタートアップの登録（レジストリの `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`）
@@ -94,7 +94,7 @@ This information is never sent to the developer.
 
 - Settings (sync folder, Gmail address, notes folder, sync interval, and so on), stored in `%LOCALAPPDATA%\NoteBridge\settings.json`
 - Your Gmail app password, stored in Windows Credential Manager (it is never written to the settings file or logs)
-- The mapping between files and notes (file locations, note identifiers, hashes of the contents, and so on) and the sync target (sync folder, Gmail address, and notes folder), stored in `%LOCALAPPDATA%\NoteBridge\state.db`
+- The mapping between files and notes (file locations, note identifiers, hashes of the contents, and so on) and the sync target (sync folder, Gmail address, and notes folder), stored for each sync folder in the `%LOCALAPPDATA%\NoteBridge\state` folder (`%LOCALAPPDATA%\NoteBridge\state.db` in earlier versions)
 - Activity logs. A log includes the locations of synced files, note titles, and error details (it never includes note contents or passwords). File locations may contain your Windows user name. Logs are stored in `%LOCALAPPDATA%\NoteBridge\logs`
 - Previous versions of files before they are overwritten, and files of notes deleted on iPhone, stored in the `.notebridge` folder inside the sync folder
 - If you turn on "Windows にサインインしたら起動する" (start when you sign in to Windows), a startup entry in the registry (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`)

@@ -30,14 +30,17 @@ internal sealed class SyncCommand(ILogger logger)
 
         if (context.IsFirstSync && !dryRun)
         {
-            // 初回の同期は、ドライランの結果を見せて確認を取る (開発指示書 7 章)
+            // 初回の同期は、ドライランの結果を見せて確認を取る (開発指示書 7 章)。初回の組だけを見せ、まとめて確認する
             if (Console.IsInputRedirected)
             {
                 throw new CommandLineException("初回の同期は確認が必要です。コンソールから実行してください。");
             }
             Console.WriteLine("初回の同期です。まず、することを表示します (まだ何も書き込みません)。");
-            var plan = await context.Engine.SyncOnceAsync(dryRun: true, cancellationToken);
-            ReportPrinter.Print(plan);
+            foreach (var folder in context.Folders.Where(f => f.IsFirstSync))
+            {
+                Console.WriteLine(folder.Name);
+                ReportPrinter.Print(await folder.Engine.SyncOnceAsync(dryRun: true, cancellationToken));
+            }
             Console.Write("この内容で同期しますか？ [y/N]: ");
             if (!string.Equals(Console.ReadLine()?.Trim(), "y", StringComparison.OrdinalIgnoreCase))
             {
@@ -46,14 +49,20 @@ internal sealed class SyncCommand(ILogger logger)
             }
         }
 
-        var report = await context.Engine.SyncOnceAsync(dryRun, cancellationToken);
-        ReportPrinter.Print(report);
-        if (!dryRun)
+        var hasErrors = false;
+        foreach (var folder in context.Folders)
         {
-            context.MarkSynced();
+            Console.WriteLine(folder.Name);
+            var report = await folder.Engine.SyncOnceAsync(dryRun, cancellationToken);
+            ReportPrinter.Print(report);
+            hasErrors |= report.HasErrors;
+            if (!dryRun)
+            {
+                folder.MarkSynced();
+            }
         }
         await context.Provider.DisconnectAsync(CancellationToken.None);
-        return report.HasErrors ? 2 : 0;
+        return hasErrors ? 2 : 0;
     }
 
     public async Task<int> WatchAsync(IEnumerable<string> rawArgs, CancellationToken cancellationToken)
@@ -63,27 +72,30 @@ internal sealed class SyncCommand(ILogger logger)
         var dryRun = args.Has("--dry-run") || context.Settings.DryRun;
         if (context.IsFirstSync && !dryRun)
         {
-            throw new CommandLineException("初回の同期がまだです。先に notebridge sync --once で、内容を確かめて同期してください。");
+            var names = string.Join("\n", context.Folders.Where(f => f.IsFirstSync).Select(f => "  " + f.Name));
+            throw new CommandLineException($"初回の同期がまだの組があります。先に notebridge sync --once で、内容を確かめて同期してください。\n{names}");
         }
 
         var service = context.CreateService(dryRun, logger);
-        service.SyncCompleted += (reason, report) =>
+        var reason = "";
+        service.SyncStarted += r => reason = r;
+        service.FolderSynced += result =>
         {
-            if (report.Actions.Count > 0)
+            if (result.Report.Actions.Count > 0)
             {
-                Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] 同期しました ({reason})");
-                ReportPrinter.Print(report);
-            }
-            if (!report.DryRun)
-            {
-                context.MarkSynced();
+                Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] 同期しました ({reason}): {result.Folder.Name}");
+                ReportPrinter.Print(result.Report);
             }
         };
         service.SyncFailed += (ex, wait) =>
             Console.Error.WriteLine($"[{DateTime.Now:HH:mm:ss}] 同期に失敗しました: {ex.Message} ({wait.TotalSeconds:0} 秒後にもう一度試します)");
 
-        Console.WriteLine($"{context.Settings.LocalFolder} と {context.Settings.Imap.Folder} の同期を続けます" +
+        Console.WriteLine("次のフォルダーの同期を続けます" +
                           $" (定期同期 {context.Settings.PollInterval.TotalSeconds:0} 秒ごと{(dryRun ? "、ドライラン" : "")})。Ctrl+C で止めます。");
+        foreach (var folder in context.Folders)
+        {
+            Console.WriteLine($"  {folder.Name}");
+        }
         await service.RunAsync(cancellationToken);
         await context.Provider.DisconnectAsync(CancellationToken.None);
         Console.WriteLine("止めました。");
@@ -104,14 +116,14 @@ internal sealed class SyncCommand(ILogger logger)
         }
         try
         {
-            return SyncSession.Open(settings, AppPaths.StateDatabase, logger);
+            return SyncSession.Open(settings, AppPaths.StateFolder, logger, AppPaths.LegacyStateDatabase);
         }
         catch (SyncSessionException ex)
         {
             var hint = ex.Error switch
             {
                 SyncSessionError.InvalidSettings => $"\n({AppPaths.SettingsFile})",
-                SyncSessionError.TargetMismatch => "\n設定を戻すか、状態 DB を別の名前に変えてから同期してください。",
+                SyncSessionError.TargetMismatch => "\n状態 DB を別の名前に変えてから同期してください。",
                 _ => "",
             };
             throw new CommandLineException(ex.Message + hint);

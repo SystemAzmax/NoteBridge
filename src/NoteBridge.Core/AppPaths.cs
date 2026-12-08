@@ -9,7 +9,11 @@ public static class AppPaths
 
     public static string SettingsFile => Path.Combine(DataFolder, "settings.json");
 
-    public static string StateDatabase => Path.Combine(DataFolder, "state.db");
+    /// <summary>状態 DB を置くフォルダー。同期するフォルダーの組ごとに 1 つずつ DB を置く</summary>
+    public static string StateFolder => Path.Combine(DataFolder, "state");
+
+    /// <summary>古い形式 (同期するフォルダーが 1 組だけ) の状態 DB。同期を始めるときに <see cref="StateFolder"/> へ移す</summary>
+    public static string LegacyStateDatabase => Path.Combine(DataFolder, "state.db");
 
     public static string LogFolder => Path.Combine(DataFolder, "logs");
 

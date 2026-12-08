@@ -52,16 +52,6 @@
     <value>The following settings are required to start syncing.
 {0}</value>
   </data>
-  <data name="TargetMismatchConfirm" xml:space="preserve">
-    <value>The sync target in the settings is different from the one synced until last time.
-
-Clear the mapping between files and notes and start over from the first sync? (Files and notes are not deleted. You can check what will be synced before syncing.)
-
-{0}</value>
-  </data>
-  <data name="StatusTargetMismatch" xml:space="preserve">
-    <value>Stopped because the sync target is different from last time</value>
-  </data>
   <data name="NotifyCannotStartTitle" xml:space="preserve">
     <value>Cannot start syncing</value>
   </data>
@@ -151,6 +141,9 @@ Clear the mapping between files and notes and start over from the first sync? (F
     <value>Synced ({0})</value>
     <comment>{0} は時刻 (HH:mm)</comment>
   </data>
+  <data name="StatusSyncedFirstSyncSkipped" xml:space="preserve">
+    <value>Synced ({0}). Folders whose first sync was canceled are not synced</value>
+  </data>
   <data name="StatusSyncedDryRun" xml:space="preserve">
     <value>Synced in dry run mode ({0})</value>
     <comment>{0} は時刻 (HH:mm)</comment>
@@ -195,13 +188,13 @@ Clear the mapping between files and notes and start over from the first sync? (F
     <value>What to sync</value>
   </data>
   <data name="SettingsLocalFolder" xml:space="preserve">
-    <value>Sync folder</value>
+    <value>Local folder</value>
   </data>
   <data name="SettingsBrowse" xml:space="preserve">
     <value>Browse...</value>
   </data>
   <data name="SettingsLocalFolderHint" xml:space="preserve">
-    <value>Avoid folders inside OneDrive or other sync services.</value>
+    <value>Avoid local folders inside OneDrive or other sync services.</value>
   </data>
   <data name="SettingsUserName" xml:space="preserve">
     <value>Gmail address</value>
@@ -218,11 +211,38 @@ Clear the mapping between files and notes and start over from the first sync? (F
   <data name="SettingsTestConnection" xml:space="preserve">
     <value>Test connection</value>
   </data>
+  <data name="SettingsFolders" xml:space="preserve">
+    <value>Folders to sync</value>
+  </data>
+  <data name="SettingsFoldersHint" xml:space="preserve">
+    <value>Each local folder is synced with a Notes folder (up to {0} folders). Subfolders are not synced.</value>
+  </data>
+  <data name="SettingsFolderTitle" xml:space="preserve">
+    <value>Folder {0}</value>
+  </data>
+  <data name="SettingsRemoveFolder" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="SettingsAddFolder" xml:space="preserve">
+    <value>Add folder</value>
+  </data>
   <data name="SettingsImapFolder" xml:space="preserve">
-    <value>IMAP folder</value>
+    <value>Notes folder (IMAP)</value>
   </data>
   <data name="SettingsImapFolderHint" xml:space="preserve">
-    <value>The folder you created under your Gmail account in the iPhone Notes app (Notes/folder name). Test the connection to choose it from a list.</value>
+    <value>The Notes folder is the folder you created under your Gmail account in the iPhone Notes app (Notes/folder name). Test the connection to choose it from a list.</value>
+  </data>
+  <data name="SettingsAllFiles" xml:space="preserve">
+    <value>Sync all files in the folder</value>
+  </data>
+  <data name="SettingsSelectedFiles" xml:space="preserve">
+    <value>Sync only the selected files (no files are created from notes made on the iPhone)</value>
+  </data>
+  <data name="SettingsFileMissing" xml:space="preserve">
+    <value>{0} (not found)</value>
+  </data>
+  <data name="SettingsNoFilesInFolder" xml:space="preserve">
+    <value>The folder has no files that can be synced.</value>
   </data>
   <data name="SettingsHeaderFiles" xml:space="preserve">
     <value>Files</value>
@@ -302,20 +322,6 @@ Clear the mapping between files and notes and start over from the first sync? (F
   </data>
   <data name="SettingsPasswordUnverified" xml:space="preserve">
     <value>Could not check the app password because the connection failed: {0}</value>
-  </data>
-  <data name="TargetChangeTitle" xml:space="preserve">
-    <value>Change the sync target</value>
-  </data>
-  <data name="TargetChangeMessage" xml:space="preserve">
-    <value>The sync folder or the IMAP folder will change. The current mapping between files and notes will be cleared, and syncing will start over from the first sync.
-
-Files and notes are not deleted. As with the first sync, you can check what will be synced before syncing.</value>
-  </data>
-  <data name="TargetChangeConfirm" xml:space="preserve">
-    <value>Change</value>
-  </data>
-  <data name="TargetChangeCancel" xml:space="preserve">
-    <value>Cancel</value>
   </data>
   <data name="SettingsHeaderAppInfo" xml:space="preserve">
     <value>App information</value>

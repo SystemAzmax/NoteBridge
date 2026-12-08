@@ -87,13 +87,17 @@ The verified format is summarized in [docs/note-format.md](docs/note-format.md) 
 
    ```json
    {
-     "LocalFolder": "C:\\Users\\<user>\\Documents\\NoteBridgeTest",
-     "Imap": { "UserName": "xxxx@gmail.com", "Folder": "Notes/NoteBridgeTest" }
+     "Folders": [
+       { "LocalFolder": "C:\\Users\\<user>\\Documents\\NoteBridgeTest", "ImapFolder": "Notes/NoteBridgeTest" }
+     ],
+     "Imap": { "UserName": "xxxx@gmail.com" }
    }
    ```
 
+   - `Folders` can have up to 5 pairs of a local folder and a Notes folder. Add `"AllFiles": false, "Files": ["TODO.txt"]` to a pair to sync only the selected files (no files are created from notes made on the iPhone)
    - Avoid folders inside OneDrive or other sync services (other apps also rewrite the files there)
-   - For the IMAP folder, specify the folder you created under the Gmail account in the iPhone Notes app (`Notes/<folder name>`). Folders under `INBOX` and `[Gmail]` cannot be used
+   - For the Notes folder (`ImapFolder`), specify the folder you created under the Gmail account in the iPhone Notes app (`Notes/<folder name>`). Folders under `INBOX` and `[Gmail]` cannot be used
+   - Settings files in the previous format (a single pair in `LocalFolder` and `Imap.Folder`) can still be read
 2. Check what will be done (nothing is written)
 
    ```powershell
@@ -112,7 +116,8 @@ The verified format is summarized in [docs/note-format.md](docs/note-format.md) 
    notebridge watch
    ```
 
-- The state database (`%LOCALAPPDATA%\NoteBridge\state.db`) records the sync target (the folder, and the IMAP address and folder). If you change the sync target in settings.json, syncing stops with an error. To sync with a different target, stop NoteBridge, delete state.db (and `state.db-wal` and similar files, if any), and run the first sync again
+- A state database is kept for each pair in `%LOCALAPPDATA%\NoteBridge\state\`. Its name comes from the sync target (the folder, and the IMAP address and folder), so if you change a pair's folders in settings.json, that pair starts over from the first sync (`watch` does not start while any pair still needs its first sync). A `state.db` in the previous format is moved to the place of the pair with the same sync target, if there is one
+- A detected save or an IMAP IDLE notification syncs only that pair. The periodic sync syncs all pairs
 - Only one sync can run at a time, across the CLI and the app
 - Logs are written to `%LOCALAPPDATA%\NoteBridge\logs\` (note contents and passwords are never logged)
 
@@ -127,9 +132,11 @@ dotnet build src/NoteBridge.App -p:Platform=x64
 
 - The icon color shows the status: blue (synced), green (syncing), red (error), gray (paused or stopped). Point to the icon to see the time of the last sync or the error details
 - Click the icon to open the menu: Sync now / Pause or Resume / Open sync folder / Settings / Open logs / Exit
-- If there are no settings (the first time you start it), the settings window opens. Enter the app password and select Test connection to choose the IMAP folder from a list. The app password is saved to Credential Manager only when sign-in succeeds
+- If there are no settings (the first time you start it), the settings window opens. Enter the app password and select Test connection to choose the Notes folder from a list. The app password is saved to Credential Manager only when sign-in succeeds
+- In Folders to sync in the settings window, you can add up to 5 pairs of a local folder and a Notes folder. If you choose "Sync only the selected files" for a pair, you can check the files to sync in a list of the files in the folder
 - The first sync shows a list of what it will do and asks for confirmation before syncing
-- If you change the sync target (the sync folder or the IMAP folder) in the settings window, the app asks for confirmation, clears the mapping in the state database, and starts over from the first sync (files and notes are not deleted)
+- When you add a pair or change a pair's folders, that pair starts over from the first sync. If you cancel the first sync of a pair, that pair is not synced and the other pairs keep syncing (select Sync now to check it again)
+- When there are two or more pairs, you can choose the folder to open from Open sync folder
 - Notifications appear on conflicts, authentication failures, and when read-only notes are found
 - Choose the language in Language in the settings window: Automatic (Windows display language), 日本語, or English. It switches as soon as you save. Conflict file names also follow it (`(iPhone conflict yyyy-MM-dd HHmm)` in English)
 - Turning on "Start when you sign in to Windows" registers the app in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
@@ -147,7 +154,7 @@ For details on each setting and troubleshooting, see the [User Guide](docs/UserG
 - [x] Phase 3: Notification-area app
 - [ ] Phase 4 (optional)
   - [x] Instant updates with IMAP IDLE
-  - [ ] Subfolders (local subfolders ⇔ Notes folders)
+  - [ ] Multiple folders and syncing only selected files (instead of subfolders)
   - [ ] OAuth2 for Gmail
   - [ ] MSIX packaging
 

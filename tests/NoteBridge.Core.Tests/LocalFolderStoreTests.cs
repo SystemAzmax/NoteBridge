@@ -32,6 +32,24 @@ public sealed class LocalFolderStoreTests : IDisposable
         _store.ListFiles().Should().Equal("a.txt", "b.md");
     }
 
+    [Fact]
+    public void 同期するファイルを選んだら_選んだ対象のファイルだけを一覧にする()
+    {
+        foreach (var name in new[] { "a.txt", "b.md", "c.txt", "d.docx" })
+        {
+            File.WriteAllText(_folder.File(name), "x");
+        }
+        var store = new LocalFolderStore(_folder.Path, [".txt", ".md"], TextFileFormat.ForNewFile("utf-8", "CRLF"), 2,
+            selectedFiles: ["A.TXT", "c.txt", "d.docx", "無い.txt"]);
+
+        store.SelectsAllFiles.Should().BeFalse();
+        store.ListFiles().Should().Equal("a.txt", "c.txt");
+        store.IsTargetName("b.md").Should().BeFalse("選んでいないファイルの保存は検知しない");
+        store.IsTargetName("c.txt").Should().BeTrue();
+        _store.SelectsAllFiles.Should().BeTrue();
+        _store.IsSelected("b.md").Should().BeTrue();
+    }
+
     [Theory]
     [InlineData("utf-8", false, "\r\n")]
     [InlineData("utf-8", true, "\n")]

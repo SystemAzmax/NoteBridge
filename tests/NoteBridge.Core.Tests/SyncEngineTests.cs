@@ -27,16 +27,17 @@ public sealed class SyncEngineTests : IDisposable
         _root.Dispose();
     }
 
-    private SyncEngine CreateEngine(bool propagateLocalDeletes = false)
+    /// <param name="selectedFiles">同期するファイルとして選んだもの。null ならすべて同期する</param>
+    private SyncEngine CreateEngine(bool propagateLocalDeletes = false, IEnumerable<string>? selectedFiles = null)
     {
         var local = new LocalFolderStore(_syncFolder, [".txt", ".md"], TextFileFormat.ForNewFile("utf-8", "CRLF"), 10, _time,
-            path => File.Delete(path));
+            path => File.Delete(path), selectedFiles);
         return new SyncEngine(_remote, local, _state, new SyncOptions(".txt", propagateLocalDeletes), NullLogger.Instance, _time);
     }
 
-    private async Task<SyncReport> SyncAsync(bool dryRun = false, bool propagateLocalDeletes = false)
+    private async Task<SyncReport> SyncAsync(bool dryRun = false, bool propagateLocalDeletes = false, IEnumerable<string>? selectedFiles = null)
     {
-        var report = await CreateEngine(propagateLocalDeletes).SyncOnceAsync(dryRun);
+        var report = await CreateEngine(propagateLocalDeletes, selectedFiles).SyncOnceAsync(dryRun);
         report.HasErrors.Should().BeFalse(string.Join("\n", report.Of(SyncActionKind.Error).Select(a => a.Detail)));
         _time.Advance(TimeSpan.FromMinutes(1));
         return report;
@@ -117,6 +118,67 @@ public sealed class SyncEngineTests : IDisposable
         UuidOf("既存.txt").Should().Be(uuid);
         _remote.Uuids.Should().ContainSingle();
         LocalFiles().Should().Equal("既存.txt");
+    }
+
+    // ---- 同期するファイルを選んだとき (6.1) ----
+
+    [Fact]
+    public async Task 選んだファイルだけメモを作り_iPhoneの新しいメモからはファイルを作らず_本文も読みに行かない()
+    {
+        WriteLocal("a.txt", "a\r\n1\r\n");
+        WriteLocal("b.txt", "b\r\n1\r\n");
+        var iPhone = _remote.SimulateNewNote("iPhone のメモ\n本文");
+
+        var first = await SyncAsync(selectedFiles: ["a.txt"]);
+        var gets = _remote.GetCount;
+        var second = await SyncAsync(selectedFiles: ["a.txt"]);
+
+        first.Actions.Should().ContainSingle().Which.Should().Match<SyncAction>(a => a.Kind == SyncActionKind.CreatedRemote && a.RelativePath == "a.txt");
+        _remote.Uuids.Should().HaveCount(2).And.Contain(iPhone);
+        LocalFiles().Should().Equal("a.txt", "b.txt");
+        second.Actions.Should().BeEmpty();
+        _remote.GetCount.Should().Be(gets, "対応付けの無いファイルが無ければ、新しいメモの本文は読まない");
+    }
+
+    [Fact]
+    public async Task 選んだファイルと同じ内容のメモがあれば_新しく作らずに対応付ける()
+    {
+        WriteLocal("既存.txt", "既存のメモ\r\n内容\r\n");
+        var uuid = _remote.SimulateNewNote("既存のメモ\n内容");
+        _remote.SimulateNewNote("ほかのメモ");
+
+        var report = await SyncAsync(selectedFiles: ["既存.txt"]);
+
+        report.Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Linked);
+        UuidOf("既存.txt").Should().Be(uuid);
+        _remote.Uuids.Should().HaveCount(2);
+        LocalFiles().Should().Equal("既存.txt");
+    }
+
+    [Fact]
+    public async Task 選ぶのをやめたファイルは対応付けを残して比べず_選び直したら続きから同期する()
+    {
+        WriteLocal("a.txt", "a\r\n1\r\n");
+        WriteLocal("b.txt", "b\r\n1\r\n");
+        await SyncAsync();
+        var uuidB = UuidOf("b.txt");
+
+        // b.txt を選ばずに、b.txt を編集・iPhone で a のメモを編集
+        WriteLocal("b.txt", "b\r\n2\r\n");
+        _remote.SimulateEdit(UuidOf("a.txt"), "a\n2");
+        var unselected = await SyncAsync(selectedFiles: ["a.txt"]);
+
+        unselected.Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.UpdatedLocal);
+        _remote.TextOf(uuidB).Should().Be("b\n1", "選んでいないファイルの変更は反映しない");
+        _state.GetAll().Single(e => e.NoteUuid == uuidB).IsDeleted.Should().BeFalse("削除とはみなさない");
+
+        // また b.txt も同期する
+        var reselected = await SyncAsync();
+
+        reselected.Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.UpdatedRemote && a.RelativePath == "b.txt");
+        _remote.TextOf(uuidB).Should().Be("b\n2");
+        _remote.Uuids.Should().HaveCount(2);
+        LocalFiles().Should().Equal("a.txt", "b.txt");
     }
 
     // ---- 3-way 比較 (6.5) ----

@@ -83,7 +83,8 @@ public sealed class SyncEngine
         public async Task ExecuteAsync(CancellationToken cancellationToken)
         {
             var entries = engine._state.GetAll();
-            var active = entries.Where(e => !e.IsDeleted).ToList();
+            // 同期するファイルを選んでいるとき、選んでいないファイルの対応付けはそのまま残し、比べない (選び直したら続きから同期する)
+            var active = entries.Where(e => !e.IsDeleted && Local.IsSelected(e.RelativePath)).ToList();
             var knownUuids = entries.Select(e => e.NoteUuid).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             var remoteNotes = await Remote.ListAsync(cancellationToken);
@@ -109,7 +110,17 @@ public sealed class SyncEngine
             foreach (var note in remoteNotes.Where(n => !knownUuids.Contains(n.Uuid)))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                await GuardAsync(null, note.Uuid, null, () => CreateLocalAsync(note, cancellationToken));
+                if (Local.SelectsAllFiles)
+                {
+                    await GuardAsync(null, note.Uuid, null, () => CreateLocalAsync(note, createFile: true, cancellationToken));
+                }
+                else if (_untracked.Count > 0)
+                {
+                    // 同期するファイルを選んでいるときは、新しいメモからファイルを作らない。
+                    // 選んだファイルと同じ内容のメモがあれば対応付ける (メモを重ねて作らない)。
+                    // 対応付けの無いファイルが無ければ、メモの本文を読みに行かない
+                    await GuardAsync(null, note.Uuid, null, () => CreateLocalAsync(note, createFile: false, cancellationToken));
+                }
             }
 
             foreach (var path in _untracked.ToList())
@@ -398,12 +409,16 @@ public sealed class SyncEngine
         }
 
         /// <summary>対応付けの無いメモからファイルを作る。同じ内容のファイルがあれば対応付けるだけにする</summary>
-        private async Task CreateLocalAsync(RemoteNoteInfo note, CancellationToken cancellationToken)
+        /// <param name="createFile">false なら、同じ内容のファイルが無くてもファイルを作らない (同期するファイルを選んでいるとき)</param>
+        private async Task CreateLocalAsync(RemoteNoteInfo note, bool createFile, CancellationToken cancellationToken)
         {
             var content = await Remote.GetAsync(note, cancellationToken);
             if (content.Text.Length == 0)
             {
-                Add(SyncActionKind.EmptyNoteSkipped, null, note.Uuid, null);
+                if (createFile)
+                {
+                    Add(SyncActionKind.EmptyNoteSkipped, null, note.Uuid, null);
+                }
                 return;
             }
 
@@ -420,6 +435,10 @@ public sealed class SyncEngine
                 Add(SyncActionKind.Linked, match, note.Uuid, content.Title);
                 WarnIfReadOnly(match, content);
                 Save(linked);
+                return;
+            }
+            if (!createFile)
+            {
                 return;
             }
 

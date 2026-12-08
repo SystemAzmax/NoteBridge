@@ -65,14 +65,26 @@
   <data name="LocalFolderFileNameRequired" xml:space="preserve">
     <value>同期フォルダー直下のファイル名を指定してください: {0}</value>
   </data>
+  <data name="SettingsFoldersEmpty" xml:space="preserve">
+    <value>Folders (同期するフォルダー) が設定されていません。</value>
+  </data>
+  <data name="SettingsFoldersTooMany" xml:space="preserve">
+    <value>Folders (同期するフォルダー) は {0} 組までです。</value>
+  </data>
+  <data name="SettingsFolderPrefix" xml:space="preserve">
+    <value>同期するフォルダー {0}: </value>
+  </data>
   <data name="NewLineInvalid" xml:space="preserve">
     <value>改行コードは CRLF か LF で指定してください: {0}</value>
   </data>
   <data name="SettingsLocalFolderMissing" xml:space="preserve">
-    <value>LocalFolder (同期するフォルダー) が設定されていません。</value>
+    <value>LocalFolder (ローカルのフォルダー) が設定されていません。</value>
   </data>
   <data name="SettingsLocalFolderNotFound" xml:space="preserve">
     <value>LocalFolder のフォルダーがありません: {0}</value>
+  </data>
+  <data name="SettingsLocalFolderDuplicate" xml:space="preserve">
+    <value>LocalFolder ({0}) は、同期するフォルダー {1} と同じフォルダーです。</value>
   </data>
   <data name="SettingsExtensionsEmpty" xml:space="preserve">
     <value>Extensions (同期する拡張子) が空です。</value>
@@ -84,10 +96,19 @@
     <value>Imap.UserName (Gmail のアドレス) が設定されていません。</value>
   </data>
   <data name="SettingsFolderMissing" xml:space="preserve">
-    <value>Imap.Folder (同期する IMAP フォルダー) が設定されていません。</value>
+    <value>ImapFolder (メモのフォルダー) が設定されていません。</value>
   </data>
   <data name="SettingsFolderNotAllowed" xml:space="preserve">
-    <value>Imap.Folder ({0}) はメモの同期に使えません (INBOX と [Gmail] の下は使えません)。</value>
+    <value>ImapFolder ({0}) はメモの同期に使えません (INBOX と [Gmail] の下は使えません)。</value>
+  </data>
+  <data name="SettingsImapFolderDuplicate" xml:space="preserve">
+    <value>ImapFolder ({0}) は、同期するフォルダー {1} と同じフォルダーです。</value>
+  </data>
+  <data name="SettingsFilesEmpty" xml:space="preserve">
+    <value>Files (同期するファイル) が選ばれていません。</value>
+  </data>
+  <data name="SettingsFileNameInvalid" xml:space="preserve">
+    <value>Files の {0} は、フォルダーの中の同期できるファイルの名前ではありません。</value>
   </data>
   <data name="SettingsFileFormatInvalid" xml:space="preserve">
     <value>NewFileEncoding ({0}) か NewFileNewLine ({1}) が使えません: {2}</value>

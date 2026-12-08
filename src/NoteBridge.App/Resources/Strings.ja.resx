@@ -51,16 +51,6 @@
     <value>同期を始めるには、次の設定が必要です。
 {0}</value>
   </data>
-  <data name="TargetMismatchConfirm" xml:space="preserve">
-    <value>設定の同期対象が、前回まで同期していたものと違います。
-
-ファイルとメモの対応付けを消して、初回の同期からやり直しますか？ (ファイルとメモは消しません。同期する内容を確かめてから同期します)
-
-{0}</value>
-  </data>
-  <data name="StatusTargetMismatch" xml:space="preserve">
-    <value>同期対象が前回と違うため止めています</value>
-  </data>
   <data name="NotifyCannotStartTitle" xml:space="preserve">
     <value>同期を始められません</value>
   </data>
@@ -147,6 +137,9 @@
   <data name="StatusSynced" xml:space="preserve">
     <value>同期しました ({0})</value>
   </data>
+  <data name="StatusSyncedFirstSyncSkipped" xml:space="preserve">
+    <value>同期しました ({0})。初回の同期を取りやめたフォルダーは同期していません</value>
+  </data>
   <data name="StatusSyncedDryRun" xml:space="preserve">
     <value>ドライランで同期しました ({0})</value>
   </data>
@@ -187,13 +180,13 @@
     <value>同期するもの</value>
   </data>
   <data name="SettingsLocalFolder" xml:space="preserve">
-    <value>同期するフォルダー</value>
+    <value>ローカルのフォルダー</value>
   </data>
   <data name="SettingsBrowse" xml:space="preserve">
     <value>参照...</value>
   </data>
   <data name="SettingsLocalFolderHint" xml:space="preserve">
-    <value>OneDrive などの同期フォルダーの中は避けてください。</value>
+    <value>ローカルのフォルダーは、OneDrive などの同期フォルダーの中は避けてください。</value>
   </data>
   <data name="SettingsUserName" xml:space="preserve">
     <value>Gmail のアドレス</value>
@@ -210,11 +203,38 @@
   <data name="SettingsTestConnection" xml:space="preserve">
     <value>接続テスト</value>
   </data>
+  <data name="SettingsFolders" xml:space="preserve">
+    <value>同期するフォルダー</value>
+  </data>
+  <data name="SettingsFoldersHint" xml:space="preserve">
+    <value>ローカルのフォルダーとメモのフォルダーを組にして同期します ({0} 組まで)。サブフォルダーは同期しません。</value>
+  </data>
+  <data name="SettingsFolderTitle" xml:space="preserve">
+    <value>同期するフォルダー {0}</value>
+  </data>
+  <data name="SettingsRemoveFolder" xml:space="preserve">
+    <value>削除</value>
+  </data>
+  <data name="SettingsAddFolder" xml:space="preserve">
+    <value>フォルダーを追加</value>
+  </data>
   <data name="SettingsImapFolder" xml:space="preserve">
-    <value>IMAP のフォルダー</value>
+    <value>メモのフォルダー (IMAP)</value>
   </data>
   <data name="SettingsImapFolderHint" xml:space="preserve">
-    <value>iPhone のメモアプリで Gmail アカウントの下に作ったフォルダーです (Notes/フォルダー名)。接続テストをすると一覧から選べます。</value>
+    <value>メモのフォルダーは、iPhone のメモアプリで Gmail アカウントの下に作ったフォルダーです (Notes/フォルダー名)。接続テストをすると一覧から選べます。</value>
+  </data>
+  <data name="SettingsAllFiles" xml:space="preserve">
+    <value>フォルダーのファイルをすべて同期する</value>
+  </data>
+  <data name="SettingsSelectedFiles" xml:space="preserve">
+    <value>選んだファイルだけ同期する (iPhone で作ったメモからはファイルを作らない)</value>
+  </data>
+  <data name="SettingsFileMissing" xml:space="preserve">
+    <value>{0} (見つかりません)</value>
+  </data>
+  <data name="SettingsNoFilesInFolder" xml:space="preserve">
+    <value>フォルダーに同期できるファイルがありません。</value>
   </data>
   <data name="SettingsHeaderFiles" xml:space="preserve">
     <value>ファイル</value>
@@ -293,20 +313,6 @@
   </data>
   <data name="SettingsPasswordUnverified" xml:space="preserve">
     <value>接続できないため、アプリパスワードを確かめられませんでした: {0}</value>
-  </data>
-  <data name="TargetChangeTitle" xml:space="preserve">
-    <value>同期対象を変えます</value>
-  </data>
-  <data name="TargetChangeMessage" xml:space="preserve">
-    <value>同期するフォルダーか IMAP のフォルダーが変わります。今のファイルとメモの対応付けを消して、初回の同期からやり直します。
-
-ファイルとメモは消しません。初回と同じく、同期する内容を確かめてから同期します。</value>
-  </data>
-  <data name="TargetChangeConfirm" xml:space="preserve">
-    <value>変える</value>
-  </data>
-  <data name="TargetChangeCancel" xml:space="preserve">
-    <value>やめる</value>
   </data>
   <data name="SettingsHeaderAppInfo" xml:space="preserve">
     <value>アプリの情報</value>

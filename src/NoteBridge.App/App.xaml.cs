@@ -36,7 +36,9 @@ public partial class App : Application
     private MenuFlyoutItem _statusItem = null!;
     private MenuFlyoutItem _syncNowItem = null!;
     private MenuFlyoutItem _pauseItem = null!;
+    private MenuFlyout _menu = null!;
     private MenuFlyoutItem _syncFolderItem = null!;
+    private MenuFlyoutSubItem _syncFoldersItem = null!;
     private MenuFlyoutItem _settingsItem = null!;
     private MenuFlyoutItem _logItem = null!;
     private MenuFlyoutItem _exitItem = null!;
@@ -83,34 +85,22 @@ public partial class App : Application
         _controller.SyncCompleted += report => _dispatcher.TryEnqueue(() => NotifyReport(report));
         _controller.SyncFailed += ex => _dispatcher.TryEnqueue(() => NotifyFailure(ex));
 
-        _ = StartSyncAsync(resetIfTargetChanged: false);
+        _ = StartSyncAsync();
     }
 
     // ---- 同期 ----
 
-    private async Task StartSyncAsync(bool resetIfTargetChanged)
+    private async Task StartSyncAsync()
     {
         try
         {
-            await _controller.StartAsync(resetIfTargetChanged, ConfirmFirstSyncAsync);
+            await _controller.StartAsync(ConfirmFirstSyncAsync);
         }
         catch (SyncSessionException ex) when (ex.Error is SyncSessionError.InvalidSettings or SyncSessionError.PasswordMissing)
         {
             _logger.LogWarning("設定が足りないので同期を始めません: {Message}", ex.Message);
             ShowStatus(SyncStatus.Stopped, Strings.StatusSettingsRequired);
             OpenSettings(string.Format(Strings.SettingsRequiredMessage, ex.Message));
-        }
-        catch (SyncSessionException ex) when (ex.Error == SyncSessionError.TargetMismatch)
-        {
-            _logger.LogWarning("状態 DB が別の同期対象のものです: {Message}", ex.Message);
-            if (NativeDialog.Confirm(string.Format(Strings.TargetMismatchConfirm, ex.Message)))
-            {
-                await StartSyncAsync(resetIfTargetChanged: true);
-            }
-            else
-            {
-                ShowStatus(SyncStatus.Stopped, Strings.StatusTargetMismatch);
-            }
         }
         catch (SyncSessionException ex)
         {
@@ -126,22 +116,23 @@ public partial class App : Application
         }
     }
 
-    private async Task<bool> ConfirmFirstSyncAsync(SyncReport plan)
+    private async Task<bool> ConfirmFirstSyncAsync(IReadOnlyList<FirstSyncPlan> plans)
     {
-        var window = new FirstSyncWindow(plan);
+        var window = new FirstSyncWindow(plans);
         window.Activate();
         return await window.Result;
     }
 
     private async void OnSyncNow()
     {
-        if (_controller.IsRunning)
+        // 初回の同期を取りやめた組があれば、始め直して、もう一度確認する
+        if (_controller.IsRunning && !_controller.HasSkippedFirstSync)
         {
             _controller.SyncNow();
         }
         else
         {
-            await StartSyncAsync(resetIfTargetChanged: false);
+            await StartSyncAsync();
         }
     }
 
@@ -164,21 +155,23 @@ public partial class App : Application
         _statusItem = new MenuFlyoutItem { Text = AppInfoProvider.GetProductName(), IsEnabled = false };
         _syncNowItem = new MenuFlyoutItem { Command = new RelayCommand(OnSyncNow) };
         _pauseItem = new MenuFlyoutItem { Command = new RelayCommand(OnPauseOrResume) };
-        _syncFolderItem = new MenuFlyoutItem { Command = new RelayCommand(OpenSyncFolder) };
+        _syncFolderItem = new MenuFlyoutItem();
+        _syncFoldersItem = new MenuFlyoutSubItem();
         _settingsItem = new MenuFlyoutItem { Command = new RelayCommand(() => OpenSettings()) };
         _logItem = new MenuFlyoutItem { Command = new RelayCommand(OpenLogFolder) };
         _exitItem = new MenuFlyoutItem { Command = new RelayCommand(ExitApp) };
         UpdateMenuTexts();
-        var menu = new MenuFlyout { AreOpenCloseAnimationsEnabled = false };
-        menu.Items.Add(_statusItem);
-        menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(_syncNowItem);
-        menu.Items.Add(_pauseItem);
-        menu.Items.Add(_syncFolderItem);
-        menu.Items.Add(_settingsItem);
-        menu.Items.Add(_logItem);
-        menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(_exitItem);
+        _menu = new MenuFlyout { AreOpenCloseAnimationsEnabled = false };
+        _menu.Items.Add(_statusItem);
+        _menu.Items.Add(new MenuFlyoutSeparator());
+        _menu.Items.Add(_syncNowItem);
+        _menu.Items.Add(_pauseItem);
+        _menu.Items.Add(_syncFolderItem);
+        _menu.Items.Add(_settingsItem);
+        _menu.Items.Add(_logItem);
+        _menu.Items.Add(new MenuFlyoutSeparator());
+        _menu.Items.Add(_exitItem);
+        UpdateSyncFolderMenu();
 
         _trayIcon = new TaskbarIcon
         {
@@ -186,7 +179,7 @@ public partial class App : Application
             ContextMenuMode = ContextMenuMode.PopupMenu,
             MenuActivation = PopupActivationMode.LeftOrRightClick,
             NoLeftClickDelay = true,
-            ContextFlyout = menu,
+            ContextFlyout = _menu,
             IconSource = StatusIcon(SyncStatus.Stopped),
         };
         // ウィンドウを持たないアプリでは、XAML の木に載らないため明示的に作る
@@ -214,9 +207,53 @@ public partial class App : Application
         _syncNowItem.Text = Strings.TrayMenuSyncNow;
         _pauseItem.Text = _controller?.Status == SyncStatus.Paused ? Strings.TrayMenuResume : Strings.TrayMenuPause;
         _syncFolderItem.Text = Strings.TrayMenuOpenSyncFolder;
+        _syncFoldersItem.Text = Strings.TrayMenuOpenSyncFolder;
         _settingsItem.Text = Strings.TrayMenuSettings;
         _logItem.Text = Strings.TrayMenuOpenLogs;
         _exitItem.Text = Strings.TrayMenuExit;
+    }
+
+    /// <summary>
+    /// 「同期フォルダーを開く」を、設定の組に合わせる。組が 1 つ以下なら項目 1 つ、2 つ以上ならフォルダーを選ぶサブメニューにする
+    /// (設定を保存したときにも呼ぶ)
+    /// </summary>
+    private void UpdateSyncFolderMenu()
+    {
+        List<string> folders;
+        try
+        {
+            folders = SettingsStore.Load(AppPaths.SettingsFile).Folders.Select(f => f.LocalFolder).ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            folders = [];
+        }
+
+        MenuFlyoutItemBase item;
+        if (folders.Count <= 1)
+        {
+            var folder = folders.FirstOrDefault();
+            _syncFolderItem.Command = new RelayCommand(() => OpenSyncFolder(folder));
+            item = _syncFolderItem;
+        }
+        else
+        {
+            _syncFoldersItem.Items.Clear();
+            foreach (var folder in folders)
+            {
+                _syncFoldersItem.Items.Add(new MenuFlyoutItem { Text = folder, Command = new RelayCommand(() => OpenSyncFolder(folder)) });
+            }
+            item = _syncFoldersItem;
+        }
+        var index = _menu.Items.IndexOf(_syncFolderItem);
+        if (index < 0)
+        {
+            index = _menu.Items.IndexOf(_syncFoldersItem);
+        }
+        if (_menu.Items[index] != item)
+        {
+            _menu.Items[index] = item;
+        }
     }
 
     /// <summary>状態ごとのアイコン (同期済み: 青、同期中: 緑、エラー: 赤、一時停止・停止: 灰)</summary>
@@ -296,12 +333,13 @@ public partial class App : Application
             return;
         }
         _settingsWindow = new SettingsWindow(_logger, message);
-        _settingsWindow.Saved += async targetChanged =>
+        _settingsWindow.Saved += async () =>
         {
             // 言語の設定を変えたら、メニューはすぐに、状態の表示とツールチップは同期を始め直すときに切り替わる
             ApplyLanguageSetting();
             UpdateMenuTexts();
-            await StartSyncAsync(resetIfTargetChanged: targetChanged);
+            UpdateSyncFolderMenu();
+            await StartSyncAsync();
         };
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Activate();
@@ -327,9 +365,8 @@ public partial class App : Application
         Strings.Culture = AppLanguage.Apply(language);
     }
 
-    private void OpenSyncFolder()
+    private void OpenSyncFolder(string? folder)
     {
-        var folder = SettingsStore.Load(AppPaths.SettingsFile).LocalFolder;
         if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
         {
             OpenSettings(Strings.SyncFolderNotFound);
