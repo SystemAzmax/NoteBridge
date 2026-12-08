@@ -125,7 +125,7 @@ dotnet build src/NoteBridge.App -p:Platform=x64
 - [x] フェーズ 0: Apple メモの IMAP 形式の実地確認 (読み取りのみ。結果は `docs/note-format.md` にまとめる)
 - [x] フェーズ 1: Core の単体実装
 - [x] フェーズ 2: CLI での同期
-- [ ] フェーズ 3: トレイ常駐アプリ
+- [x] フェーズ 3: トレイ常駐アプリ
 - [ ] フェーズ 4 (任意): IMAP IDLE、サブフォルダー対応、OAuth2、MSIX
 
 ## 制約
