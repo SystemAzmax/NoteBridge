@@ -57,6 +57,16 @@ internal sealed class InMemoryNoteStore : IMailNoteStore
         versions.Add(new Version(_nextUid++, TextNormalizer.Normalize(text), versions[^1].ReadOnly));
     }
 
+    /// <summary>iPhone の編集の途中を終える (最後の版だけを残し、ほかの版はラベルが外れてフォルダーから消える)</summary>
+    public void SimulateFinishEdit(string uuid)
+    {
+        var versions = _notes[uuid];
+        versions.RemoveRange(0, versions.Count - 1);
+    }
+
+    /// <summary>フォルダーに並んでいる版の数</summary>
+    public int VersionCount(string uuid) => _notes[uuid].Count;
+
     /// <summary>iPhone で削除したことにする (フォルダーから無くなる)</summary>
     public void SimulateDelete(string uuid) => _notes.Remove(uuid);
 

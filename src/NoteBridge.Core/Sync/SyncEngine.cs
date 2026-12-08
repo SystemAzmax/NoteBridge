@@ -12,6 +12,12 @@ namespace NoteBridge.Core.Sync;
 /// <param name="DeleteAfterMissingCount">メモが続けて何回見当たらなければ削除と判断するか</param>
 public sealed record SyncOptions(string NewFileExtension = ".txt", bool PropagateLocalDeletes = false, int DeleteAfterMissingCount = 2)
 {
+    /// <summary>
+    /// 同じメモの版が複数並んでいるとき、競合と判断するまで待つ時間。
+    /// iPhone は新しい版を追加してから古い版のラベルを外すので、その間だけ版が並んで見える
+    /// </summary>
+    public TimeSpan MultipleVersionsGrace { get; init; } = TimeSpan.FromSeconds(30);
+
     public static SyncOptions From(NoteBridgeSettings settings) =>
         new(settings.NewFileExtension, settings.PropagateLocalDeletes);
 }
@@ -202,6 +208,22 @@ public sealed class SyncEngine
             }
 
             var localHash = _hashes[path];
+            if (note.OlderUids.Count > 0)
+            {
+                // 同じメモの版がフォルダーに複数ある。iPhone の保存の途中なら、すぐに 1 つに戻る
+                var now = engine._time.GetUtcNow();
+                entry.MultipleVersionsSince ??= now;
+                if (now - entry.MultipleVersionsSince.Value < Options.MultipleVersionsGrace)
+                {
+                    Add(SyncActionKind.Deferred, path, entry.NoteUuid, null, "同じメモの版が複数あります。iPhone で保存中かもしれないので、少し待ってから比べます");
+                    Save(entry);
+                    return;
+                }
+                await SyncMultipleVersionsAsync(entry, note, file, localHash, cancellationToken);
+                return;
+            }
+            entry.MultipleVersionsSince = null;
+
             NoteContent? content = null;
             string remoteHash;
             if (entry.RemoteHash is not null && entry.ImapUid == note.Uid && entry.UidValidity == note.UidValidity)
@@ -221,7 +243,9 @@ public sealed class SyncEngine
 
             if (entry.IsInConflict)
             {
-                note = await ContinueConflictAsync(entry, note, file, localHash, remoteHash, GetContentAsync, cancellationToken);
+                var listed = note;
+                note = await ContinueConflictAsync(entry, note, file, localHash, remoteHash,
+                    async () => [new RemoteVersion(listed.Uid, await GetContentAsync(), remoteHash)], cancellationToken);
                 remoteHash = entry.ConflictLocalHash is null ? localHash : remoteHash;
                 Record(entry, note, localHash, remoteHash);
                 return;
@@ -269,12 +293,9 @@ public sealed class SyncEngine
                 }
                 else
                 {
-                    var remoteContent = await GetContentAsync();
-                    var conflictPath = WriteConflictFile(path, file.Format, remoteContent.Text);
+                    AddConflictFile(entry, file, new RemoteVersion(note.Uid, await GetContentAsync(), remoteHash));
                     entry.ConflictLocalHash = localHash;
                     entry.ConflictRemoteHash = remoteHash;
-                    Add(SyncActionKind.Conflict, path, entry.NoteUuid, remoteContent.Title, conflictPath);
-                    engine._logger.LogWarning("競合しました。メモの内容を {ConflictPath} に保存しました: {Path} ({Uuid})", conflictPath, path, entry.NoteUuid);
                 }
             }
 
@@ -282,22 +303,76 @@ public sealed class SyncEngine
         }
 
         /// <summary>
-        /// 競合中のメモ。ファイルが競合したときのままなら同期を止め、メモがまた変わったら競合ファイルを足す。
-        /// ファイルが保存し直されたら、その内容でメモを更新して競合を終える。
+        /// 同じメモの版が複数並んだまま (iPhone と NoteBridge が同時に書いた分岐など)。
+        /// どの版が新しい内容かは決められないので競合として扱い、ファイルとも前回の内容とも違う版を、すべて競合ファイルに残す。
         /// </summary>
-        private async Task<RemoteNoteInfo> ContinueConflictAsync(SyncEntry entry, RemoteNoteInfo note, LocalFile file, string localHash, string remoteHash,
-            Func<Task<NoteContent>> getContentAsync, CancellationToken cancellationToken)
+        private async Task SyncMultipleVersionsAsync(SyncEntry entry, RemoteNoteInfo note, LocalFile file, string localHash, CancellationToken cancellationToken)
         {
             var path = entry.RelativePath;
+            var versions = await GetVersionsAsync(note, cancellationToken);
+            var remoteHash = CombinedHash(versions);
+            entry.IsReadOnly = versions.Any(v => v.Content.IsReadOnly);
+
+            if (entry.IsInConflict)
+            {
+                note = await ContinueConflictAsync(entry, note, file, localHash, remoteHash, () => Task.FromResult(versions), cancellationToken);
+                // 版が並んでいる間は、RemoteHash (1 つの版のハッシュ) を覚えない
+                Record(entry, note, localHash, entry.IsInConflict ? null : localHash);
+                return;
+            }
+
+            var divergent = versions.Where(v => v.Hash != localHash && v.Hash != entry.BaseHash).DistinctBy(v => v.Hash).ToList();
+            if (divergent.Count == 0)
+            {
+                // どの版もファイルか前回の内容と同じ。ファイルの内容で 1 つにまとめる
+                if (entry.IsReadOnly)
+                {
+                    Record(entry, note, localHash, null);
+                    return;
+                }
+                if (!dryRun)
+                {
+                    note = await Remote.UpdateAsync(note, file.Text, cancellationToken);
+                }
+                entry.BaseHash = localHash;
+                entry.MultipleVersionsSince = null;
+                Add(SyncActionKind.Merged, path, entry.NoteUuid, NoteMessage.TitleOf(file.Text), "同じメモの版が複数あったので、ファイルの内容で 1 つにまとめました");
+                Record(entry, note, localHash, localHash);
+                return;
+            }
+
+            foreach (var version in divergent)
+            {
+                AddConflictFile(entry, file, version);
+            }
+            entry.ConflictLocalHash = localHash;
+            entry.ConflictRemoteHash = remoteHash;
+            Record(entry, note, localHash, null);
+        }
+
+        /// <summary>
+        /// 競合中のメモ。ファイルが競合したときのままなら同期を止め、メモがまた変わったら、増えた版を競合ファイルに足す。
+        /// ファイルが保存し直され、メモが変わっていなければ、ファイルの内容でメモを更新して競合を終える。
+        /// </summary>
+        private async Task<RemoteNoteInfo> ContinueConflictAsync(SyncEntry entry, RemoteNoteInfo note, LocalFile file, string localHash, string remoteHash,
+            Func<Task<IReadOnlyList<RemoteVersion>>> getVersionsAsync, CancellationToken cancellationToken)
+        {
+            var path = entry.RelativePath;
+            if (remoteHash != entry.ConflictRemoteHash)
+            {
+                // ファイルも保存し直されていても、メモは上書きしない (メモの新しい内容を見てから決めてもらう)
+                var versions = await getVersionsAsync();
+                var seenUid = entry.UidValidity == note.UidValidity ? entry.ImapUid : null;
+                foreach (var version in versions.Where(v => (seenUid is null || v.Uid > seenUid) && v.Hash != localHash).DistinctBy(v => v.Hash))
+                {
+                    AddConflictFile(entry, file, version);
+                }
+                entry.ConflictLocalHash = localHash;
+                entry.ConflictRemoteHash = remoteHash;
+                return note;
+            }
             if (localHash == entry.ConflictLocalHash)
             {
-                if (remoteHash != entry.ConflictRemoteHash)
-                {
-                    var remoteContent = await getContentAsync();
-                    var conflictPath = WriteConflictFile(path, file.Format, remoteContent.Text);
-                    entry.ConflictRemoteHash = remoteHash;
-                    Add(SyncActionKind.Conflict, path, entry.NoteUuid, remoteContent.Title, conflictPath);
-                }
                 return note;
             }
 
@@ -372,7 +447,7 @@ public sealed class SyncEngine
         {
             var file = _files[path];
             var text = file.Text;
-            if (string.IsNullOrWhiteSpace(NoteMessage.TitleOf(text)))
+            if (string.IsNullOrWhiteSpace(NoteMessage.FirstLineOf(text)))
             {
                 var title = Path.GetFileNameWithoutExtension(path);
                 text = TextNormalizer.Normalize(text).Length == 0 ? title : title + "\n" + text;
@@ -393,6 +468,34 @@ public sealed class SyncEngine
             {
                 Save(NewEntry(note, path, hash, isReadOnly: false));
             }
+        }
+
+        /// <summary>メモの版の内容を競合ファイルに保存する (ファイルはそのまま残す)</summary>
+        private void AddConflictFile(SyncEntry entry, LocalFile file, RemoteVersion version)
+        {
+            var conflictPath = WriteConflictFile(entry.RelativePath, file.Format, version.Content.Text);
+            Add(SyncActionKind.Conflict, entry.RelativePath, entry.NoteUuid, version.Content.Title, conflictPath);
+            engine._logger.LogWarning("競合しました。メモの内容を {ConflictPath} に保存しました: {Path} ({Uuid} UID {Uid})",
+                conflictPath, entry.RelativePath, entry.NoteUuid, version.Uid);
+        }
+
+        /// <summary>フォルダーに並んでいる版をすべて読む (UID の小さい順)</summary>
+        private async Task<IReadOnlyList<RemoteVersion>> GetVersionsAsync(RemoteNoteInfo note, CancellationToken cancellationToken)
+        {
+            var versions = new List<RemoteVersion>();
+            foreach (var uid in note.AllUids.Order())
+            {
+                var content = await Remote.GetAsync(note with { Uid = uid, OlderUids = [] }, cancellationToken);
+                versions.Add(new RemoteVersion(uid, content, TextNormalizer.Hash(content.Text)));
+            }
+            return versions;
+        }
+
+        /// <summary>並んでいる版の内容をまとめたハッシュ。内容が 1 種類ならそのハッシュ</summary>
+        private static string CombinedHash(IReadOnlyList<RemoteVersion> versions)
+        {
+            var hashes = versions.Select(v => v.Hash).Distinct().Order(StringComparer.Ordinal).ToList();
+            return hashes.Count == 1 ? hashes[0] : TextNormalizer.Hash(string.Join("\n", hashes));
         }
 
         private string WriteConflictFile(string path, TextFileFormat format, string remoteText)
@@ -423,7 +526,8 @@ public sealed class SyncEngine
             LastSyncedAt = engine._time.GetUtcNow(),
         };
 
-        private void Record(SyncEntry entry, RemoteNoteInfo note, string localHash, string remoteHash)
+        /// <param name="remoteHash">メモ (<paramref name="note"/> の Uid の版) のハッシュ。版が並んでいるときは null</param>
+        private void Record(SyncEntry entry, RemoteNoteInfo note, string localHash, string? remoteHash)
         {
             entry.ImapUid = note.Uid;
             entry.UidValidity = note.UidValidity;
@@ -458,6 +562,9 @@ public sealed class SyncEngine
                     dryRun ? "[ドライラン] " : "", kind, path, uuid, title, detail);
             }
         }
+
+        /// <summary>フォルダーにあるメモの版 1 つ</summary>
+        private sealed record RemoteVersion(uint Uid, NoteContent Content, string Hash);
 
         /// <summary>1 件分の処理。失敗しても記録して次へ進む</summary>
         private async Task GuardAsync(string? path, string? uuid, string? title, Func<Task> action)

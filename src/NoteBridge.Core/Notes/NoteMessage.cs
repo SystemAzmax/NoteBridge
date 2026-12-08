@@ -102,8 +102,14 @@ public static class NoteMessage
         return message;
     }
 
-    /// <summary>メモのタイトル (本文の 1 行目)</summary>
-    public static string TitleOf(string text)
+    /// <summary>
+    /// メモのタイトル (空白だけでない最初の行)。iPhone も 1 行目が空のメモでは次の行を Subject にする (docs/note-format.md 9 章)
+    /// </summary>
+    public static string TitleOf(string text) =>
+        TextNormalizer.Normalize(text).Split('\n').FirstOrDefault(line => !string.IsNullOrWhiteSpace(line)) ?? "";
+
+    /// <summary>本文の 1 行目 (空でもそのまま返す)</summary>
+    public static string FirstLineOf(string text)
     {
         var normalized = TextNormalizer.Normalize(text);
         var end = normalized.IndexOf('\n');

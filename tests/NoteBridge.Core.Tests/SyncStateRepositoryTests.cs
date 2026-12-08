@@ -48,6 +48,38 @@ public sealed class SyncStateRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void 前の形式のDBには版が並び始めた時刻の列を足し_書いた値を読み直せる()
+    {
+        var path = _folder.File("state.db");
+        using (var old = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            old.Open();
+            using var command = old.CreateCommand();
+            command.CommandText = """
+                CREATE TABLE SyncEntries (
+                    NoteUuid TEXT NOT NULL PRIMARY KEY, RelativePath TEXT NOT NULL, ImapUid INTEGER NULL, UidValidity INTEGER NULL,
+                    BaseHash TEXT NULL, LocalHash TEXT NULL, RemoteHash TEXT NULL, LastSyncedAt TEXT NULL,
+                    IsDeleted INTEGER NOT NULL DEFAULT 0, IsReadOnly INTEGER NOT NULL DEFAULT 0, MissingCount INTEGER NOT NULL DEFAULT 0,
+                    ConflictLocalHash TEXT NULL, ConflictRemoteHash TEXT NULL);
+                INSERT INTO SyncEntries (NoteUuid, RelativePath) VALUES ('A', 'a.txt');
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        var since = new DateTimeOffset(2026, 12, 8, 8, 30, 0, TimeSpan.Zero);
+        using (var repository = new SyncStateRepository(path))
+        {
+            var entry = repository.GetAll().Single();
+            entry.MultipleVersionsSince.Should().BeNull();
+            entry.MultipleVersionsSince = since;
+            repository.Save(entry);
+        }
+
+        using var reopened = new SyncStateRepository(path);
+        reopened.GetAll().Single().MultipleVersionsSince.Should().Be(since);
+    }
+
+    [Fact]
     public void メタ情報は無ければnullで_書いた値を読み直せる()
     {
         var path = _folder.File("state.db");

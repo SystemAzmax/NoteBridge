@@ -40,5 +40,11 @@ public sealed class SyncEntry
     /// <summary>競合ファイルに保存したメモのハッシュ</summary>
     public string? ConflictRemoteHash { get; set; }
 
+    /// <summary>
+    /// 同期対象フォルダーに同じメモの版が複数並んでいるのに初めて気付いた時刻。1 つに戻れば null。
+    /// iPhone の保存の途中ならすぐに 1 つに戻るので、しばらく並んだままなら競合として扱う
+    /// </summary>
+    public DateTimeOffset? MultipleVersionsSince { get; set; }
+
     public bool IsInConflict => ConflictLocalHash is not null;
 }

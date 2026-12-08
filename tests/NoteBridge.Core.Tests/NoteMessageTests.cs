@@ -161,4 +161,21 @@ public class NoteMessageTests
         note.Text.Should().Be(text);
         note.IsReadOnly.Should().BeFalse();
     }
+
+    [Theory]
+    [InlineData("タイトル\n本文", "タイトル")]
+    [InlineData("\n  \nタイトル\n本文", "タイトル")]
+    [InlineData("", "")]
+    public void タイトルは空白だけでない最初の行で_iPhoneのSubjectと同じにする(string text, string title)
+    {
+        NoteMessage.TitleOf(text).Should().Be(title);
+        NoteMessage.Build(Guid.NewGuid().ToString(), text, DateTimeOffset.Now, DateTimeOffset.Now, "someone@gmail.com").Subject.Should().Be(title);
+    }
+
+    [Fact]
+    public void 一行目は空でもそのまま返す()
+    {
+        NoteMessage.FirstLineOf("\nタイトル").Should().BeEmpty();
+        NoteMessage.FirstLineOf("タイトル\r\n本文").Should().Be("タイトル");
+    }
 }

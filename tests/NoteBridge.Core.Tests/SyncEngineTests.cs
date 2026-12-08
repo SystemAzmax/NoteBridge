@@ -276,18 +276,121 @@ public sealed class SyncEngineTests : IDisposable
         File.Exists(LocalPath("a.txt")).Should().BeTrue();
     }
 
+    // ---- 同じメモの版が複数並んだとき ----
+
     [Fact]
-    public async Task iPhoneの編集の途中で古い版が残っていても同じメモとして扱う()
+    public async Task 同じメモの版が並んでいる間は少し待ち_iPhoneが古い版を片付けたら普通に反映する()
     {
         WriteLocal("a.txt", "a\r\n1");
         await SyncAsync();
         var uuid = UuidOf("a.txt");
 
         _remote.SimulateEditInProgress(uuid, "a\n2");
-        await SyncAsync();
+        var waiting = await SyncAsync();
 
+        waiting.Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Deferred);
+        ReadLocal("a.txt").Should().Be("a\r\n1");
+        _state.GetAll().Single().MultipleVersionsSince.Should().NotBeNull();
+
+        _remote.SimulateFinishEdit(uuid);
+        var applied = await SyncAsync();
+
+        applied.Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.UpdatedLocal);
         ReadLocal("a.txt").Should().Be("a\r\n2");
         LocalFiles().Should().Equal("a.txt");
+        _state.GetAll().Single().MultipleVersionsSince.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task 同じメモの版が並んだままなら競合として_ファイルと違う版を競合ファイルに残す()
+    {
+        // 実機で起きたこと: NoteBridge が書いた版と、iPhone がその前の版をもとに書いた版が、両方フォルダーに残った
+        WriteLocal("a.txt", "a\r\nWindows");
+        await SyncAsync();
+        var uuid = UuidOf("a.txt");
+        _remote.SimulateEditInProgress(uuid, "a\niPhone");
+
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Deferred);
+        var conflict = await SyncAsync();
+
+        conflict.Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Conflict);
+        ReadLocal("a.txt").Should().Be("a\r\nWindows");
+        ReadLocal("a (iPhone 競合 2026-12-08 1422).txt").Should().Be("a\r\niPhone");
+        _remote.UpdateCount.Should().Be(0);
+        _remote.Trash.Should().BeEmpty();
+
+        // ファイルがそのままなら何もしない
+        (await SyncAsync()).Actions.Should().BeEmpty();
+
+        // ファイルを直して保存したら、その内容で 1 つの版にまとめ、並んでいた版はゴミ箱へ移す
+        WriteLocal("a.txt", "a\r\nWindows\r\niPhone");
+        var resolved = await SyncAsync();
+
+        resolved.Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.ConflictResolved);
+        _remote.TextOf(uuid).Should().Be("a\nWindows\niPhone");
+        _remote.VersionCount(uuid).Should().Be(1);
+        _remote.Trash.Select(t => t.Text).Should().BeEquivalentTo("a\nWindows", "a\niPhone");
+        (await SyncAsync()).Actions.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task 版が並んだときにファイルも編集されていたら_前回の内容の版は競合ファイルにしない()
+    {
+        WriteLocal("a.txt", "a\r\n1");
+        await SyncAsync();
+        var uuid = UuidOf("a.txt");
+
+        _remote.SimulateEditInProgress(uuid, "a\niPhone");
+        WriteLocal("a.txt", "a\r\nWindows");
+        await SyncAsync();
+        var conflict = await SyncAsync();
+
+        conflict.Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Conflict);
+        LocalFiles().Should().Equal("a (iPhone 競合 2026-12-08 1422).txt", "a.txt");
+        ReadLocal("a (iPhone 競合 2026-12-08 1422).txt").Should().Be("a\r\niPhone");
+        ReadLocal("a.txt").Should().Be("a\r\nWindows");
+        _remote.UpdateCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task 並んだ版がどれもファイルと同じ内容なら_ファイルの内容で1つにまとめる()
+    {
+        WriteLocal("a.txt", "a\r\n1");
+        await SyncAsync();
+        var uuid = UuidOf("a.txt");
+
+        _remote.SimulateEditInProgress(uuid, "a\n1");
+        await SyncAsync();
+        var merged = await SyncAsync();
+
+        merged.Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Merged);
+        _remote.VersionCount(uuid).Should().Be(1);
+        LocalFiles().Should().Equal("a.txt");
+        (await SyncAsync()).Actions.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task 競合中にファイルの保存とiPhoneの編集が重なったら_メモを上書きせずに競合を続ける()
+    {
+        WriteLocal("メモ.txt", "メモ\r\n元");
+        await SyncAsync();
+        var uuid = UuidOf("メモ.txt");
+        WriteLocal("メモ.txt", "メモ\r\nWindows");
+        _remote.SimulateEdit(uuid, "メモ\niPhone");
+        await SyncAsync();
+
+        WriteLocal("メモ.txt", "メモ\r\nまとめた");
+        _remote.SimulateEdit(uuid, "メモ\niPhone 2");
+        var again = await SyncAsync();
+
+        again.Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Conflict);
+        ReadLocal("メモ (iPhone 競合 2026-12-08 1422).txt").Should().Be("メモ\r\niPhone 2");
+        _remote.TextOf(uuid).Should().Be("メモ\niPhone 2");
+
+        // 次に保存し直したら、その内容でメモを更新する
+        WriteLocal("メモ.txt", "メモ\r\nまとめた 2");
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.ConflictResolved);
+        _remote.TextOf(uuid).Should().Be("メモ\nまとめた 2");
     }
 
     [Fact]

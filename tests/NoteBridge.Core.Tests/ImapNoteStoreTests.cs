@@ -65,6 +65,30 @@ public sealed class ImapNoteStoreTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task 一覧のあとに追加された版があれば_追加の直後でも上書きしない()
+    {
+        // Gmail の SEARCH は追加の直後のメッセージを拾わないことがある (フェーズ 2 の実機確認で、iPhone の版を見落とした)
+        var (client, store) = await ConnectAsync();
+        using var _ = client;
+        var title = $"NoteBridge 版の確認 {DateTime.Now:yyyy-MM-dd HHmmss}";
+        var created = await store.CreateAsync(title + "\n1");
+        var stale = (await store.ListAsync()).Single(n => n.Uuid == created.Uuid);
+
+        // iPhone で編集されたことにする (別の版が追加される)
+        var latest = await store.UpdateAsync(stale, title + "\n2");
+
+        var overwrite = () => store.UpdateAsync(stale, title + "\n3");
+        await overwrite.Should().ThrowAsync<RemoteNoteChangedException>();
+        var listed = (await store.ListAsync()).Single(n => n.Uuid == created.Uuid);
+        listed.Uid.Should().Be(latest.Uid);
+        (await store.GetAsync(listed)).Text.Should().Be(title + "\n2");
+
+        // 後片付け (ゴミ箱へ移す)
+        await store.TrashAsync(listed);
+        await client.DisconnectAsync(true);
+    }
+
+    [Fact]
     public async Task フォルダーのメモをすべて読み戻して表示する()
     {
         var (client, store) = await ConnectAsync();

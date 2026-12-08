@@ -72,11 +72,9 @@ public sealed class ImapNoteStore : IMailNoteStore
                 .GroupBy(s => NoteMessage.NormalizeUuid(s.Headers![NoteMessage.UuidHeader]!));
             foreach (var group in versions)
             {
-                // 最新の版: Date が新しいもの、同じなら UID が大きいもの
-                var ordered = group
-                    .OrderByDescending(s => ParseDate(s.Headers!["Date"]) ?? DateTimeOffset.MinValue)
-                    .ThenByDescending(s => s.UniqueId.Id)
-                    .ToList();
+                // 最後に追加された版 (UID が大きいもの) を先頭にする。
+                // 版が複数並んでいるときにどれが新しい内容かは、Date や UID では決められない (同期エンジンが競合として扱う)
+                var ordered = group.OrderByDescending(s => s.UniqueId.Id).ToList();
                 var latest = ordered[0];
                 notes.Add(new RemoteNoteInfo(
                     group.Key,
@@ -115,10 +113,15 @@ public sealed class ImapNoteStore : IMailNoteStore
             var folder = await OpenAsync(client, FolderAccess.ReadWrite, cancellationToken);
             EnsureSameUidValidity(folder, note);
 
-            // 一覧を取ったあとに iPhone で新しい版が追加されていたら、上書きせずに次の同期に回す
-            var current = await folder.SearchAsync(SearchQuery.HeaderContains(NoteMessage.UuidHeader, note.Uuid), cancellationToken);
-            var known = note.AllUids.ToHashSet();
-            if (current.Any(u => !known.Contains(u.Id)))
+            // 一覧を取ったあとに iPhone で新しい版が追加されていたら、上書きせずに次の同期に回す。
+            // Gmail の SEARCH は届いたばかりのメッセージを拾わないことがあるので、一覧のあとに追加された UID の範囲のヘッダーを直接読む
+            var lastKnown = note.AllUids.Max();
+            var added = await folder.FetchAsync(
+                new UniqueIdRange(new UniqueId(folder.UidValidity, lastKnown + 1), UniqueId.MaxValue),
+                new FetchRequest(MessageSummaryItems.UniqueId) { Headers = SummaryHeaders },
+                cancellationToken);
+            if (added.Any(s => s.UniqueId.Id > lastKnown && s.Headers is not null && IsNote(s.Headers) &&
+                               NoteMessage.NormalizeUuid(s.Headers[NoteMessage.UuidHeader]!) == note.Uuid))
             {
                 throw new RemoteNoteChangedException(note.Uuid);
             }

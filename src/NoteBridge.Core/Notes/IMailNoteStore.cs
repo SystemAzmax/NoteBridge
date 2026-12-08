@@ -1,9 +1,12 @@
 namespace NoteBridge.Core.Notes;
 
-/// <summary>同期対象フォルダーにあるメモ 1 件 (最新の版) の識別情報。本文は含まない</summary>
+/// <summary>同期対象フォルダーにあるメモ 1 件の識別情報。本文は含まない</summary>
 /// <param name="Uuid">X-Universally-Unique-Identifier (大文字)</param>
-/// <param name="Uid">最新の版のメッセージの UID</param>
-/// <param name="OlderUids">同じ UUID の古い版で、まだフォルダーに残っているものの UID (iPhone の編集の途中など)</param>
+/// <param name="Uid">最後に追加された版 (UID が最も大きいもの) の UID</param>
+/// <param name="OlderUids">
+/// 同じ UUID のほかの版で、まだフォルダーに残っているものの UID。
+/// iPhone の保存の途中 (古い版のラベルを外す前) や、iPhone と NoteBridge が同時に書いた分岐のときにある
+/// </param>
 /// <param name="CreatedAt">X-Mail-Created-Date</param>
 public sealed record RemoteNoteInfo(string Uuid, uint Uid, uint UidValidity, IReadOnlyList<uint> OlderUids, DateTimeOffset? CreatedAt)
 {
@@ -17,7 +20,7 @@ public sealed record RemoteNoteInfo(string Uuid, uint Uid, uint UidValidity, IRe
 /// </summary>
 public interface IMailNoteStore
 {
-    /// <summary>メモの一覧 (UUID ごとに最新の版)。Apple メモでないメッセージは含めない</summary>
+    /// <summary>メモの一覧 (UUID ごとに 1 件。並んでいる版の UID も含める)。Apple メモでないメッセージは含めない</summary>
     Task<IReadOnlyList<RemoteNoteInfo>> ListAsync(CancellationToken cancellationToken = default);
 
     /// <summary>メモの内容を読む</summary>

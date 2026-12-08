@@ -41,13 +41,16 @@ public sealed class SyncStateRepository : IDisposable
                 IsReadOnly         INTEGER NOT NULL DEFAULT 0,
                 MissingCount       INTEGER NOT NULL DEFAULT 0,
                 ConflictLocalHash  TEXT    NULL,
-                ConflictRemoteHash TEXT    NULL
+                ConflictRemoteHash TEXT    NULL,
+                MultipleVersionsSince TEXT NULL
             );
             CREATE TABLE IF NOT EXISTS Meta (
                 Key   TEXT NOT NULL PRIMARY KEY,
                 Value TEXT NOT NULL
             );
             """);
+        // フェーズ 2 の途中で足した列。前に作った state.db には無いので足す
+        AddColumnIfMissing("SyncEntries", "MultipleVersionsSince", "TEXT NULL");
     }
 
     /// <summary>同期対象 (ローカルフォルダーと IMAP フォルダー) を記録するキー</summary>
@@ -90,14 +93,13 @@ public sealed class SyncStateRepository : IDisposable
                 BaseHash = GetString(reader, "BaseHash"),
                 LocalHash = GetString(reader, "LocalHash"),
                 RemoteHash = GetString(reader, "RemoteHash"),
-                LastSyncedAt = GetString(reader, "LastSyncedAt") is { } at
-                    ? DateTimeOffset.Parse(at, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)
-                    : null,
+                LastSyncedAt = GetDate(reader, "LastSyncedAt"),
                 IsDeleted = reader.GetInt64(reader.GetOrdinal("IsDeleted")) != 0,
                 IsReadOnly = reader.GetInt64(reader.GetOrdinal("IsReadOnly")) != 0,
                 MissingCount = (int)reader.GetInt64(reader.GetOrdinal("MissingCount")),
                 ConflictLocalHash = GetString(reader, "ConflictLocalHash"),
                 ConflictRemoteHash = GetString(reader, "ConflictRemoteHash"),
+                MultipleVersionsSince = GetDate(reader, "MultipleVersionsSince"),
             });
         }
         return result;
@@ -113,15 +115,16 @@ public sealed class SyncStateRepository : IDisposable
         command.Transaction = transaction;
         command.CommandText = """
             INSERT INTO SyncEntries (NoteUuid, RelativePath, ImapUid, UidValidity, BaseHash, LocalHash, RemoteHash,
-                                     LastSyncedAt, IsDeleted, IsReadOnly, MissingCount, ConflictLocalHash, ConflictRemoteHash)
+                                     LastSyncedAt, IsDeleted, IsReadOnly, MissingCount, ConflictLocalHash, ConflictRemoteHash,
+                                     MultipleVersionsSince)
             VALUES ($uuid, $path, $uid, $uidValidity, $base, $local, $remote,
-                    $syncedAt, $deleted, $readOnly, $missing, $conflictLocal, $conflictRemote)
+                    $syncedAt, $deleted, $readOnly, $missing, $conflictLocal, $conflictRemote, $multipleSince)
             ON CONFLICT (NoteUuid) DO UPDATE SET
                 RelativePath = excluded.RelativePath, ImapUid = excluded.ImapUid, UidValidity = excluded.UidValidity,
                 BaseHash = excluded.BaseHash, LocalHash = excluded.LocalHash, RemoteHash = excluded.RemoteHash,
                 LastSyncedAt = excluded.LastSyncedAt, IsDeleted = excluded.IsDeleted, IsReadOnly = excluded.IsReadOnly,
                 MissingCount = excluded.MissingCount, ConflictLocalHash = excluded.ConflictLocalHash,
-                ConflictRemoteHash = excluded.ConflictRemoteHash;
+                ConflictRemoteHash = excluded.ConflictRemoteHash, MultipleVersionsSince = excluded.MultipleVersionsSince;
             """;
         command.Parameters.AddWithValue("$uuid", entry.NoteUuid);
         command.Parameters.AddWithValue("$path", entry.RelativePath);
@@ -130,12 +133,13 @@ public sealed class SyncStateRepository : IDisposable
         command.Parameters.AddWithValue("$base", (object?)entry.BaseHash ?? DBNull.Value);
         command.Parameters.AddWithValue("$local", (object?)entry.LocalHash ?? DBNull.Value);
         command.Parameters.AddWithValue("$remote", (object?)entry.RemoteHash ?? DBNull.Value);
-        command.Parameters.AddWithValue("$syncedAt", (object?)entry.LastSyncedAt?.ToString("O", CultureInfo.InvariantCulture) ?? DBNull.Value);
+        command.Parameters.AddWithValue("$syncedAt", FormatDate(entry.LastSyncedAt));
         command.Parameters.AddWithValue("$deleted", entry.IsDeleted ? 1 : 0);
         command.Parameters.AddWithValue("$readOnly", entry.IsReadOnly ? 1 : 0);
         command.Parameters.AddWithValue("$missing", entry.MissingCount);
         command.Parameters.AddWithValue("$conflictLocal", (object?)entry.ConflictLocalHash ?? DBNull.Value);
         command.Parameters.AddWithValue("$conflictRemote", (object?)entry.ConflictRemoteHash ?? DBNull.Value);
+        command.Parameters.AddWithValue("$multipleSince", FormatDate(entry.MultipleVersionsSince));
         command.ExecuteNonQuery();
         transaction.Commit();
     }
@@ -148,6 +152,25 @@ public sealed class SyncStateRepository : IDisposable
         command.CommandText = sql;
         command.ExecuteNonQuery();
     }
+
+    private void AddColumnIfMissing(string table, string column, string definition)
+    {
+        using var command = _connection.CreateCommand();
+        command.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = $column;";
+        command.Parameters.AddWithValue("$column", column);
+        if ((long)command.ExecuteScalar()! == 0)
+        {
+            Execute($"ALTER TABLE {table} ADD COLUMN {column} {definition};");
+        }
+    }
+
+    private static object FormatDate(DateTimeOffset? value) =>
+        (object?)value?.ToString("O", CultureInfo.InvariantCulture) ?? DBNull.Value;
+
+    private static DateTimeOffset? GetDate(SqliteDataReader reader, string column) =>
+        GetString(reader, column) is { } value
+            ? DateTimeOffset.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)
+            : null;
 
     private static string? GetString(SqliteDataReader reader, string column)
     {
