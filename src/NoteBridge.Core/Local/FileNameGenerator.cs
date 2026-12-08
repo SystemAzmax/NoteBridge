@@ -1,6 +1,7 @@
 using System.Globalization;
-using System.Text;
 using System.Text.RegularExpressions;
+using System.Text;
+using NoteBridge.Core.Resources;
 
 namespace NoteBridge.Core.Local;
 
@@ -10,8 +11,8 @@ public static partial class FileNameGenerator
     /// <summary>ファイル名 (拡張子を除く) の長さの上限 (文字数)</summary>
     public const int MaxLength = 100;
 
-    /// <summary>タイトルが空のときのファイル名</summary>
-    public const string Untitled = "無題";
+    /// <summary>タイトルが空のときのファイル名 (表示言語に合わせて「無題」か「Untitled」)</summary>
+    public static string Untitled => Strings.FileNameUntitled;
 
     private static readonly Dictionary<char, char> FullWidth = new()
     {
@@ -69,9 +70,12 @@ public static partial class FileNameGenerator
         return candidate;
     }
 
-    /// <summary>競合ファイルの名前 (開発指示書 6.5)。拡張子は元のファイルに合わせる</summary>
+    /// <summary>
+    /// 競合ファイルの名前 (開発指示書 6.5)。拡張子は元のファイルに合わせる。
+    /// 表示言語に合わせて「名前 (iPhone 競合 yyyy-MM-dd HHmm)」か「名前 (iPhone conflict yyyy-MM-dd HHmm)」にする
+    /// </summary>
     public static string ConflictBaseName(string fileName, DateTimeOffset at) =>
-        $"{Path.GetFileNameWithoutExtension(fileName)} (iPhone 競合 {at.ToString("yyyy-MM-dd HHmm", CultureInfo.InvariantCulture)})";
+        string.Format(Strings.FileNameConflict, Path.GetFileNameWithoutExtension(fileName), at.ToString("yyyy-MM-dd HHmm", CultureInfo.InvariantCulture));
 
     /// <summary>競合ファイルか (競合ファイルは同期しない)</summary>
     public static bool IsConflictFile(string fileName) => ConflictPattern().IsMatch(Path.GetFileNameWithoutExtension(fileName));
@@ -97,6 +101,7 @@ public static partial class FileNameGenerator
         return builder.ToString();
     }
 
-    [GeneratedRegex(@" \(iPhone 競合 \d{4}-\d{2}-\d{2} \d{4}\)( \(\d+\))?$")]
+    // 言語の設定を変えたあとも前に作った競合ファイルを見分けられるよう、日本語と英語の両方の名前に合わせる
+    [GeneratedRegex(@" \(iPhone (競合|conflict) \d{4}-\d{2}-\d{2} \d{4}\)( \(\d+\))?$")]
     private static partial Regex ConflictPattern();
 }

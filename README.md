@@ -2,11 +2,11 @@
 
 English | [日本語](README_ja.md)
 
-NoteBridge is a notification-area (system tray) app that syncs text files (`.txt` / `.md`) on Windows with the iPhone Notes app in both directions. Its Japanese name is メモブリッジ, which Windows shows when the display language is Japanese.
+NoteBridge is a notification-area (system tray) app that syncs text files (`.txt` / `.md`) on Windows with the iPhone Notes app in both directions. Its Japanese name is メモブリッジ, which the app shows when its language is Japanese.
 
 Your iPhone notes are stored in the Notes of a Gmail account. NoteBridge reads and writes those notes over Gmail's IMAP and matches them against a sync folder on Windows. iCloud notes are not supported.
 
-The app's screens are in Japanese only. For requirements and design, see [docs/NoteBridge_開発指示書.md](docs/NoteBridge_開発指示書.md) (in Japanese).
+The tray app's screens are in English or Japanese (by default, Japanese if the Windows display language is Japanese, and English otherwise). The CLI and the logs are in Japanese. For requirements and design, see [docs/NoteBridge_開発指示書.md](docs/NoteBridge_開発指示書.md) (in Japanese).
 
 ## Documents
 
@@ -131,6 +131,7 @@ dotnet build src/NoteBridge.App -p:Platform=x64
 - The first sync shows a list of what it will do and asks for confirmation before syncing
 - If you change the sync target (the sync folder or the IMAP folder) in the settings window, the app asks for confirmation, clears the mapping in the state database, and starts over from the first sync (files and notes are not deleted)
 - Notifications appear on conflicts, authentication failures, and when read-only notes are found
+- Choose the language in Language in the settings window: Automatic (Windows display language), 日本語, or English. It switches as soon as you save. Conflict file names also follow it (`(iPhone conflict yyyy-MM-dd HHmm)` in English)
 - Turning on "Start when you sign in to Windows" registers the app in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
 - It does not sync at the same time as the CLI's sync / watch. Stop one before using the other
 - Logs are written to `%LOCALAPPDATA%\NoteBridge\logs\app-<date>.log`

@@ -1,0 +1,227 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="CredentialReadFailed" xml:space="preserve">
+    <value>Could not read the credential ({0}).</value>
+  </data>
+  <data name="CredentialPasswordTooLong" xml:space="preserve">
+    <value>The password is too long.</value>
+  </data>
+  <data name="CredentialWriteFailed" xml:space="preserve">
+    <value>Could not save the credential ({0}).</value>
+  </data>
+  <data name="CredentialDeleteFailed" xml:space="preserve">
+    <value>Could not delete the credential ({0}).</value>
+  </data>
+  <data name="FileNameUntitled" xml:space="preserve">
+    <value>Untitled</value>
+    <comment>タイトルが空のメモから作るファイルの名前</comment>
+  </data>
+  <data name="FileNameConflict" xml:space="preserve">
+    <value>{0} (iPhone conflict {1})</value>
+    <comment>競合ファイルの名前 (拡張子を除く)。{0} は元のファイル名、{1} は yyyy-MM-dd HHmm。FileNameGenerator の ConflictPattern で見分けられる形にする</comment>
+  </data>
+  <data name="LocalFolderMissing" xml:space="preserve">
+    <value>The sync folder does not exist: {0}</value>
+  </data>
+  <data name="LocalFolderFileNameRequired" xml:space="preserve">
+    <value>Specify a file name directly under the sync folder: {0}</value>
+  </data>
+  <data name="NewLineInvalid" xml:space="preserve">
+    <value>Specify the line ending as CRLF or LF: {0}</value>
+  </data>
+  <data name="SettingsLocalFolderMissing" xml:space="preserve">
+    <value>LocalFolder (sync folder) is not set.</value>
+  </data>
+  <data name="SettingsLocalFolderNotFound" xml:space="preserve">
+    <value>The LocalFolder folder does not exist: {0}</value>
+  </data>
+  <data name="SettingsExtensionsEmpty" xml:space="preserve">
+    <value>Extensions (file extensions to sync) is empty.</value>
+  </data>
+  <data name="SettingsNewFileExtensionNotIncluded" xml:space="preserve">
+    <value>NewFileExtension ({0}) is not included in Extensions.</value>
+  </data>
+  <data name="SettingsUserNameMissing" xml:space="preserve">
+    <value>Imap.UserName (Gmail address) is not set.</value>
+  </data>
+  <data name="SettingsFolderMissing" xml:space="preserve">
+    <value>Imap.Folder (IMAP folder to sync) is not set.</value>
+  </data>
+  <data name="SettingsFolderNotAllowed" xml:space="preserve">
+    <value>Imap.Folder ({0}) cannot be used for syncing notes (folders under INBOX and [Gmail] cannot be used).</value>
+  </data>
+  <data name="SettingsFileFormatInvalid" xml:space="preserve">
+    <value>NewFileEncoding ({0}) or NewFileNewLine ({1}) cannot be used: {2}</value>
+  </data>
+  <data name="RemoteNoteChanged" xml:space="preserve">
+    <value>The note was updated elsewhere ({0}). It will be compared again in the next sync.</value>
+  </data>
+  <data name="ImapFolderNotAllowed" xml:space="preserve">
+    <value>This folder cannot be used for syncing notes: {0}</value>
+  </data>
+  <data name="ImapAuthenticationFailed" xml:space="preserve">
+    <value>IMAP authentication failed. Check your app password.</value>
+  </data>
+  <data name="ImapDisconnected" xml:space="preserve">
+    <value>The IMAP connection was lost.</value>
+  </data>
+  <data name="ImapAddedNoteNotFound" xml:space="preserve">
+    <value>The added note could not be found ({0}).</value>
+  </data>
+  <data name="ImapTrashNotFound" xml:space="preserve">
+    <value>The trash folder (SPECIAL-USE \Trash) could not be found.</value>
+  </data>
+  <data name="NotAppleNote" xml:space="preserve">
+    <value>This is not an Apple Notes message.</value>
+  </data>
+  <data name="AboutVersion" xml:space="preserve">
+    <value>Version {0} ({1})</value>
+    <comment>{0} はバージョン、{1} は版の種類 (AboutEditionStore か AboutEditionExe)</comment>
+  </data>
+  <data name="AboutEditionStore" xml:space="preserve">
+    <value>Store version</value>
+  </data>
+  <data name="AboutEditionExe" xml:space="preserve">
+    <value>exe version</value>
+  </data>
+  <data name="SyncActionUpdatedRemote" xml:space="preserve">
+    <value>File → note</value>
+  </data>
+  <data name="SyncActionUpdatedLocal" xml:space="preserve">
+    <value>Note → file</value>
+  </data>
+  <data name="SyncActionCreatedRemote" xml:space="preserve">
+    <value>Create a new note</value>
+  </data>
+  <data name="SyncActionCreatedLocal" xml:space="preserve">
+    <value>Create a new file</value>
+  </data>
+  <data name="SyncActionLinked" xml:space="preserve">
+    <value>Link a file and a note with the same contents</value>
+  </data>
+  <data name="SyncActionMerged" xml:space="preserve">
+    <value>Same change on both sides</value>
+  </data>
+  <data name="SyncActionConflict" xml:space="preserve">
+    <value>Conflict (save the note's contents to a conflict file)</value>
+  </data>
+  <data name="SyncActionConflictResolved" xml:space="preserve">
+    <value>Conflict resolved (update the note with the file's contents)</value>
+  </data>
+  <data name="SyncActionRenamed" xml:space="preserve">
+    <value>Rename</value>
+  </data>
+  <data name="SyncActionDeletedLocal" xml:space="preserve">
+    <value>The note was deleted, so move the file to .notebridge/trash</value>
+  </data>
+  <data name="SyncActionDeletedRemote" xml:space="preserve">
+    <value>The file was deleted, so move the note to the trash</value>
+  </data>
+  <data name="SyncActionLocalDeleteNotPropagated" xml:space="preserve">
+    <value>The file was deleted (keep the note and stop syncing it)</value>
+  </data>
+  <data name="SyncActionRemoteMissing" xml:space="preserve">
+    <value>Note not found (treated as deleted if still missing next time)</value>
+  </data>
+  <data name="SyncActionReadOnlySkipped" xml:space="preserve">
+    <value>Read-only note, so not updated</value>
+  </data>
+  <data name="SyncActionReadOnlyDetected" xml:space="preserve">
+    <value>Read-only note with images or other content (file changes are not applied to the note)</value>
+  </data>
+  <data name="SyncActionEmptyNoteSkipped" xml:space="preserve">
+    <value>Empty note, so no file is created yet</value>
+  </data>
+  <data name="SyncActionDeferred" xml:space="preserve">
+    <value>Postpone to the next sync</value>
+  </data>
+  <data name="SyncActionError" xml:space="preserve">
+    <value>Failed</value>
+  </data>
+  <data name="SyncDetailMissingCount" xml:space="preserve">
+    <value>missing {0} time(s)</value>
+  </data>
+  <data name="SyncDetailMultipleVersionsDeferred" xml:space="preserve">
+    <value>There are multiple versions of the same note. The iPhone may be saving it, so they will be compared after a short wait</value>
+  </data>
+  <data name="SyncDetailMultipleVersionsMerged" xml:space="preserve">
+    <value>There were multiple versions of the same note, so they were merged into one with the file's contents</value>
+  </data>
+  <data name="SyncEngineNewFileExtensionNotIncluded" xml:space="preserve">
+    <value>The extension for new files {0} is not included in the extensions to sync.</value>
+  </data>
+  <data name="SyncReasonManual" xml:space="preserve">
+    <value>manual</value>
+  </data>
+  <data name="SyncReasonSaved" xml:space="preserve">
+    <value>file saved: {0}</value>
+  </data>
+  <data name="SyncReasonWatcherOverflow" xml:space="preserve">
+    <value>too many file changes</value>
+  </data>
+  <data name="SyncReasonStart" xml:space="preserve">
+    <value>start</value>
+  </data>
+  <data name="SyncReasonPeriodic" xml:space="preserve">
+    <value>periodic sync</value>
+  </data>
+  <data name="SessionInvalidSettings" xml:space="preserve">
+    <value>There is a problem with the settings:
+{0}</value>
+  </data>
+  <data name="SessionBusy" xml:space="preserve">
+    <value>Another NoteBridge is syncing. Stop it before starting.</value>
+  </data>
+  <data name="SessionTargetMismatch" xml:space="preserve">
+    <value>The state database ({0}) belongs to a different sync target.
+  State database: {1}
+  Settings: {2}</value>
+  </data>
+  <data name="SessionPasswordMissing" xml:space="preserve">
+    <value>The app password for {0} is not saved.</value>
+  </data>
+  <data name="SessionPasswordNotInCredentialManager" xml:space="preserve">
+    <value>The app password is not in Credential Manager.</value>
+  </data>
+</root>

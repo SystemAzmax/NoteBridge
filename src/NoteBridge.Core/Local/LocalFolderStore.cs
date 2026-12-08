@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.VisualBasic.FileIO;
+using NoteBridge.Core.Resources;
 
 namespace NoteBridge.Core.Local;
 
@@ -49,7 +50,7 @@ public sealed class LocalFolderStore
     {
         if (!Directory.Exists(Root))
         {
-            throw new DirectoryNotFoundException($"同期フォルダーがありません: {Root}");
+            throw new DirectoryNotFoundException(string.Format(Strings.LocalFolderMissing, Root));
         }
 
         return new DirectoryInfo(Root)
@@ -177,7 +178,7 @@ public sealed class LocalFolderStore
         var name = Path.GetFileName(relativePath);
         if (name.Length == 0 || name != relativePath)
         {
-            throw new ArgumentException($"同期フォルダー直下のファイル名を指定してください: {relativePath}", nameof(relativePath));
+            throw new ArgumentException(string.Format(Strings.LocalFolderFileNameRequired, relativePath), nameof(relativePath));
         }
         return Path.Combine(Root, name);
     }

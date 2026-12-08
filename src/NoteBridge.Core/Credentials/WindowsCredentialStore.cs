@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
+using NoteBridge.Core.Resources;
 
 namespace NoteBridge.Core.Credentials;
 
@@ -29,7 +30,7 @@ public static partial class WindowsCredentialStore
             {
                 return null;
             }
-            throw new Win32Exception(error, $"資格情報を読めませんでした ({targetName})");
+            throw new Win32Exception(error, string.Format(Strings.CredentialReadFailed, targetName));
         }
 
         try
@@ -57,7 +58,7 @@ public static partial class WindowsCredentialStore
         var blob = Encoding.Unicode.GetBytes(password);
         if (blob.Length > MaxCredentialBlobSize)
         {
-            throw new ArgumentException("パスワードが長すぎます。", nameof(password));
+            throw new ArgumentException(Strings.CredentialPasswordTooLong, nameof(password));
         }
 
         var targetPtr = Marshal.StringToCoTaskMemUni(targetName);
@@ -78,7 +79,7 @@ public static partial class WindowsCredentialStore
             };
             if (!CredWriteW(credential, 0))
             {
-                throw new Win32Exception(Marshal.GetLastPInvokeError(), $"資格情報を保存できませんでした ({targetName})");
+                throw new Win32Exception(Marshal.GetLastPInvokeError(), string.Format(Strings.CredentialWriteFailed, targetName));
             }
         }
         finally
@@ -106,7 +107,7 @@ public static partial class WindowsCredentialStore
         {
             return false;
         }
-        throw new Win32Exception(error, $"資格情報を消せませんでした ({targetName})");
+        throw new Win32Exception(error, string.Format(Strings.CredentialDeleteFailed, targetName));
     }
 
     private const uint CredTypeGeneric = 1;

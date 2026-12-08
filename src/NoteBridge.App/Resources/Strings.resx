@@ -1,0 +1,357 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AlreadyRunning" xml:space="preserve">
+    <value>{0} is already running. Use the icon in the notification area.</value>
+    <comment>{0} はアプリ名</comment>
+  </data>
+  <data name="StatusSettingsRequired" xml:space="preserve">
+    <value>Settings are required</value>
+  </data>
+  <data name="SettingsRequiredMessage" xml:space="preserve">
+    <value>The following settings are required to start syncing.
+{0}</value>
+  </data>
+  <data name="TargetMismatchConfirm" xml:space="preserve">
+    <value>The sync target in the settings is different from the one synced until last time.
+
+Clear the mapping between files and notes and start over from the first sync? (Files and notes are not deleted. You can check what will be synced before syncing.)
+
+{0}</value>
+  </data>
+  <data name="StatusTargetMismatch" xml:space="preserve">
+    <value>Stopped because the sync target is different from last time</value>
+  </data>
+  <data name="NotifyCannotStartTitle" xml:space="preserve">
+    <value>Cannot start syncing</value>
+  </data>
+  <data name="StatusCannotStart" xml:space="preserve">
+    <value>Could not start syncing: {0}</value>
+  </data>
+  <data name="TrayMenuSyncNow" xml:space="preserve">
+    <value>Sync now</value>
+  </data>
+  <data name="TrayMenuPause" xml:space="preserve">
+    <value>Pause</value>
+  </data>
+  <data name="TrayMenuResume" xml:space="preserve">
+    <value>Resume</value>
+  </data>
+  <data name="TrayMenuOpenSyncFolder" xml:space="preserve">
+    <value>Open sync folder</value>
+  </data>
+  <data name="TrayMenuSettings" xml:space="preserve">
+    <value>Settings...</value>
+  </data>
+  <data name="TrayMenuOpenLogs" xml:space="preserve">
+    <value>Open logs</value>
+  </data>
+  <data name="TrayMenuExit" xml:space="preserve">
+    <value>Exit</value>
+  </data>
+  <data name="SyncFolderNotFound" xml:space="preserve">
+    <value>The sync folder is not set or cannot be found.</value>
+  </data>
+  <data name="NotifyConflictTitle" xml:space="preserve">
+    <value>Conflict</value>
+  </data>
+  <data name="NotifyConflictMessage" xml:space="preserve">
+    <value>The note was edited on both Windows and iPhone. The iPhone version was saved to a conflict file.
+{0}</value>
+  </data>
+  <data name="NotifyReadOnlyTitle" xml:space="preserve">
+    <value>Read-only notes found</value>
+  </data>
+  <data name="NotifyReadOnlyMessage" xml:space="preserve">
+    <value>Changes to the files are not applied to notes that contain images or other content.
+{0}</value>
+  </data>
+  <data name="NotifyAuthFailedTitle" xml:space="preserve">
+    <value>Gmail authentication failed</value>
+  </data>
+  <data name="NotifyAuthFailedMessage" xml:space="preserve">
+    <value>Enter your app password again in the settings.</value>
+  </data>
+  <data name="NotifyMore" xml:space="preserve">
+    <value>and {0} more</value>
+  </data>
+  <data name="StatusPreparing" xml:space="preserve">
+    <value>Preparing to sync</value>
+  </data>
+  <data name="StatusNotSyncing" xml:space="preserve">
+    <value>Not syncing</value>
+  </data>
+  <data name="StatusCheckingFirstSync" xml:space="preserve">
+    <value>Checking the first sync</value>
+  </data>
+  <data name="StatusFirstSyncCanceled" xml:space="preserve">
+    <value>The first sync was canceled</value>
+  </data>
+  <data name="StatusFirstSyncRunning" xml:space="preserve">
+    <value>Running the first sync</value>
+  </data>
+  <data name="StatusFirstSyncFailed" xml:space="preserve">
+    <value>The first sync failed</value>
+  </data>
+  <data name="StatusSyncing" xml:space="preserve">
+    <value>Syncing ({0})</value>
+    <comment>{0} は同期のきっかけ (Core の SyncReason*)</comment>
+  </data>
+  <data name="StatusPaused" xml:space="preserve">
+    <value>Paused</value>
+  </data>
+  <data name="StatusStarting" xml:space="preserve">
+    <value>Starting to sync</value>
+  </data>
+  <data name="StatusPartialFailure" xml:space="preserve">
+    <value>Some files could not be synced ({0})</value>
+    <comment>{0} は時刻 (HH:mm)</comment>
+  </data>
+  <data name="StatusSynced" xml:space="preserve">
+    <value>Synced ({0})</value>
+    <comment>{0} は時刻 (HH:mm)</comment>
+  </data>
+  <data name="StatusSyncedDryRun" xml:space="preserve">
+    <value>Synced in dry run mode ({0})</value>
+    <comment>{0} は時刻 (HH:mm)</comment>
+  </data>
+  <data name="StatusRetrying" xml:space="preserve">
+    <value>{0} (retrying in {1})</value>
+    <comment>{0} はエラーの内容、{1} は WaitMinutes か WaitSeconds</comment>
+  </data>
+  <data name="WaitMinutes" xml:space="preserve">
+    <value>{0} min</value>
+  </data>
+  <data name="WaitSeconds" xml:space="preserve">
+    <value>{0} s</value>
+  </data>
+  <data name="FirstSyncWindowTitle" xml:space="preserve">
+    <value>{0} - First sync</value>
+    <comment>{0} はアプリ名</comment>
+  </data>
+  <data name="FirstSyncHeading" xml:space="preserve">
+    <value>Check what the first sync will do</value>
+  </data>
+  <data name="FirstSyncSummary" xml:space="preserve">
+    <value>Syncing will do the following {0} things. Nothing has been written yet.</value>
+  </data>
+  <data name="FirstSyncUnchecked" xml:space="preserve">
+    <value>{0} items could not be checked (see the log).</value>
+  </data>
+  <data name="FirstSyncNoChanges" xml:space="preserve">
+    <value>No changes (the files and notes are already in sync)</value>
+  </data>
+  <data name="FirstSyncSyncButton" xml:space="preserve">
+    <value>Sync as shown</value>
+  </data>
+  <data name="FirstSyncCancelButton" xml:space="preserve">
+    <value>Don't sync</value>
+  </data>
+  <data name="SettingsWindowTitle" xml:space="preserve">
+    <value>{0} - Settings</value>
+    <comment>{0} はアプリ名</comment>
+  </data>
+  <data name="SettingsHeaderWhatToSync" xml:space="preserve">
+    <value>What to sync</value>
+  </data>
+  <data name="SettingsLocalFolder" xml:space="preserve">
+    <value>Sync folder</value>
+  </data>
+  <data name="SettingsBrowse" xml:space="preserve">
+    <value>Browse...</value>
+  </data>
+  <data name="SettingsLocalFolderHint" xml:space="preserve">
+    <value>Avoid folders inside OneDrive or other sync services.</value>
+  </data>
+  <data name="SettingsUserName" xml:space="preserve">
+    <value>Gmail address</value>
+  </data>
+  <data name="SettingsPassword" xml:space="preserve">
+    <value>App password</value>
+  </data>
+  <data name="SettingsPasswordHintStored" xml:space="preserve">
+    <value>The app password for this address is already saved. Enter one only to change it.</value>
+  </data>
+  <data name="SettingsPasswordHintNew" xml:space="preserve">
+    <value>Enter the app password (16 characters) created in your Google account. Once sign-in succeeds, it is saved to Windows Credential Manager.</value>
+  </data>
+  <data name="SettingsTestConnection" xml:space="preserve">
+    <value>Test connection</value>
+  </data>
+  <data name="SettingsImapFolder" xml:space="preserve">
+    <value>IMAP folder</value>
+  </data>
+  <data name="SettingsImapFolderHint" xml:space="preserve">
+    <value>The folder you created under your Gmail account in the iPhone Notes app (Notes/folder name). Test the connection to choose it from a list.</value>
+  </data>
+  <data name="SettingsHeaderFiles" xml:space="preserve">
+    <value>Files</value>
+  </data>
+  <data name="SettingsExtensions" xml:space="preserve">
+    <value>Extensions to sync (comma-separated)</value>
+  </data>
+  <data name="SettingsNewFileExtension" xml:space="preserve">
+    <value>Extension for files created from new iPhone notes</value>
+  </data>
+  <data name="SettingsEncoding" xml:space="preserve">
+    <value>Encoding of new files</value>
+  </data>
+  <data name="SettingsNewLine" xml:space="preserve">
+    <value>Line endings</value>
+  </data>
+  <data name="SettingsHistory" xml:space="preserve">
+    <value>Number of previous versions to keep before overwriting a file</value>
+  </data>
+  <data name="SettingsPropagateDeletes" xml:space="preserve">
+    <value>When a file is deleted, also move its note to the trash</value>
+  </data>
+  <data name="SettingsHeaderBehavior" xml:space="preserve">
+    <value>Behavior</value>
+  </data>
+  <data name="SettingsPollInterval" xml:space="preserve">
+    <value>Sync interval (seconds, 15 or more)</value>
+  </data>
+  <data name="SettingsDebounce" xml:space="preserve">
+    <value>Wait after saving before syncing (milliseconds)</value>
+  </data>
+  <data name="SettingsStartWithWindows" xml:space="preserve">
+    <value>Start when you sign in to Windows</value>
+  </data>
+  <data name="SettingsDryRun" xml:space="preserve">
+    <value>Dry run (only log what would be done; write nothing)</value>
+  </data>
+  <data name="SettingsLanguage" xml:space="preserve">
+    <value>Language</value>
+    <comment>日本語の画面でも英語の利用者が見つけられるよう、日本語には (Language) を付ける</comment>
+  </data>
+  <data name="SettingsLanguageAuto" xml:space="preserve">
+    <value>Automatic (Windows display language)</value>
+  </data>
+  <data name="SettingsSave" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="SettingsCancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="SettingsEnterAddress" xml:space="preserve">
+    <value>Enter your Gmail address.</value>
+  </data>
+  <data name="SettingsEnterPassword" xml:space="preserve">
+    <value>Enter your app password.</value>
+  </data>
+  <data name="SettingsConnected" xml:space="preserve">
+    <value>Connected. You can choose the IMAP folder from the list.</value>
+  </data>
+  <data name="SettingsConnectedNoNotes" xml:space="preserve">
+    <value>Connected, but the notes folder (Notes) was not found. Turn on Notes for your Gmail account in the iPhone settings.</value>
+  </data>
+  <data name="SettingsAuthFailed" xml:space="preserve">
+    <value>Could not sign in. Check your address and app password.</value>
+  </data>
+  <data name="SettingsConnectFailed" xml:space="preserve">
+    <value>Could not connect: {0}</value>
+  </data>
+  <data name="SettingsSaveFailed" xml:space="preserve">
+    <value>Could not save the settings: {0}</value>
+  </data>
+  <data name="SettingsPasswordRejected" xml:space="preserve">
+    <value>Could not sign in with the app password. It was not saved.</value>
+  </data>
+  <data name="SettingsPasswordUnverified" xml:space="preserve">
+    <value>Could not check the app password because the connection failed: {0}</value>
+  </data>
+  <data name="TargetChangeTitle" xml:space="preserve">
+    <value>Change the sync target</value>
+  </data>
+  <data name="TargetChangeMessage" xml:space="preserve">
+    <value>The sync folder or the IMAP folder will change. The current mapping between files and notes will be cleared, and syncing will start over from the first sync.
+
+Files and notes are not deleted. As with the first sync, you can check what will be synced before syncing.</value>
+  </data>
+  <data name="TargetChangeConfirm" xml:space="preserve">
+    <value>Change</value>
+  </data>
+  <data name="TargetChangeCancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="SettingsHeaderAppInfo" xml:space="preserve">
+    <value>App information</value>
+  </data>
+  <data name="AboutButton" xml:space="preserve">
+    <value>About this app</value>
+  </data>
+  <data name="AboutButtonToolTip" xml:space="preserve">
+    <value>Shows the app version and other information.</value>
+  </data>
+  <data name="AboutTitle" xml:space="preserve">
+    <value>About {0}</value>
+    <comment>{0} はアプリ名</comment>
+  </data>
+  <data name="LicenseButton" xml:space="preserve">
+    <value>License information</value>
+  </data>
+  <data name="LicenseButtonToolTip" xml:space="preserve">
+    <value>Shows the licenses of the software this app uses.</value>
+  </data>
+  <data name="LicenseOpenFailed" xml:space="preserve">
+    <value>Could not open the license information file.
+
+File: {0}
+Details: {1}</value>
+  </data>
+  <data name="UserGuideButton" xml:space="preserve">
+    <value>User guide</value>
+  </data>
+  <data name="UserGuideButtonToolTip" xml:space="preserve">
+    <value>Opens the user guide in your web browser.</value>
+  </data>
+  <data name="UserGuideOpenFailed" xml:space="preserve">
+    <value>Could not open the user guide.
+
+URL: {0}
+Details: {1}</value>
+  </data>
+  <data name="DialogOk" xml:space="preserve">
+    <value>OK</value>
+  </data>
+</root>

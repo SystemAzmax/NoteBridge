@@ -9,8 +9,12 @@ using MailKit.Net.Imap;
 using Microsoft.Extensions.Logging;
 using NoteBridge.Cli;
 using NoteBridge.Core;
+using NoteBridge.Core.Services;
 using Serilog;
 using Serilog.Extensions.Logging;
+
+// CLI (開発用) の表示は日本語だけ。Core の文字列 (設定のエラー、同期の結果、競合ファイルの名前など) も日本語にそろえる
+AppLanguage.Apply(AppLanguage.JAPANESE);
 
 var usage = $"""
     使い方: notebridge <コマンド> [オプション]

@@ -5,19 +5,49 @@
 
 ## アプリ名（日本語名と英語名）
 
-アプリ名は、表示言語が日本語の場合は **メモブリッジ**、それ以外の言語では **NoteBridge** です。
+アプリ名は、アプリの表示言語が日本語の場合は **メモブリッジ**、英語の場合は **NoteBridge** です。
 名前を変えるときは、次のところをそろえます。
 
 | 表示される場所 | 名前を決めているところ | 言語の選び方 |
 | --- | --- | --- |
-| ウィンドウのタイトル、トレイアイコンのツールチップ、メッセージボックスのタイトル、「このアプリについて」 | `src\NoteBridge.Core\Services\AppDisplayName.cs` | 表示言語（`CultureInfo.CurrentUICulture`）が日本語かどうか |
-| 日本語の文章の中の名前（「すでに起動しています」のメッセージ、ライセンス表示など） | `AppDisplayName.JAPANESE` と、`tools\notices\build-notices.sh` | 常に日本語名 |
+| ウィンドウのタイトル、トレイアイコンのツールチップ、メッセージボックスのタイトルと文章、「このアプリについて」 | `src\NoteBridge.Core\Services\AppDisplayName.cs` | アプリの表示言語（設定の Language で決めた `CultureInfo.CurrentUICulture`）が日本語かどうか |
+| ライセンス表示（`ThirdPartyNotices.txt`）の中の名前 | `tools\notices\build-notices.sh` | 常に日本語名 |
 
 - データの保存先のフォルダー名（`%LOCALAPPDATA%\NoteBridge`）、資格情報マネージャーの名前（`NoteBridge:imap:...`）、
   Mutex やスタートアップの登録の名前、exe の名前などの識別子は、英語名のまま変えません。
   変えると、既存の設定やデータを読めなくなります。
 - ストア版のパッケージ（MSIX）を作るときは、StoreReleaseKit の README の「3.8 ストア版のパッケージ」に従って、
   スタートメニューなどに出る名前をパッケージのリソースで切り替え、この節にも書き足します。
+
+## 画面の文字列（日本語と英語）
+
+トレイアプリの画面・通知・メッセージの文字列は、resx ファイルに英語と日本語を並べて置いています。
+英語がニュートラル（日本語以外のときに使う言語）で、日本語は `.ja.resx` です。
+
+| ファイル | 内容 | 使うクラス |
+| --- | --- | --- |
+| `src\NoteBridge.App\Resources\Strings.resx`、`Strings.ja.resx` | メニュー、設定画面、初回の同期の画面、通知、状態の表示、メッセージボックス | `NoteBridge.App.Resources.Strings` |
+| `src\NoteBridge.Core\Resources\Strings.resx`、`Strings.ja.resx` | Core が返す文字列（設定の誤り、接続のエラー、同期ですることの説明、競合ファイルと無題のファイルの名前、「このアプリについて」の本文） | `NoteBridge.Core.Resources.Strings` |
+
+- `Strings` クラスは、ビルドのときに resx から作られます（csproj の `EmbeddedResource` の `StronglyTyped...`）。リポジトリにはありません。
+- XAML からは `{x:Bind res:Strings.キー}`（`xmlns:res="using:NoteBridge.App.Resources"`）で使います。
+  WinUI の XAML のコンパイルは、ふつうは resx から `Strings` クラスを作るより先に動くため、
+  `NoteBridge.App.csproj` の `GenerateStringsBeforeXaml` ターゲットで、先に作るようにしています。
+- 表示言語は、起動したときと設定を保存したときに `AppLanguage.Apply`（`src\NoteBridge.Core\Services\AppLanguage.cs`）で決めます。
+  CLI は日本語に固定しています。ログは日本語のまま、resx を使わずにコードに書いています。
+
+文字列を足すときは、次のようにします。
+
+1. `Strings.resx`（英語）と `Strings.ja.resx`（日本語）の両方に、同じキーで足します。
+   `{0}` などのプレースホルダーは、両方で同じものを使います。意味がわかりにくいときは `comment` に書きます。
+2. ビルドすると、`Strings.キー` で使えるようになります。
+3. テストで、両方のキーとプレースホルダーがそろっているかを確かめます
+   （App は `tests\NoteBridge.App.Tests\Resources\StringsTests.cs`、Core は `tests\NoteBridge.Core.Tests\Services\AppLanguageTests.cs`）。
+
+- 競合ファイルの名前（`FileNameConflict`）を変えるときは、`FileNameGenerator` の `ConflictPattern` も合わせます。
+  前の名前の競合ファイルも見分けられるよう、古い形は消さずに残します。
+- Core のテストは、PC の表示言語によらず日本語で動かします（`tests\NoteBridge.Core.Tests\TestCulture.cs`）。
+  英語の文字列を確かめるテストでは `using var _ = TestCulture.Use("en-US");` で切り替えます。
 
 ## バージョンの上げ方
 

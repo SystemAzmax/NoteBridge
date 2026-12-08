@@ -1,0 +1,224 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="CredentialReadFailed" xml:space="preserve">
+    <value>資格情報を読めませんでした ({0})</value>
+  </data>
+  <data name="CredentialPasswordTooLong" xml:space="preserve">
+    <value>パスワードが長すぎます。</value>
+  </data>
+  <data name="CredentialWriteFailed" xml:space="preserve">
+    <value>資格情報を保存できませんでした ({0})</value>
+  </data>
+  <data name="CredentialDeleteFailed" xml:space="preserve">
+    <value>資格情報を消せませんでした ({0})</value>
+  </data>
+  <data name="FileNameUntitled" xml:space="preserve">
+    <value>無題</value>
+  </data>
+  <data name="FileNameConflict" xml:space="preserve">
+    <value>{0} (iPhone 競合 {1})</value>
+  </data>
+  <data name="LocalFolderMissing" xml:space="preserve">
+    <value>同期フォルダーがありません: {0}</value>
+  </data>
+  <data name="LocalFolderFileNameRequired" xml:space="preserve">
+    <value>同期フォルダー直下のファイル名を指定してください: {0}</value>
+  </data>
+  <data name="NewLineInvalid" xml:space="preserve">
+    <value>改行コードは CRLF か LF で指定してください: {0}</value>
+  </data>
+  <data name="SettingsLocalFolderMissing" xml:space="preserve">
+    <value>LocalFolder (同期するフォルダー) が設定されていません。</value>
+  </data>
+  <data name="SettingsLocalFolderNotFound" xml:space="preserve">
+    <value>LocalFolder のフォルダーがありません: {0}</value>
+  </data>
+  <data name="SettingsExtensionsEmpty" xml:space="preserve">
+    <value>Extensions (同期する拡張子) が空です。</value>
+  </data>
+  <data name="SettingsNewFileExtensionNotIncluded" xml:space="preserve">
+    <value>NewFileExtension ({0}) が Extensions に含まれていません。</value>
+  </data>
+  <data name="SettingsUserNameMissing" xml:space="preserve">
+    <value>Imap.UserName (Gmail のアドレス) が設定されていません。</value>
+  </data>
+  <data name="SettingsFolderMissing" xml:space="preserve">
+    <value>Imap.Folder (同期する IMAP フォルダー) が設定されていません。</value>
+  </data>
+  <data name="SettingsFolderNotAllowed" xml:space="preserve">
+    <value>Imap.Folder ({0}) はメモの同期に使えません (INBOX と [Gmail] の下は使えません)。</value>
+  </data>
+  <data name="SettingsFileFormatInvalid" xml:space="preserve">
+    <value>NewFileEncoding ({0}) か NewFileNewLine ({1}) が使えません: {2}</value>
+  </data>
+  <data name="RemoteNoteChanged" xml:space="preserve">
+    <value>メモが別の場所で更新されています ({0})。次の同期で改めて比べます。</value>
+  </data>
+  <data name="ImapFolderNotAllowed" xml:space="preserve">
+    <value>メモの同期には使えないフォルダーです: {0}</value>
+  </data>
+  <data name="ImapAuthenticationFailed" xml:space="preserve">
+    <value>IMAP の認証に失敗しました。アプリパスワードを確かめてください。</value>
+  </data>
+  <data name="ImapDisconnected" xml:space="preserve">
+    <value>IMAP の接続が切れました。</value>
+  </data>
+  <data name="ImapAddedNoteNotFound" xml:space="preserve">
+    <value>追加したメモが見つかりません ({0})</value>
+  </data>
+  <data name="ImapTrashNotFound" xml:space="preserve">
+    <value>ゴミ箱 (SPECIAL-USE の \Trash) のフォルダーが見つかりません。</value>
+  </data>
+  <data name="NotAppleNote" xml:space="preserve">
+    <value>Apple メモのメッセージではありません。</value>
+  </data>
+  <data name="AboutVersion" xml:space="preserve">
+    <value>バージョン {0}（{1}）</value>
+  </data>
+  <data name="AboutEditionStore" xml:space="preserve">
+    <value>ストア版</value>
+  </data>
+  <data name="AboutEditionExe" xml:space="preserve">
+    <value>exe 版</value>
+  </data>
+  <data name="SyncActionUpdatedRemote" xml:space="preserve">
+    <value>ファイル → メモ</value>
+  </data>
+  <data name="SyncActionUpdatedLocal" xml:space="preserve">
+    <value>メモ → ファイル</value>
+  </data>
+  <data name="SyncActionCreatedRemote" xml:space="preserve">
+    <value>新しいメモを作成</value>
+  </data>
+  <data name="SyncActionCreatedLocal" xml:space="preserve">
+    <value>新しいファイルを作成</value>
+  </data>
+  <data name="SyncActionLinked" xml:space="preserve">
+    <value>同じ内容のファイルとメモを対応付け</value>
+  </data>
+  <data name="SyncActionMerged" xml:space="preserve">
+    <value>両方で同じ変更</value>
+  </data>
+  <data name="SyncActionConflict" xml:space="preserve">
+    <value>競合 (メモの内容を競合ファイルに保存)</value>
+  </data>
+  <data name="SyncActionConflictResolved" xml:space="preserve">
+    <value>競合を解消 (ファイルの内容でメモを更新)</value>
+  </data>
+  <data name="SyncActionRenamed" xml:space="preserve">
+    <value>改名</value>
+  </data>
+  <data name="SyncActionDeletedLocal" xml:space="preserve">
+    <value>メモが削除されたのでファイルを .notebridge/trash へ移動</value>
+  </data>
+  <data name="SyncActionDeletedRemote" xml:space="preserve">
+    <value>ファイルが削除されたのでメモをゴミ箱へ移動</value>
+  </data>
+  <data name="SyncActionLocalDeleteNotPropagated" xml:space="preserve">
+    <value>ファイルが削除された (メモは残し、以後同期しない)</value>
+  </data>
+  <data name="SyncActionRemoteMissing" xml:space="preserve">
+    <value>メモが見当たらない (次も無ければ削除とみなす)</value>
+  </data>
+  <data name="SyncActionReadOnlySkipped" xml:space="preserve">
+    <value>読み取り専用のメモなので反映しない</value>
+  </data>
+  <data name="SyncActionReadOnlyDetected" xml:space="preserve">
+    <value>画像などを含む読み取り専用のメモ (ファイルの変更はメモに反映しない)</value>
+  </data>
+  <data name="SyncActionEmptyNoteSkipped" xml:space="preserve">
+    <value>本文が空のメモなのでまだファイルを作らない</value>
+  </data>
+  <data name="SyncActionDeferred" xml:space="preserve">
+    <value>次の同期に回す</value>
+  </data>
+  <data name="SyncActionError" xml:space="preserve">
+    <value>失敗</value>
+  </data>
+  <data name="SyncDetailMissingCount" xml:space="preserve">
+    <value>{0} 回目</value>
+  </data>
+  <data name="SyncDetailMultipleVersionsDeferred" xml:space="preserve">
+    <value>同じメモの版が複数あります。iPhone で保存中かもしれないので、少し待ってから比べます</value>
+  </data>
+  <data name="SyncDetailMultipleVersionsMerged" xml:space="preserve">
+    <value>同じメモの版が複数あったので、ファイルの内容で 1 つにまとめました</value>
+  </data>
+  <data name="SyncEngineNewFileExtensionNotIncluded" xml:space="preserve">
+    <value>新規ファイルの拡張子 {0} が、同期する拡張子に含まれていません。</value>
+  </data>
+  <data name="SyncReasonManual" xml:space="preserve">
+    <value>手動</value>
+  </data>
+  <data name="SyncReasonSaved" xml:space="preserve">
+    <value>保存を検知: {0}</value>
+  </data>
+  <data name="SyncReasonWatcherOverflow" xml:space="preserve">
+    <value>監視のあふれ</value>
+  </data>
+  <data name="SyncReasonStart" xml:space="preserve">
+    <value>開始</value>
+  </data>
+  <data name="SyncReasonPeriodic" xml:space="preserve">
+    <value>定期同期</value>
+  </data>
+  <data name="SessionInvalidSettings" xml:space="preserve">
+    <value>設定に問題があります:
+{0}</value>
+  </data>
+  <data name="SessionBusy" xml:space="preserve">
+    <value>ほかの NoteBridge が同期しています。そちらを止めてから始めてください。</value>
+  </data>
+  <data name="SessionTargetMismatch" xml:space="preserve">
+    <value>状態 DB ({0}) は別の同期対象のものです。
+  状態 DB: {1}
+  設定    : {2}</value>
+  </data>
+  <data name="SessionPasswordMissing" xml:space="preserve">
+    <value>{0} のアプリパスワードが保存されていません。</value>
+  </data>
+  <data name="SessionPasswordNotInCredentialManager" xml:space="preserve">
+    <value>アプリパスワードが資格情報マネージャーにありません。</value>
+  </data>
+</root>

@@ -30,12 +30,16 @@ public class AppInfoProviderTests
     /// </summary>
     /// <param name="cultureName">表示言語。</param>
     /// <param name="expectedName">期待するアプリ名。</param>
+    /// <param name="expectedVersionLabel">期待するバージョンの見出し。</param>
+    /// <param name="expectedEdition">期待する版の表記。</param>
     [Theory]
-    [InlineData("ja-JP", "メモブリッジ")]
-    [InlineData("en-US", "NoteBridge")]
+    [InlineData("ja-JP", "メモブリッジ", "バージョン ", "（exe 版）")]
+    [InlineData("en-US", "NoteBridge", "Version ", "(exe version)")]
     public void CreateAboutMessage_パッケージなしで実行した場合_exe版としてアプリ名と著作権表記を含む(
         string cultureName,
-        string expectedName)
+        string expectedName,
+        string expectedVersionLabel,
+        string expectedEdition)
     {
         // Arrange
         var copyright = typeof(AppInfoProvider).Assembly
@@ -50,8 +54,8 @@ public class AppInfoProviderTests
 
             // Assert
             Assert.False(string.IsNullOrWhiteSpace(copyright));
-            Assert.StartsWith($"{expectedName}\nバージョン ", message);
-            Assert.Contains("（exe 版）", message);
+            Assert.StartsWith($"{expectedName}\n{expectedVersionLabel}", message);
+            Assert.Contains(expectedEdition, message);
             Assert.EndsWith($"\n\n{copyright}", message);
         }
         finally

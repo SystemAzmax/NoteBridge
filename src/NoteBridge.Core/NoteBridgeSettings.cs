@@ -1,3 +1,6 @@
+using NoteBridge.Core.Resources;
+using NoteBridge.Core.Services;
+
 namespace NoteBridge.Core;
 
 /// <summary>
@@ -43,6 +46,13 @@ public sealed class NoteBridgeSettings
     /// <summary>変更内容をログに出すだけで、ファイルにもメモにも書き込まない</summary>
     public bool DryRun { get; set; }
 
+    /// <summary>
+    /// トレイアプリの画面の言語 (auto: Windows の表示言語、ja: 日本語、en: 英語)。
+    /// 自動のとき、表示言語が日本語以外なら英語にする。
+    /// 知らない値は auto として扱う (同期には影響しないので、検証のエラーにはしない)
+    /// </summary>
+    public string Language { get; set; } = AppLanguage.AUTO;
+
     /// <summary>定期同期の間隔 (下限の 15 秒を下回らない)</summary>
     public TimeSpan PollInterval => TimeSpan.FromSeconds(Math.Max(MinPollIntervalSeconds, PollIntervalSeconds));
 
@@ -52,31 +62,31 @@ public sealed class NoteBridgeSettings
         var errors = new List<string>();
         if (string.IsNullOrWhiteSpace(LocalFolder))
         {
-            errors.Add("LocalFolder (同期するフォルダー) が設定されていません。");
+            errors.Add(Strings.SettingsLocalFolderMissing);
         }
         else if (!Directory.Exists(LocalFolder))
         {
-            errors.Add($"LocalFolder のフォルダーがありません: {LocalFolder}");
+            errors.Add(string.Format(Strings.SettingsLocalFolderNotFound, LocalFolder));
         }
         if (Extensions.Count == 0)
         {
-            errors.Add("Extensions (同期する拡張子) が空です。");
+            errors.Add(Strings.SettingsExtensionsEmpty);
         }
         if (!Extensions.Any(e => string.Equals(e.TrimStart('.'), NewFileExtension.TrimStart('.'), StringComparison.OrdinalIgnoreCase)))
         {
-            errors.Add($"NewFileExtension ({NewFileExtension}) が Extensions に含まれていません。");
+            errors.Add(string.Format(Strings.SettingsNewFileExtensionNotIncluded, NewFileExtension));
         }
         if (string.IsNullOrWhiteSpace(Imap.UserName))
         {
-            errors.Add("Imap.UserName (Gmail のアドレス) が設定されていません。");
+            errors.Add(Strings.SettingsUserNameMissing);
         }
         if (string.IsNullOrWhiteSpace(Imap.Folder))
         {
-            errors.Add("Imap.Folder (同期する IMAP フォルダー) が設定されていません。");
+            errors.Add(Strings.SettingsFolderMissing);
         }
         else if (!Notes.ImapFolders.IsSyncable(Imap.Folder))
         {
-            errors.Add($"Imap.Folder ({Imap.Folder}) はメモの同期に使えません (INBOX と [Gmail] の下は使えません)。");
+            errors.Add(string.Format(Strings.SettingsFolderNotAllowed, Imap.Folder));
         }
         try
         {
@@ -84,7 +94,7 @@ public sealed class NoteBridgeSettings
         }
         catch (ArgumentException ex)
         {
-            errors.Add($"NewFileEncoding ({NewFileEncoding}) か NewFileNewLine ({NewFileNewLine}) が使えません: {ex.Message}");
+            errors.Add(string.Format(Strings.SettingsFileFormatInvalid, NewFileEncoding, NewFileNewLine, ex.Message));
         }
         return errors;
     }

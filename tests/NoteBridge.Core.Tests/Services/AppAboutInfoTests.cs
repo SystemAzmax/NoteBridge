@@ -65,6 +65,24 @@ public class AppAboutInfoTests
     }
 
     /// <summary>
+    /// 表示言語が英語の場合は、バージョンと版の種類を英語で表示することを検証します。
+    /// </summary>
+    [Fact]
+    public void CreateMessage_表示言語が英語の場合_英語で表示する()
+    {
+        // Arrange
+        using var _ = TestCulture.Use("en-US");
+
+        // Act
+        var store = AppAboutInfo.CreateMessage("NoteBridge", new Version(1, 2, 3, 0), isPackaged: true, copyright: "© 2026 SystemAzmax");
+        var exe = AppAboutInfo.CreateMessage("NoteBridge", new Version(1, 0, 0, 0), isPackaged: false, copyright: null);
+
+        // Assert
+        Assert.Equal("NoteBridge\nVersion 1.2.3 (Store version)\n\n© 2026 SystemAzmax", store);
+        Assert.Equal("NoteBridge\nVersion 1.0.0 (exe version)", exe);
+    }
+
+    /// <summary>
     /// 表示言語が日本語なら日本語版、それ以外なら英語版の使い方ガイドの URL になることを検証します。
     /// フォルダーの URL の最後に「/」があっても、重ねないことも検証します。
     /// </summary>

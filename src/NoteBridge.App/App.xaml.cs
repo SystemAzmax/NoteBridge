@@ -7,6 +7,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using NoteBridge.App.Resources;
 using NoteBridge.App.Services;
 using NoteBridge.Core;
 using NoteBridge.Core.Notes;
@@ -35,6 +36,10 @@ public partial class App : Application
     private MenuFlyoutItem _statusItem = null!;
     private MenuFlyoutItem _syncNowItem = null!;
     private MenuFlyoutItem _pauseItem = null!;
+    private MenuFlyoutItem _syncFolderItem = null!;
+    private MenuFlyoutItem _settingsItem = null!;
+    private MenuFlyoutItem _logItem = null!;
+    private MenuFlyoutItem _exitItem = null!;
     private SettingsWindow? _settingsWindow;
     private bool _authErrorNotified;
 
@@ -47,13 +52,16 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        // 画面の言語 (設定の Language)。メッセージやメニューを作る前に決める
+        ApplyLanguageSetting();
+
         // 多重起動の防止 (開発指示書 7 章)
         _instanceMutex = new Mutex(initiallyOwned: true, InstanceMutexName, out var createdNew);
         if (!createdNew)
         {
             _instanceMutex.Dispose();
             _instanceMutex = null;
-            NativeDialog.Info($"{AppDisplayName.JAPANESE}はすでに起動しています。タスクトレイのアイコンから操作してください。");
+            NativeDialog.Info(string.Format(Strings.AlreadyRunning, AppInfoProvider.GetProductName()));
             Exit();
             return;
         }
@@ -89,33 +97,31 @@ public partial class App : Application
         catch (SyncSessionException ex) when (ex.Error is SyncSessionError.InvalidSettings or SyncSessionError.PasswordMissing)
         {
             _logger.LogWarning("設定が足りないので同期を始めません: {Message}", ex.Message);
-            ShowStatus(SyncStatus.Stopped, "設定が必要です");
-            OpenSettings("同期を始めるには、次の設定が必要です。\n" + ex.Message);
+            ShowStatus(SyncStatus.Stopped, Strings.StatusSettingsRequired);
+            OpenSettings(string.Format(Strings.SettingsRequiredMessage, ex.Message));
         }
         catch (SyncSessionException ex) when (ex.Error == SyncSessionError.TargetMismatch)
         {
             _logger.LogWarning("状態 DB が別の同期対象のものです: {Message}", ex.Message);
-            if (NativeDialog.Confirm("設定の同期対象が、前回まで同期していたものと違います。\n\n" +
-                                     "ファイルとメモの対応付けを消して、初回の同期からやり直しますか？ (ファイルとメモは消しません。同期する内容を確かめてから同期します)\n\n" +
-                                     ex.Message))
+            if (NativeDialog.Confirm(string.Format(Strings.TargetMismatchConfirm, ex.Message)))
             {
                 await StartSyncAsync(resetIfTargetChanged: true);
             }
             else
             {
-                ShowStatus(SyncStatus.Stopped, "同期対象が前回と違うため止めています");
+                ShowStatus(SyncStatus.Stopped, Strings.StatusTargetMismatch);
             }
         }
         catch (SyncSessionException ex)
         {
             _logger.LogWarning("同期を始められません: {Message}", ex.Message);
             ShowStatus(SyncStatus.Error, ex.Message);
-            Notify("同期を始められません", ex.Message, NotificationIcon.Error);
+            Notify(Strings.NotifyCannotStartTitle, ex.Message, NotificationIcon.Error);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "同期を始められませんでした");
-            ShowStatus(SyncStatus.Error, $"同期を始められませんでした: {ex.Message}");
+            ShowStatus(SyncStatus.Error, string.Format(Strings.StatusCannotStart, ex.Message));
             NotifyFailure(ex);
         }
     }
@@ -156,18 +162,23 @@ public partial class App : Application
     private void CreateTrayIcon()
     {
         _statusItem = new MenuFlyoutItem { Text = AppInfoProvider.GetProductName(), IsEnabled = false };
-        _syncNowItem = new MenuFlyoutItem { Text = "今すぐ同期", Command = new RelayCommand(OnSyncNow) };
-        _pauseItem = new MenuFlyoutItem { Text = "一時停止", Command = new RelayCommand(OnPauseOrResume) };
+        _syncNowItem = new MenuFlyoutItem { Command = new RelayCommand(OnSyncNow) };
+        _pauseItem = new MenuFlyoutItem { Command = new RelayCommand(OnPauseOrResume) };
+        _syncFolderItem = new MenuFlyoutItem { Command = new RelayCommand(OpenSyncFolder) };
+        _settingsItem = new MenuFlyoutItem { Command = new RelayCommand(() => OpenSettings()) };
+        _logItem = new MenuFlyoutItem { Command = new RelayCommand(OpenLogFolder) };
+        _exitItem = new MenuFlyoutItem { Command = new RelayCommand(ExitApp) };
+        UpdateMenuTexts();
         var menu = new MenuFlyout { AreOpenCloseAnimationsEnabled = false };
         menu.Items.Add(_statusItem);
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(_syncNowItem);
         menu.Items.Add(_pauseItem);
-        menu.Items.Add(new MenuFlyoutItem { Text = "同期フォルダーを開く", Command = new RelayCommand(OpenSyncFolder) });
-        menu.Items.Add(new MenuFlyoutItem { Text = "設定...", Command = new RelayCommand(() => OpenSettings()) });
-        menu.Items.Add(new MenuFlyoutItem { Text = "ログを開く", Command = new RelayCommand(OpenLogFolder) });
+        menu.Items.Add(_syncFolderItem);
+        menu.Items.Add(_settingsItem);
+        menu.Items.Add(_logItem);
         menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(new MenuFlyoutItem { Text = "終了", Command = new RelayCommand(ExitApp) });
+        menu.Items.Add(_exitItem);
 
         _trayIcon = new TaskbarIcon
         {
@@ -192,9 +203,20 @@ public partial class App : Application
         var tooltip = $"{AppInfoProvider.GetProductName()} - {message}";
         _trayIcon.ToolTipText = tooltip.Length > 120 ? tooltip[..120] + "…" : tooltip;
         _statusItem.Text = message.Length > 60 ? message[..60] + "…" : message;
-        _pauseItem.Text = status == SyncStatus.Paused ? "再開" : "一時停止";
+        _pauseItem.Text = status == SyncStatus.Paused ? Strings.TrayMenuResume : Strings.TrayMenuPause;
         _pauseItem.IsEnabled = _controller.IsRunning;
         _syncNowItem.IsEnabled = status != SyncStatus.Paused;
+    }
+
+    /// <summary>メニューの文字列を、今の表示言語にする (言語の設定を変えたときにも呼ぶ)</summary>
+    private void UpdateMenuTexts()
+    {
+        _syncNowItem.Text = Strings.TrayMenuSyncNow;
+        _pauseItem.Text = _controller?.Status == SyncStatus.Paused ? Strings.TrayMenuResume : Strings.TrayMenuPause;
+        _syncFolderItem.Text = Strings.TrayMenuOpenSyncFolder;
+        _settingsItem.Text = Strings.TrayMenuSettings;
+        _logItem.Text = Strings.TrayMenuOpenLogs;
+        _exitItem.Text = Strings.TrayMenuExit;
     }
 
     /// <summary>状態ごとのアイコン (同期済み: 青、同期中: 緑、エラー: 赤、一時停止・停止: 灰)</summary>
@@ -224,15 +246,15 @@ public partial class App : Application
         var conflicts = report.Of(SyncActionKind.Conflict).ToList();
         if (conflicts.Count > 0)
         {
-            Notify("競合しました",
-                $"Windows と iPhone の両方で編集されました。iPhone の内容を競合ファイルに保存しました。\n{Names(conflicts, a => a.Detail)}",
+            Notify(Strings.NotifyConflictTitle,
+                string.Format(Strings.NotifyConflictMessage, Names(conflicts, a => a.Detail)),
                 NotificationIcon.Warning);
         }
         var readOnly = report.Of(SyncActionKind.ReadOnlyDetected).ToList();
         if (readOnly.Count > 0)
         {
-            Notify("読み取り専用のメモがあります",
-                $"画像などを含むメモは、ファイルを変えてもメモに反映しません。\n{Names(readOnly, a => a.RelativePath)}",
+            Notify(Strings.NotifyReadOnlyTitle,
+                string.Format(Strings.NotifyReadOnlyMessage, Names(readOnly, a => a.RelativePath)),
                 NotificationIcon.Info);
         }
     }
@@ -242,14 +264,14 @@ public partial class App : Application
         if (exception is NoteStoreConnectionException { IsAuthenticationFailure: true } && !_authErrorNotified)
         {
             _authErrorNotified = true;
-            Notify("Gmail の認証に失敗しました", "設定でアプリパスワードを入れ直してください。", NotificationIcon.Error);
+            Notify(Strings.NotifyAuthFailedTitle, Strings.NotifyAuthFailedMessage, NotificationIcon.Error);
         }
     }
 
     private static string Names(List<SyncAction> actions, Func<SyncAction, string?> name)
     {
         var names = actions.Select(a => name(a) ?? a.Title ?? "").Take(3).ToList();
-        return string.Join("\n", names) + (actions.Count > names.Count ? $"\nほか {actions.Count - names.Count} 件" : "");
+        return string.Join("\n", names) + (actions.Count > names.Count ? "\n" + string.Format(Strings.NotifyMore, actions.Count - names.Count) : "");
     }
 
     private void Notify(string title, string message, NotificationIcon icon)
@@ -274,9 +296,33 @@ public partial class App : Application
             return;
         }
         _settingsWindow = new SettingsWindow(_logger, message);
-        _settingsWindow.Saved += async targetChanged => await StartSyncAsync(resetIfTargetChanged: targetChanged);
+        _settingsWindow.Saved += async targetChanged =>
+        {
+            // 言語の設定を変えたら、メニューはすぐに、状態の表示は同期を始め直すときに切り替わる
+            ApplyLanguageSetting();
+            UpdateMenuTexts();
+            await StartSyncAsync(resetIfTargetChanged: targetChanged);
+        };
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Activate();
+    }
+
+    /// <summary>
+    /// 設定の Language を画面の言語にする。設定ファイルを読めないときは自動 (Windows の表示言語) にする。
+    /// 読めない設定ファイルのことは、同期を始めるときに状態として知らせる
+    /// </summary>
+    private static void ApplyLanguageSetting()
+    {
+        string? language;
+        try
+        {
+            language = SettingsStore.Load(AppPaths.SettingsFile).Language;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            language = AppLanguage.AUTO;
+        }
+        AppLanguage.Apply(language);
     }
 
     private void OpenSyncFolder()
@@ -284,7 +330,7 @@ public partial class App : Application
         var folder = SettingsStore.Load(AppPaths.SettingsFile).LocalFolder;
         if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
         {
-            OpenSettings("同期するフォルダーが設定されていないか、見つかりません。");
+            OpenSettings(Strings.SyncFolderNotFound);
             return;
         }
         OpenInExplorer(folder);

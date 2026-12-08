@@ -40,6 +40,27 @@
     <Manifest Include="$(ApplicationManifest)" />
   </ItemGroup>
 
+  <PropertyGroup>
+    <!-- 画面に出す文字列は Resources\Strings.resx (英語) と Strings.ja.resx (日本語)。
+         既定 (Strings.resx) を英語にし、日本語以外の言語では英語を出す。
+         言語は設定の Language で選ぶ (Core の Services\AppLanguage.cs) -->
+    <NeutralLanguage>en</NeutralLanguage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Strings.resx から、文字列を取り出すクラス (NoteBridge.App.Resources.Strings) を作る。
+         XAML からは {x:Bind res:Strings.キー} で参照する -->
+    <EmbeddedResource Update="Resources\Strings.resx"
+                      StronglyTypedLanguage="C#"
+                      StronglyTypedClassName="Strings"
+                      StronglyTypedNamespace="NoteBridge.App.Resources"
+                      StronglyTypedFileName="$(IntermediateOutputPath)Strings.g.cs" />
+  </ItemGroup>
+
+  <!-- WinUI の XAML のコンパイルは、通常は Strings クラスを作る ResGen より先に走る。
+       XAML の x:Bind から Strings を参照できるよう、ResGen を先に済ませる -->
+  <Target Name="GenerateStringsBeforeXaml" BeforeTargets="MarkupCompilePass1" DependsOnTargets="PrepareResourceNames;ResGen" />
+
   <ItemGroup>
     <!-- 「ライセンス情報」で開く、使用しているソフトウェアのライセンス表示。
          パッケージを更新したときの作り直し方は docs/BuildGuide.md を参照 -->

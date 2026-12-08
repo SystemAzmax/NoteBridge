@@ -1,11 +1,12 @@
 using System.Net.Sockets;
-using MailKit;
 using MailKit.Net.Imap;
 using MailKit.Search;
 using MailKit.Security;
+using MailKit;
 using Microsoft.Extensions.Logging;
-using MimeKit;
 using MimeKit.Utils;
+using MimeKit;
+using NoteBridge.Core.Resources;
 
 namespace NoteBridge.Core.Notes;
 
@@ -47,7 +48,7 @@ public sealed class ImapNoteStore : IMailNoteStore
         ArgumentException.ThrowIfNullOrWhiteSpace(fromAddress);
         if (!ImapFolders.IsSyncable(folderName))
         {
-            throw new ArgumentException($"メモの同期には使えないフォルダーです: {folderName}", nameof(folderName));
+            throw new ArgumentException(string.Format(Strings.ImapFolderNotAllowed, folderName), nameof(folderName));
         }
         _folderName = folderName;
         _fromAddress = fromAddress;
@@ -153,12 +154,12 @@ public sealed class ImapNoteStore : IMailNoteStore
         }
         catch (AuthenticationException ex)
         {
-            throw new NoteStoreConnectionException("IMAP の認証に失敗しました。アプリパスワードを確かめてください。", ex, isAuthenticationFailure: true);
+            throw new NoteStoreConnectionException(Strings.ImapAuthenticationFailed, ex, isAuthenticationFailure: true);
         }
         catch (Exception ex) when (ex is IOException or SocketException or TimeoutException or ServiceNotConnectedException
                                        or ServiceNotAuthenticatedException or ImapProtocolException or SslHandshakeException)
         {
-            throw new NoteStoreConnectionException("IMAP の接続が切れました。", ex, isAuthenticationFailure: false);
+            throw new NoteStoreConnectionException(Strings.ImapDisconnected, ex, isAuthenticationFailure: false);
         }
     }
 
@@ -184,7 +185,7 @@ public sealed class ImapNoteStore : IMailNoteStore
 
         // UIDPLUS が無いサーバー: Message-Id で探す
         var found = await folder.SearchAsync(SearchQuery.HeaderContains("Message-Id", message.MessageId ?? uuid), cancellationToken);
-        return found.Count > 0 ? found.Max().Id : throw new InvalidOperationException($"追加したメモが見つかりません ({uuid})");
+        return found.Count > 0 ? found.Max().Id : throw new InvalidOperationException(string.Format(Strings.ImapAddedNoteNotFound, uuid));
     }
 
     /// <summary>
@@ -198,7 +199,7 @@ public sealed class ImapNoteStore : IMailNoteStore
             : null;
         if (trash is null)
         {
-            throw new InvalidOperationException("ゴミ箱 (SPECIAL-USE の \\Trash) のフォルダーが見つかりません。");
+            throw new InvalidOperationException(Strings.ImapTrashNotFound);
         }
         var ids = uids.Select(u => new UniqueId(folder.UidValidity, u)).ToList();
         await folder.MoveToAsync(ids, trash, cancellationToken);

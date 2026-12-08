@@ -2,10 +2,12 @@ using MailKit.Security;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using NoteBridge.App.Resources;
 using NoteBridge.App.Services;
 using NoteBridge.Core;
 using NoteBridge.Core.Credentials;
 using NoteBridge.Core.Notes;
+using NoteBridge.Core.Services;
 using Windows.Graphics;
 using Windows.Storage.Pickers;
 
@@ -26,7 +28,7 @@ public sealed partial class SettingsWindow : Window
         InitializeComponent();
         _logger = logger;
         // 表示言語に合わせて日本語名と英語名を切り替える
-        Title = $"{AppInfoProvider.GetProductName()} - 設定";
+        Title = string.Format(Strings.SettingsWindowTitle, AppInfoProvider.GetProductName());
         WindowIcon.Apply(AppWindow);
         AppWindow.Resize(new SizeInt32(680, 860));
 
@@ -44,6 +46,12 @@ public sealed partial class SettingsWindow : Window
         DebounceBox.Value = _original.DebounceMilliseconds;
         StartWithWindowsBox.IsChecked = _original.StartWithWindows;
         DryRunBox.IsChecked = _original.DryRun;
+        // 日本語と English は、どちらの言語の画面でもその言語の名前で出す
+        LanguageBox.Items.Add(new ComboBoxItem { Content = Strings.SettingsLanguageAuto, Tag = AppLanguage.AUTO });
+        LanguageBox.Items.Add(new ComboBoxItem { Content = "日本語", Tag = AppLanguage.JAPANESE });
+        LanguageBox.Items.Add(new ComboBoxItem { Content = "English", Tag = AppLanguage.ENGLISH });
+        var language = AppLanguage.IsValid(_original.Language) ? _original.Language.Trim().ToLowerInvariant() : AppLanguage.AUTO;
+        LanguageBox.SelectedItem = LanguageBox.Items.Cast<ComboBoxItem>().First(item => (string)item.Tag == language);
         UserNameBox.TextChanged += (_, _) => UpdatePasswordHint();
         UpdatePasswordHint();
 
@@ -73,8 +81,8 @@ public sealed partial class SettingsWindow : Window
     {
         var stored = UserName.Length > 0 && WindowsCredentialStore.Read(WindowsCredentialStore.ImapTargetName(ImapFor(UserName))) is not null;
         PasswordHint.Text = stored
-            ? "このアドレスのアプリパスワードは保存済みです。変えるときだけ入力してください。"
-            : "Google アカウントで発行したアプリパスワード (16 文字) を入力してください。認証できたら Windows の資格情報マネージャーに保存します。";
+            ? Strings.SettingsPasswordHintStored
+            : Strings.SettingsPasswordHintNew;
     }
 
     private async void OnBrowseClick(object sender, RoutedEventArgs e)
@@ -93,14 +101,14 @@ public sealed partial class SettingsWindow : Window
     {
         if (UserName.Length == 0)
         {
-            ShowMessage(InfoBarSeverity.Error, "Gmail のアドレスを入力してください。");
+            ShowMessage(InfoBarSeverity.Error, Strings.SettingsEnterAddress);
             return;
         }
         var imap = ImapFor(UserName);
         var password = EnteredPassword.Length > 0 ? EnteredPassword : WindowsCredentialStore.Read(WindowsCredentialStore.ImapTargetName(imap));
         if (string.IsNullOrEmpty(password))
         {
-            ShowMessage(InfoBarSeverity.Error, "アプリパスワードを入力してください。");
+            ShowMessage(InfoBarSeverity.Error, Strings.SettingsEnterPassword);
             return;
         }
 
@@ -114,17 +122,17 @@ public sealed partial class SettingsWindow : Window
             FolderBox.ItemsSource = folders;
             FolderBox.Text = current;
             ShowMessage(InfoBarSeverity.Success, folders.Count > 0
-                ? "接続できました。IMAP のフォルダーを一覧から選べます。"
-                : "接続できましたが、メモのフォルダー (Notes) が見つかりません。iPhone の設定で Gmail の「メモ」をオンにしてください。");
+                ? Strings.SettingsConnected
+                : Strings.SettingsConnectedNoNotes);
         }
         catch (AuthenticationException)
         {
-            ShowMessage(InfoBarSeverity.Error, "認証できませんでした。アドレスとアプリパスワードを確かめてください。");
+            ShowMessage(InfoBarSeverity.Error, Strings.SettingsAuthFailed);
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "接続テストに失敗しました");
-            ShowMessage(InfoBarSeverity.Error, $"接続できませんでした: {ex.Message}");
+            ShowMessage(InfoBarSeverity.Error, string.Format(Strings.SettingsConnectFailed, ex.Message));
         }
         finally
         {
@@ -165,7 +173,7 @@ public sealed partial class SettingsWindow : Window
         catch (Exception ex)
         {
             _logger.LogError(ex, "設定を保存できませんでした");
-            ShowMessage(InfoBarSeverity.Error, $"設定を保存できませんでした: {ex.Message}");
+            ShowMessage(InfoBarSeverity.Error, string.Format(Strings.SettingsSaveFailed, ex.Message));
         }
         finally
         {
@@ -192,6 +200,7 @@ public sealed partial class SettingsWindow : Window
         NewFileExtension = NewFileExtensionBox.Text.Trim() is { Length: > 0 } ext && !ext.StartsWith('.') ? "." + ext : NewFileExtensionBox.Text.Trim(),
         HistoryGenerations = ToInt(HistoryBox.Value, _original.HistoryGenerations),
         StartWithWindows = StartWithWindowsBox.IsChecked == true,
+        Language = (LanguageBox.SelectedItem as ComboBoxItem)?.Tag as string ?? AppLanguage.AUTO,
         DryRun = DryRunBox.IsChecked == true,
     };
 
@@ -206,7 +215,7 @@ public sealed partial class SettingsWindow : Window
         {
             if (WindowsCredentialStore.Read(targetName) is null)
             {
-                ShowMessage(InfoBarSeverity.Error, "アプリパスワードを入力してください。");
+                ShowMessage(InfoBarSeverity.Error, Strings.SettingsEnterPassword);
                 return false;
             }
             return true;
@@ -219,13 +228,13 @@ public sealed partial class SettingsWindow : Window
         }
         catch (AuthenticationException)
         {
-            ShowMessage(InfoBarSeverity.Error, "アプリパスワードで認証できませんでした。保存していません。");
+            ShowMessage(InfoBarSeverity.Error, Strings.SettingsPasswordRejected);
             return false;
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "アプリパスワードを確かめられませんでした");
-            ShowMessage(InfoBarSeverity.Error, $"接続できないため、アプリパスワードを確かめられませんでした: {ex.Message}");
+            ShowMessage(InfoBarSeverity.Error, string.Format(Strings.SettingsPasswordUnverified, ex.Message));
             return false;
         }
         WindowsCredentialStore.Write(targetName, imap.UserName, password);
@@ -239,11 +248,10 @@ public sealed partial class SettingsWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
-            Title = "同期対象を変えます",
-            Content = "同期するフォルダーか IMAP のフォルダーが変わります。今のファイルとメモの対応付けを消して、初回の同期からやり直します。\n\n" +
-                      "ファイルとメモは消しません。初回と同じく、同期する内容を確かめてから同期します。",
-            PrimaryButtonText = "変える",
-            CloseButtonText = "やめる",
+            Title = Strings.TargetChangeTitle,
+            Content = Strings.TargetChangeMessage,
+            PrimaryButtonText = Strings.TargetChangeConfirm,
+            CloseButtonText = Strings.TargetChangeCancel,
             DefaultButton = ContentDialogButton.Close,
         };
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
@@ -260,7 +268,7 @@ public sealed partial class SettingsWindow : Window
     private async void OnAboutButtonClick(object sender, RoutedEventArgs e)
     {
         await ShowMessageAsync(
-            $"{AppInfoProvider.GetProductName()} について",
+            string.Format(Strings.AboutTitle, AppInfoProvider.GetProductName()),
             AppInfoProvider.CreateAboutMessage());
     }
 
@@ -282,9 +290,8 @@ public sealed partial class SettingsWindow : Window
         {
             _logger.LogWarning(ex, "ライセンス情報のファイルを開けませんでした: {Path}", path);
             await ShowMessageAsync(
-                "ライセンス情報",
-                "ライセンス情報のファイルを開けませんでした。"
-                + $"\n\nファイル: {path}\n詳細: {ex.Message}");
+                Strings.LicenseButton,
+                string.Format(Strings.LicenseOpenFailed, path, ex.Message));
         }
     }
 
@@ -306,9 +313,8 @@ public sealed partial class SettingsWindow : Window
         {
             _logger.LogWarning(ex, "使い方ガイドを開けませんでした: {Url}", url);
             await ShowMessageAsync(
-                "使い方",
-                "使い方ガイドを開けませんでした。"
-                + $"\n\nURL: {url}\n詳細: {ex.Message}");
+                Strings.UserGuideButton,
+                string.Format(Strings.UserGuideOpenFailed, url, ex.Message));
         }
     }
 
@@ -328,7 +334,7 @@ public sealed partial class SettingsWindow : Window
                 Text = message,
                 TextWrapping = TextWrapping.Wrap,
             },
-            CloseButtonText = "OK",
+            CloseButtonText = Strings.DialogOk,
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = Root.XamlRoot,
         };

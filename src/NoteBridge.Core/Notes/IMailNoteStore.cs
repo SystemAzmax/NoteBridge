@@ -1,3 +1,5 @@
+using NoteBridge.Core.Resources;
+
 namespace NoteBridge.Core.Notes;
 
 /// <summary>同期対象フォルダーにあるメモ 1 件の識別情報。本文は含まない</summary>
@@ -49,7 +51,7 @@ public sealed class NoteStoreConnectionException(string message, Exception inner
 
 /// <summary>更新しようとしたメモに、一覧を取ったあとで別の版が追加されていた</summary>
 public sealed class RemoteNoteChangedException(string uuid)
-    : Exception($"メモが別の場所で更新されています ({uuid})。次の同期で改めて比べます。")
+    : Exception(string.Format(Strings.RemoteNoteChanged, uuid))
 {
     public string Uuid { get; } = uuid;
 }

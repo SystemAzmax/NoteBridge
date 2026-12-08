@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using NoteBridge.App.Resources;
 using NoteBridge.App.Services;
 using NoteBridge.Core.Sync;
 using Windows.Graphics;
@@ -14,15 +15,15 @@ public sealed partial class FirstSyncWindow : Window
     {
         InitializeComponent();
         // 表示言語に合わせて日本語名と英語名を切り替える
-        Title = $"{AppInfoProvider.GetProductName()} - 初回の同期";
+        Title = string.Format(Strings.FirstSyncWindowTitle, AppInfoProvider.GetProductName());
         WindowIcon.Apply(AppWindow);
         AppWindow.Resize(new SizeInt32(720, 560));
 
         var lines = plan.Actions.Select(SyncActionText.Describe).ToList();
-        ActionList.ItemsSource = lines.Count > 0 ? lines : ["変更はありません (ファイルとメモはすでにそろっています)"];
+        ActionList.ItemsSource = lines.Count > 0 ? lines : [Strings.FirstSyncNoChanges];
         var errors = plan.Actions.Count(a => a.Kind == SyncActionKind.Error);
-        SummaryText.Text = $"同期すると、次の {plan.Actions.Count} 件のことをします。まだ何も書き込んでいません。" +
-                           (errors > 0 ? $"\n{errors} 件は確かめられませんでした (ログを見てください)。" : "");
+        SummaryText.Text = string.Format(Strings.FirstSyncSummary, plan.Actions.Count) +
+                           (errors > 0 ? "\n" + string.Format(Strings.FirstSyncUnchecked, errors) : "");
         Closed += (_, _) => _result.TrySetResult(false);
     }
 

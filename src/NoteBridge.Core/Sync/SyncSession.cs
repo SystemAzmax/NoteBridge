@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using NoteBridge.Core.Credentials;
 using NoteBridge.Core.Local;
 using NoteBridge.Core.Notes;
+using NoteBridge.Core.Resources;
 using NoteBridge.Core.State;
 
 namespace NoteBridge.Core.Sync;
@@ -77,11 +78,11 @@ public sealed class SyncSession : IDisposable
         var errors = settings.Validate();
         if (errors.Count > 0)
         {
-            throw new SyncSessionException(SyncSessionError.InvalidSettings, "設定に問題があります:\n" + string.Join("\n", errors));
+            throw new SyncSessionException(SyncSessionError.InvalidSettings, string.Format(Strings.SessionInvalidSettings, string.Join("\n", errors)));
         }
 
         var syncLock = SyncLock.TryAcquire()
-            ?? throw new SyncSessionException(SyncSessionError.Busy, "ほかの NoteBridge が同期しています。そちらを止めてから始めてください。");
+            ?? throw new SyncSessionException(SyncSessionError.Busy, Strings.SessionBusy);
         SyncStateRepository? state = null;
         ImapClientProvider? provider = null;
         try
@@ -94,7 +95,7 @@ public sealed class SyncSession : IDisposable
                 if (!resetIfTargetChanged)
                 {
                     throw new SyncSessionException(SyncSessionError.TargetMismatch,
-                        $"状態 DB ({stateDatabase}) は別の同期対象のものです。\n  状態 DB: {savedTarget}\n  設定    : {target}");
+                        string.Format(Strings.SessionTargetMismatch, stateDatabase, savedTarget, target));
                 }
                 state.Clear();
                 logger.LogWarning("同期対象が変わったので、状態 DB の対応付けを消しました: {Old} → {New}", savedTarget, target);
@@ -105,10 +106,10 @@ public sealed class SyncSession : IDisposable
             var targetName = WindowsCredentialStore.ImapTargetName(settings.Imap);
             if (WindowsCredentialStore.Read(targetName) is null)
             {
-                throw new SyncSessionException(SyncSessionError.PasswordMissing, $"{settings.Imap.UserName} のアプリパスワードが保存されていません。");
+                throw new SyncSessionException(SyncSessionError.PasswordMissing, string.Format(Strings.SessionPasswordMissing, settings.Imap.UserName));
             }
             provider = new ImapClientProvider(settings.Imap, () => WindowsCredentialStore.Read(targetName)
-                ?? throw new InvalidOperationException("アプリパスワードが資格情報マネージャーにありません。"));
+                ?? throw new InvalidOperationException(Strings.SessionPasswordNotInCredentialManager));
             var store = new ImapNoteStore(provider, settings.Imap.Folder, settings.Imap.UserName, logger);
             var local = new LocalFolderStore(settings.LocalFolder, settings.Extensions,
                 TextFileFormat.ForNewFile(settings.NewFileEncoding, settings.NewFileNewLine), settings.HistoryGenerations);

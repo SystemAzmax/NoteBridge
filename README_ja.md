@@ -2,9 +2,11 @@
 
 [English](README.md) | 日本語
 
-Windows のテキストファイル (`.txt` / `.md`) と iPhone の「メモ」アプリを双方向に同期する、タスクトレイ常駐アプリです。英語名は NoteBridge で、表示言語が日本語以外の Windows では、この名前で表示されます。
+Windows のテキストファイル (`.txt` / `.md`) と iPhone の「メモ」アプリを双方向に同期する、タスクトレイ常駐アプリです。英語名は NoteBridge で、アプリを英語で表示しているときは、この名前で表示されます。
 
 iPhone のメモを Gmail アカウントの「メモ」に保存し、Gmail の IMAP 上のメモを読み書きして、Windows の同期フォルダーと突き合わせます。iCloud のメモは対象外です。
+
+トレイアプリの画面は日本語と英語に対応しています (既定では、Windows の表示言語が日本語なら日本語、それ以外は英語)。CLI とログは日本語です。
 
 要件と設計は [docs/NoteBridge_開発指示書.md](docs/NoteBridge_開発指示書.md) を参照してください。
 
@@ -131,6 +133,7 @@ dotnet build src/NoteBridge.App -p:Platform=x64
 - 初回の同期は、することの一覧を出して確認を取ってから同期します
 - 設定画面で同期対象 (同期するフォルダーか IMAP のフォルダー) を変えると、確認したうえで状態 DB の対応付けを消し、初回の同期からやり直します (ファイルとメモは消しません)
 - 競合したとき、認証に失敗したとき、読み取り専用のメモを見つけたときは、通知で知らせます
+- 設定画面の「言語 (Language)」で、表示言語を「自動 (Windows の表示言語)」「日本語」「English」から選べます。保存するとすぐに切り替わります。競合ファイルの名前もこれに合わせます (英語では `(iPhone conflict yyyy-MM-dd HHmm)`)
 - 「Windows にサインインしたら起動する」をオンにすると、`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` に登録します
 - CLI の sync / watch と同時には同期しません。片方を止めてから使ってください
 - ログは `%LOCALAPPDATA%\NoteBridge\logs\app-<日付>.log` に出します

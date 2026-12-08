@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using NoteBridge.App.Resources;
 using NoteBridge.Core;
 using NoteBridge.Core.Sync;
 
@@ -58,7 +59,7 @@ internal sealed class SyncController(ILogger logger)
         {
             await StopCoreAsync();
             var settings = SettingsStore.Load(AppPaths.SettingsFile);
-            SetStatus(SyncStatus.Syncing, "同期の準備をしています");
+            SetStatus(SyncStatus.Syncing, Strings.StatusPreparing);
             SyncSession session;
             try
             {
@@ -66,7 +67,7 @@ internal sealed class SyncController(ILogger logger)
             }
             catch
             {
-                SetStatus(SyncStatus.Stopped, "同期していません");
+                SetStatus(SyncStatus.Stopped, Strings.StatusNotSyncing);
                 throw;
             }
 
@@ -74,15 +75,15 @@ internal sealed class SyncController(ILogger logger)
             {
                 if (session.IsFirstSync && !settings.DryRun)
                 {
-                    SetStatus(SyncStatus.Syncing, "初回の同期の内容を確かめています");
+                    SetStatus(SyncStatus.Syncing, Strings.StatusCheckingFirstSync);
                     var plan = await Task.Run(() => session.Engine.SyncOnceAsync(dryRun: true));
                     if (!await confirmFirstSync(plan))
                     {
                         session.Dispose();
-                        SetStatus(SyncStatus.Stopped, "初回の同期を取りやめました");
+                        SetStatus(SyncStatus.Stopped, Strings.StatusFirstSyncCanceled);
                         return;
                     }
-                    SetStatus(SyncStatus.Syncing, "初回の同期をしています");
+                    SetStatus(SyncStatus.Syncing, Strings.StatusFirstSyncRunning);
                     var report = await Task.Run(() => session.Engine.SyncOnceAsync(dryRun: false));
                     session.MarkSynced();
                     SyncCompleted?.Invoke(report);
@@ -92,13 +93,13 @@ internal sealed class SyncController(ILogger logger)
             {
                 await session.Provider.DisconnectAsync(CancellationToken.None);
                 session.Dispose();
-                SetStatus(SyncStatus.Error, "初回の同期に失敗しました");
+                SetStatus(SyncStatus.Error, Strings.StatusFirstSyncFailed);
                 throw;
             }
 
             _session = session;
             _service = session.CreateService(settings.DryRun, logger);
-            _service.SyncStarted += reason => SetStatus(SyncStatus.Syncing, $"同期しています ({reason})");
+            _service.SyncStarted += reason => SetStatus(SyncStatus.Syncing, string.Format(Strings.StatusSyncing, reason));
             _service.SyncCompleted += OnSyncCompleted;
             _service.SyncFailed += OnSyncFailed;
             Run();
@@ -110,7 +111,7 @@ internal sealed class SyncController(ILogger logger)
     }
 
     /// <summary>今すぐ同期する</summary>
-    public void SyncNow() => _service?.RequestSync("手動");
+    public void SyncNow() => _service?.RequestSync();
 
     /// <summary>同期を一時停止する (保存の検知も止める。同期のロックは持ったまま)</summary>
     public async Task PauseAsync()
@@ -123,7 +124,7 @@ internal sealed class SyncController(ILogger logger)
                 return;
             }
             await CancelRunAsync();
-            SetStatus(SyncStatus.Paused, "一時停止しています");
+            SetStatus(SyncStatus.Paused, Strings.StatusPaused);
         }
         finally
         {
@@ -156,7 +157,7 @@ internal sealed class SyncController(ILogger logger)
         try
         {
             await StopCoreAsync();
-            SetStatus(SyncStatus.Stopped, "同期していません");
+            SetStatus(SyncStatus.Stopped, Strings.StatusNotSyncing);
         }
         finally
         {
@@ -170,7 +171,7 @@ internal sealed class SyncController(ILogger logger)
         _running = new CancellationTokenSource();
         var token = _running.Token;
         _runTask = Task.Run(() => service.RunAsync(token));
-        SetStatus(SyncStatus.Syncing, "同期を始めます");
+        SetStatus(SyncStatus.Syncing, Strings.StatusStarting);
     }
 
     private async Task CancelRunAsync()
@@ -213,19 +214,21 @@ internal sealed class SyncController(ILogger logger)
         SyncCompleted?.Invoke(report);
         if (report.HasErrors)
         {
-            SetStatus(SyncStatus.Error, $"一部のファイルを同期できませんでした ({DateTime.Now:HH:mm})");
+            SetStatus(SyncStatus.Error, string.Format(Strings.StatusPartialFailure, $"{DateTime.Now:HH:mm}"));
         }
         else
         {
-            SetStatus(SyncStatus.Synced, $"{(report.DryRun ? "ドライランで" : "")}同期しました ({DateTime.Now:HH:mm})");
+            SetStatus(SyncStatus.Synced, string.Format(report.DryRun ? Strings.StatusSyncedDryRun : Strings.StatusSynced, $"{DateTime.Now:HH:mm}"));
         }
     }
 
     private void OnSyncFailed(Exception exception, TimeSpan wait)
     {
         SyncFailed?.Invoke(exception);
-        var minutes = wait.TotalMinutes >= 1 ? $"{wait.TotalMinutes:0} 分" : $"{wait.TotalSeconds:0} 秒";
-        SetStatus(SyncStatus.Error, $"{exception.Message} ({minutes}後にもう一度試します)");
+        var after = wait.TotalMinutes >= 1
+            ? string.Format(Strings.WaitMinutes, $"{wait.TotalMinutes:0}")
+            : string.Format(Strings.WaitSeconds, $"{wait.TotalSeconds:0}");
+        SetStatus(SyncStatus.Error, string.Format(Strings.StatusRetrying, exception.Message, after));
     }
 
     private void SetStatus(SyncStatus status, string message)

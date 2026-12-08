@@ -1,6 +1,7 @@
-using MimeKit;
 using MimeKit.Utils;
+using MimeKit;
 using NoteBridge.Core.Conversion;
+using NoteBridge.Core.Resources;
 
 namespace NoteBridge.Core.Notes;
 
@@ -39,7 +40,7 @@ public static class NoteMessage
         ArgumentNullException.ThrowIfNull(message);
         if (!IsNote(message))
         {
-            throw new FormatException("Apple メモのメッセージではありません。");
+            throw new FormatException(Strings.NotAppleNote);
         }
 
         var uuid = NormalizeUuid(message.Headers[UuidHeader]!);

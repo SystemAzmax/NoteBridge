@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 初回の同期の前に、ドライランの結果を見せて確認を取る (開発指示書 7 章) -->
+<!-- 初回の同期の前に、ドライランの結果を見せて確認を取る (開発指示書 7 章)。
+     文字列は Resources\Strings.resx (英語) と Strings.ja.resx (日本語) にある -->
 <Window
     x:Class="NoteBridge.App.FirstSyncWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:res="using:NoteBridge.App.Resources">
 
     <Grid Padding="24" RowSpacing="12">
         <Grid.RowDefinitions>
@@ -13,7 +15,7 @@
         </Grid.RowDefinitions>
 
         <StackPanel Spacing="4">
-            <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="初回の同期の内容を確かめてください" />
+            <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{x:Bind res:Strings.FirstSyncHeading}" />
             <TextBlock x:Name="SummaryText" TextWrapping="Wrap" />
         </StackPanel>
 
@@ -33,9 +35,9 @@
             <Button
                 x:Name="SyncButton"
                 Click="OnSyncClick"
-                Content="この内容で同期する"
+                Content="{x:Bind res:Strings.FirstSyncSyncButton}"
                 Style="{StaticResource AccentButtonStyle}" />
-            <Button Click="OnCancelClick" Content="同期しない" />
+            <Button Click="OnCancelClick" Content="{x:Bind res:Strings.FirstSyncCancelButton}" />
         </StackPanel>
     </Grid>
 </Window>

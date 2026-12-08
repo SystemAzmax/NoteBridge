@@ -1,4 +1,5 @@
 using System.Text;
+using NoteBridge.Core.Resources;
 
 namespace NoteBridge.Core.Local;
 
@@ -27,7 +28,7 @@ public sealed record TextFileFormat(Encoding Encoding, bool HasBom, string NewLi
         {
             "CRLF" => "\r\n",
             "LF" => "\n",
-            _ => throw new ArgumentException($"改行コードは CRLF か LF で指定してください: {newLine}", nameof(newLine)),
+            _ => throw new ArgumentException(string.Format(Strings.NewLineInvalid, newLine), nameof(newLine)),
         };
 
         var name = encodingName.Trim().ToLowerInvariant();

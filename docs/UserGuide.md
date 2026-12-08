@@ -5,7 +5,7 @@ English | [日本語](UserGuide_ja.md)
 NoteBridge syncs text files (`.txt`, `.md`) in a folder on Windows with the notes of a Gmail account in the iPhone Notes app, in both directions, through Gmail.
 It runs in the notification area (system tray) and syncs when you save a file and at a regular interval.
 
-The app's screens are in Japanese only. This guide shows each label as it appears on the screen, followed by its meaning in English.
+The app's screens are in English or Japanese. By default, the app uses English unless the Windows display language is Japanese. To change it, see [Language](#language). This guide uses the labels of the English screens.
 
 - [1. Getting Started](#1-getting-started)
 - [2. Screens and Operations](#2-screens-and-operations)
@@ -26,7 +26,7 @@ The app's screens are in Japanese only. This guide shows each label as it appear
 
 Double-click `NoteBridge.exe`.
 The app normally shows no window; it shows only an icon in the notification area.
-The first time you start it, there are no settings yet, so the 設定 (Settings) window opens.
+The first time you start it, there are no settings yet, so the Settings window opens.
 
 ### Find the Notification Area Icon
 
@@ -37,13 +37,13 @@ To keep it always visible, drag the icon from inside "^" to the area near the cl
 
 ### Set Up and Start Syncing
 
-1. In 同期するフォルダー (Sync folder), enter the folder on Windows (you can choose it with 参照... (Browse)).
-2. Enter your Gmail address in Gmail のアドレス (Gmail address) and your app password in アプリパスワード (App password), and then select 接続テスト (Test connection).
-3. When 「接続できました。」 (Connected) appears, choose the folder you created on your iPhone (`Notes/folder name`) from the list in IMAP のフォルダー (IMAP folder).
-4. Select 保存 (Save). The app password is saved to Windows Credential Manager only when sign-in succeeds.
-5. The 「初回の同期の内容を確かめてください」 (Check the first sync) window lists what the sync will do (files and notes to create or update). Nothing has been written yet. Check the list, and then select この内容で同期する (Sync as shown).
+1. In **Sync folder**, enter the folder on Windows (you can choose it with **Browse...**).
+2. Enter your Gmail address in **Gmail address** and your app password in **App password**, and then select **Test connection**.
+3. When "Connected." appears, choose the folder you created on your iPhone (`Notes/folder name`) from the list in **IMAP folder**.
+4. Select **Save**. The app password is saved to Windows Credential Manager only when sign-in succeeds.
+5. The "Check what the first sync will do" window lists what the sync will do (files and notes to create or update). Nothing has been written yet. Check the list, and then select **Sync as shown**.
 
-Syncing starts. From then on, the app syncs when you save a file and at every 定期同期の間隔 (Sync interval).
+Syncing starts. From then on, the app syncs when you save a file and at every **Sync interval**.
 
 ## 2. Screens and Operations
 
@@ -65,61 +65,75 @@ Click the icon (left or right) to open the menu. The top line shows the current 
 
 | Item | Description |
 | --- | --- |
-| 今すぐ同期 (Sync now) | Syncs right away without waiting for the interval |
-| 一時停止 / 再開 (Pause / Resume) | Pauses syncing. While paused, the item changes to 再開 (Resume) |
-| 同期フォルダーを開く (Open sync folder) | Opens the sync folder in File Explorer |
-| 設定... (Settings...) | Opens the 設定 (Settings) window |
-| ログを開く (Open logs) | Opens the folder of activity logs |
-| 終了 (Exit) | Exits NoteBridge. The icon disappears |
+| Sync now | Syncs right away without waiting for the interval |
+| Pause / Resume | Pauses syncing. While paused, the item changes to Resume |
+| Open sync folder | Opens the sync folder in File Explorer |
+| Settings... | Opens the Settings window |
+| Open logs | Opens the folder of activity logs |
+| Exit | Exits NoteBridge. The icon disappears |
 
 ### Settings
 
-#### 同期するもの (What to Sync)
+#### What to sync
 
 | Item | Description |
 | --- | --- |
-| 同期するフォルダー (Sync folder) | The folder on Windows. Files in subfolders are not synced |
-| Gmail のアドレス (Gmail address) | The Gmail address where your notes are stored |
-| アプリパスワード (App password) | The app password (16 characters) created in your Google account. If one is already saved, enter it only when you want to change it |
-| 接続テスト (Test connection) | Checks that the app can connect to Gmail and loads the list of notes folders |
-| IMAP のフォルダー (IMAP folder) | The notes folder to sync (`Notes/folder name`). The default is `Notes/Windows` |
+| Sync folder | The folder on Windows. Files in subfolders are not synced |
+| Gmail address | The Gmail address where your notes are stored |
+| App password | The app password (16 characters) created in your Google account. If one is already saved, enter it only when you want to change it |
+| Test connection | Checks that the app can connect to Gmail and loads the list of notes folders |
+| IMAP folder | The notes folder to sync (`Notes/folder name`). The default is `Notes/Windows` |
 
-#### ファイル (Files)
-
-| Item | Description |
-| --- | --- |
-| 同期する拡張子 (カンマ区切り) (Extensions to sync, comma-separated) | The types of files to sync. The default is `.txt, .md` |
-| iPhone の新しいメモから作るファイルの拡張子 (Extension for files created from new iPhone notes) | The extension of files created from notes you make on your iPhone. The default is `.txt` |
-| 新しいファイルの文字コード (Encoding of new files) | The encoding of new files (`utf-8`, `utf-8-bom`, or `shift_jis`). The default is `utf-8`. Existing files keep their original encoding |
-| 改行 (Line endings) | The line endings of new files (`CRLF` or `LF`). The default is `CRLF` |
-| 上書きする前のファイルを残す世代数 (Number of previous versions to keep) | Before a file is rewritten with an edit from your iPhone, its previous contents are kept in `.notebridge\history` in the sync folder, up to this number. The default is 10. Set 0 to keep none |
-| ファイルを削除したら、メモもゴミ箱へ移す (When a file is deleted, also move its note to the trash) | When on, deleting a file moves the matching note to the Gmail trash. Off by default |
-
-#### 動き (Behavior)
+#### Files
 
 | Item | Description |
 | --- | --- |
-| 定期同期の間隔 (秒、15 以上) (Sync interval, seconds, 15 or more) | How often the app checks for changes on your iPhone. The default is 60 seconds |
-| 保存してから同期するまで待つ時間 (ミリ秒) (Wait after saving, milliseconds) | How long the app waits after you save a file before syncing, so that repeated saves are synced together. The default is 2000 milliseconds (2 seconds) |
-| Windows にサインインしたら起動する (Start when you sign in to Windows) | When on, NoteBridge starts when you sign in to Windows |
-| ドライラン (することをログに出すだけで、何も書き込まない) (Dry run: only log what would be done, write nothing) | When on, the app only writes to the log what syncing would do, and writes nothing to files or notes. Use it to check the behavior |
+| Extensions to sync (comma-separated) | The types of files to sync. The default is `.txt, .md` |
+| Extension for files created from new iPhone notes | The extension of files created from notes you make on your iPhone. The default is `.txt` |
+| Encoding of new files | The encoding of new files (`utf-8`, `utf-8-bom`, or `shift_jis`). The default is `utf-8`. Existing files keep their original encoding |
+| Line endings | The line endings of new files (`CRLF` or `LF`). The default is `CRLF` |
+| Number of previous versions to keep before overwriting a file | Before a file is rewritten with an edit from your iPhone, its previous contents are kept in `.notebridge\history` in the sync folder, up to this number. The default is 10. Set 0 to keep none |
+| When a file is deleted, also move its note to the trash | When on, deleting a file moves the matching note to the Gmail trash. Off by default |
 
-If you change 同期するフォルダー (Sync folder) or IMAP のフォルダー (IMAP folder) and save, the app asks for confirmation, clears the mapping between files and notes, and starts over from the first sync. Files and notes are not deleted.
-
-#### アプリの情報 (App Information)
-
-These are at the bottom of the 設定 (Settings) window.
+#### Behavior
 
 | Item | Description |
 | --- | --- |
-| このアプリについて (About this app) | Shows the app version and other information |
-| ライセンス情報 (License information) | Shows the licenses of the software the app uses |
-| 使い方 (User guide) | Opens this page (the user guide) in your web browser |
+| Sync interval (seconds, 15 or more) | How often the app checks for changes on your iPhone. The default is 60 seconds |
+| Wait after saving before syncing (milliseconds) | How long the app waits after you save a file before syncing, so that repeated saves are synced together. The default is 2000 milliseconds (2 seconds) |
+| Start when you sign in to Windows | When on, NoteBridge starts when you sign in to Windows |
+| Dry run (only log what would be done; write nothing) | When on, the app only writes to the log what syncing would do, and writes nothing to files or notes. Use it to check the behavior |
+| Language | The language of the app's screens: Automatic (Windows display language), 日本語 (Japanese), or English. See [Language](#language) |
+
+If you change **Sync folder** or **IMAP folder** and save, the app asks for confirmation, clears the mapping between files and notes, and starts over from the first sync. Files and notes are not deleted.
+
+#### App information
+
+These are at the bottom of the Settings window.
+
+| Item | Description |
+| --- | --- |
+| About this app | Shows the app version and other information |
+| License information | Shows the licenses of the software the app uses |
+| User guide | Opens this page (the user guide) in your web browser |
+
+### Language
+
+Choose the language in **Language** in the Settings window, and then select **Save**. The menu and windows switch right away.
+
+| Choice | Language used |
+| --- | --- |
+| Automatic (Windows display language) | Japanese if the Windows display language is Japanese; otherwise English. This is the default |
+| 日本語 | Japanese |
+| English | English |
+
+The language also applies to notifications, the app name (メモブリッジ in Japanese, NoteBridge in English), the names of conflict files, and the names of files created from notes without a title (`無題` in Japanese, `Untitled` in English).
+Logs are always written in Japanese.
 
 ### How Syncing Works
 
 - Note titles and file names: The title of a note is the first line of its text. A new file becomes a note whose text is the contents of the file (if the first line is empty, the file name without the extension is added as the first line). A new note on your iPhone becomes a file named after its title. If the title changes later, the file name is not changed.
-- When the same note is edited on both sides (a conflict): The file is kept as it is, the iPhone version is saved as a conflict file named like `original name (iPhone 競合 2026-12-08 1530).txt`, and a notification appears. Compare the two, fix the original file, and save it; the note is then updated with its contents. Delete the conflict file when you no longer need it.
+- When the same note is edited on both sides (a conflict): The file is kept as it is, the iPhone version is saved as a conflict file named like `original name (iPhone conflict 2026-12-08 1530).txt`, and a notification appears. Compare the two, fix the original file, and save it; the note is then updated with its contents. Delete the conflict file when you no longer need it. (When the app is in Japanese, the name is like `original name (iPhone 競合 2026-12-08 1530).txt`. Conflict files are not synced, whichever name they have.)
 - When a note is deleted on your iPhone: The file is not deleted; it is moved to `.notebridge\trash` in the sync folder.
 - Notes with images, checklists, or tables: NoteBridge handles only text, so such notes are treated as read-only. Their files are created as read-only; changes on your iPhone are applied to the files, but changes to the files are not applied to the notes. A notification appears when such a note is found.
 - When NoteBridge updates a note, the old version is moved to the Gmail trash. Nothing is permanently deleted.
@@ -130,14 +144,14 @@ These are at the bottom of the 設定 (Settings) window.
 
 NoteBridge runs in the notification area and normally shows no window.
 See [Find the Notification Area Icon](#find-the-notification-area-icon) to find the icon.
-If you start it again, 「メモブリッジはすでに起動しています。」 (already running) appears.
+If you start it again, "NoteBridge is already running." appears.
 
-### 「Gmail の認証に失敗しました」 (Gmail authentication failed) appears
+### "Gmail authentication failed" appears
 
 The app password is no longer valid (for example, you changed your Google account password or deleted the app password).
-Create a new app password, enter it in アプリパスワード (App password) from 設定... (Settings...), and select 保存 (Save).
+Create a new app password, enter it in **App password** from **Settings...**, and select **Save**.
 
-### 接続テスト (Test connection) says the notes folder is not found
+### Test connection says the notes folder is not found
 
 In the iPhone Settings app, check that Notes is turned on for your Gmail account.
 After turning it on, create a note or folder under the Gmail account in the iPhone Notes app; the `Notes` folder is then created in Gmail.
@@ -159,13 +173,13 @@ NoteBridge never touches mail outside the folder it syncs, so it does not clean 
 
 ### I want to see what the sync is doing
 
-Select ログを開く (Open logs) in the menu to open the log folder. There is one file per day (`app-date.log`).
-A log includes the locations of synced files, note titles, and error details. It never includes note contents or passwords.
+Select **Open logs** in the menu to open the log folder. There is one file per day (`app-date.log`).
+A log includes the locations of synced files, note titles, and error details. It never includes note contents or passwords. Logs are written in Japanese.
 
 ## 4. Uninstall
 
-Exit NoteBridge with 終了 (Exit) in the menu, and then delete the folder where you put `NoteBridge.exe`.
-If you turned on Windows にサインインしたら起動する (Start when you sign in to Windows), turn it off and select 保存 (Save) before deleting.
+Exit NoteBridge with **Exit** in the menu, and then delete the folder where you put `NoteBridge.exe`.
+If you turned on **Start when you sign in to Windows**, turn it off and select **Save** before deleting.
 
 The following information remains after you delete the folder. Delete it manually if you don't need it.
 

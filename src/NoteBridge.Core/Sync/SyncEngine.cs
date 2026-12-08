@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using NoteBridge.Core.Conversion;
 using NoteBridge.Core.Local;
 using NoteBridge.Core.Notes;
+using NoteBridge.Core.Resources;
 using NoteBridge.Core.State;
 
 namespace NoteBridge.Core.Sync;
@@ -46,7 +47,7 @@ public sealed class SyncEngine
 
         if (!_local.IsTargetExtension(_options.NewFileExtension))
         {
-            throw new ArgumentException($"新規ファイルの拡張子 {_options.NewFileExtension} が、同期する拡張子に含まれていません。", nameof(options));
+            throw new ArgumentException(string.Format(Strings.SyncEngineNewFileExtensionNotIncluded, _options.NewFileExtension), nameof(options));
         }
     }
 
@@ -172,7 +173,7 @@ public sealed class SyncEngine
                 entry.MissingCount++;
                 if (entry.MissingCount < Options.DeleteAfterMissingCount)
                 {
-                    Add(SyncActionKind.RemoteMissing, path, entry.NoteUuid, null, $"{entry.MissingCount} 回目");
+                    Add(SyncActionKind.RemoteMissing, path, entry.NoteUuid, null, string.Format(Strings.SyncDetailMissingCount, entry.MissingCount));
                     Save(entry);
                     return;
                 }
@@ -216,7 +217,7 @@ public sealed class SyncEngine
                 entry.MultipleVersionsSince ??= now;
                 if (now - entry.MultipleVersionsSince.Value < Options.MultipleVersionsGrace)
                 {
-                    Add(SyncActionKind.Deferred, path, entry.NoteUuid, null, "同じメモの版が複数あります。iPhone で保存中かもしれないので、少し待ってから比べます");
+                    Add(SyncActionKind.Deferred, path, entry.NoteUuid, null, Strings.SyncDetailMultipleVersionsDeferred);
                     Save(entry);
                     return;
                 }
@@ -337,7 +338,7 @@ public sealed class SyncEngine
                 }
                 entry.BaseHash = localHash;
                 entry.MultipleVersionsSince = null;
-                Add(SyncActionKind.Merged, path, entry.NoteUuid, NoteMessage.TitleOf(file.Text), "同じメモの版が複数あったので、ファイルの内容で 1 つにまとめました");
+                Add(SyncActionKind.Merged, path, entry.NoteUuid, NoteMessage.TitleOf(file.Text), Strings.SyncDetailMultipleVersionsMerged);
                 Record(entry, note, localHash, localHash);
                 return;
             }

@@ -7,7 +7,19 @@
     <Nullable>enable</Nullable>
     <!-- 資格情報マネージャー (Credentials/WindowsCredentialStore) を LibraryImport で呼ぶため -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- 画面に出す文字列は Resources\Strings.resx (英語) と Strings.ja.resx (日本語)。
+         既定 (Strings.resx) を英語にし、日本語以外の言語では英語を出す -->
+    <NeutralLanguage>en</NeutralLanguage>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Strings.resx から、文字列を取り出すクラス (NoteBridge.Core.Resources.Strings) を作る -->
+    <EmbeddedResource Update="Resources\Strings.resx"
+                      StronglyTypedLanguage="C#"
+                      StronglyTypedClassName="Strings"
+                      StronglyTypedNamespace="NoteBridge.Core.Resources"
+                      StronglyTypedFileName="$(IntermediateOutputPath)Strings.g.cs" />
+  </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="NoteBridge.Core.Tests" />

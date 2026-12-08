@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using NoteBridge.Core.Conversion;
 using NoteBridge.Core.Local;
 using NoteBridge.Core.Notes;
+using NoteBridge.Core.Resources;
 
 namespace NoteBridge.Core.Sync;
 
@@ -63,8 +64,8 @@ public sealed class SyncService
     /// <summary>同期に失敗した (次に試すまでの待ち時間)</summary>
     public event Action<Exception, TimeSpan>? SyncFailed;
 
-    /// <summary>今すぐ同期することを求める (トレイの「今すぐ同期」など)</summary>
-    public void RequestSync(string reason = "手動") => _triggers.Writer.TryWrite(reason);
+    /// <summary>今すぐ同期することを求める (トレイの「今すぐ同期」など)。理由を省くと「手動」</summary>
+    public void RequestSync(string? reason = null) => _triggers.Writer.TryWrite(reason ?? Strings.SyncReasonManual);
 
     /// <summary>止めるまで同期を続ける (止めたときは例外を投げずに終わる)</summary>
     public async Task RunAsync(CancellationToken cancellationToken)
@@ -77,15 +78,15 @@ public sealed class SyncService
                 _logger.LogDebug("同期で書いたファイルのイベントなので無視します: {Name}", name);
                 return;
             }
-            RequestSync($"保存を検知: {name}");
+            RequestSync(string.Format(Strings.SyncReasonSaved, name));
         };
         watcher.OverflowDetected += ex =>
         {
             _logger.LogWarning(ex, "フォルダー監視のイベントを取りこぼした可能性があります。フル照合します");
-            RequestSync("監視のあふれ");
+            RequestSync(Strings.SyncReasonWatcherOverflow);
         };
         watcher.Start();
-        RequestSync("開始");
+        RequestSync(Strings.SyncReasonStart);
 
         var failures = 0;
         var deferredRetries = 0;
@@ -96,7 +97,7 @@ public sealed class SyncService
             string reason;
             try
             {
-                reason = await WaitForTriggerAsync(wait, listen: failures == 0, cancellationToken) ?? "定期同期";
+                reason = await WaitForTriggerAsync(wait, listen: failures == 0, cancellationToken) ?? Strings.SyncReasonPeriodic;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

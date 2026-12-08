@@ -36,4 +36,30 @@ public class FileNameGeneratorTests
         FileNameGenerator.IsConflictFile(name + " (2).md").Should().BeTrue();
         FileNameGenerator.IsConflictFile("メモ.md").Should().BeFalse();
     }
+
+    [Fact]
+    public void 英語では競合ファイルと無題の名前を英語にする()
+    {
+        using var _ = TestCulture.Use("en-US");
+
+        FileNameGenerator.ConflictBaseName("memo.md", new DateTimeOffset(2026, 12, 8, 14, 20, 0, TimeSpan.FromHours(9)))
+            .Should().Be("memo (iPhone conflict 2026-12-08 1420)");
+        FileNameGenerator.FromTitle("").Should().Be("Untitled");
+    }
+
+    [Theory]
+    [InlineData("メモ (iPhone 競合 2026-12-08 1420).md")]
+    [InlineData("memo (iPhone conflict 2026-12-08 1420).md")]
+    [InlineData("memo (iPhone conflict 2026-12-08 1420) (3).txt")]
+    public void 言語の設定によらず_日本語と英語の両方の競合ファイルを見分ける(string fileName)
+    {
+        using (TestCulture.Use("ja-JP"))
+        {
+            FileNameGenerator.IsConflictFile(fileName).Should().BeTrue();
+        }
+        using (TestCulture.Use("en-US"))
+        {
+            FileNameGenerator.IsConflictFile(fileName).Should().BeTrue();
+        }
+    }
 }

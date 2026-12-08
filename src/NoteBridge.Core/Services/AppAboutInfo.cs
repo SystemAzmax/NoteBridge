@@ -1,4 +1,5 @@
 using System.Globalization;
+using NoteBridge.Core.Resources;
 
 namespace NoteBridge.Core.Services;
 
@@ -56,8 +57,9 @@ public static class AppAboutInfo
         bool isPackaged,
         string? copyright)
     {
-        var edition = isPackaged ? "ストア版" : "exe 版";
-        var message = $"{productName}\nバージョン {FormatVersion(version)}（{edition}）";
+        // 表示言語に合わせて「バージョン 1.0.0（exe 版）」か「Version 1.0.0 (exe version)」にする
+        var edition = isPackaged ? Strings.AboutEditionStore : Strings.AboutEditionExe;
+        var message = $"{productName}\n{string.Format(Strings.AboutVersion, FormatVersion(version), edition)}";
         return string.IsNullOrWhiteSpace(copyright)
             ? message
             : $"{message}\n\n{copyright}";

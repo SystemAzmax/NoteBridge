@@ -1,0 +1,347 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AlreadyRunning" xml:space="preserve">
+    <value>{0}はすでに起動しています。タスクトレイのアイコンから操作してください。</value>
+  </data>
+  <data name="StatusSettingsRequired" xml:space="preserve">
+    <value>設定が必要です</value>
+  </data>
+  <data name="SettingsRequiredMessage" xml:space="preserve">
+    <value>同期を始めるには、次の設定が必要です。
+{0}</value>
+  </data>
+  <data name="TargetMismatchConfirm" xml:space="preserve">
+    <value>設定の同期対象が、前回まで同期していたものと違います。
+
+ファイルとメモの対応付けを消して、初回の同期からやり直しますか？ (ファイルとメモは消しません。同期する内容を確かめてから同期します)
+
+{0}</value>
+  </data>
+  <data name="StatusTargetMismatch" xml:space="preserve">
+    <value>同期対象が前回と違うため止めています</value>
+  </data>
+  <data name="NotifyCannotStartTitle" xml:space="preserve">
+    <value>同期を始められません</value>
+  </data>
+  <data name="StatusCannotStart" xml:space="preserve">
+    <value>同期を始められませんでした: {0}</value>
+  </data>
+  <data name="TrayMenuSyncNow" xml:space="preserve">
+    <value>今すぐ同期</value>
+  </data>
+  <data name="TrayMenuPause" xml:space="preserve">
+    <value>一時停止</value>
+  </data>
+  <data name="TrayMenuResume" xml:space="preserve">
+    <value>再開</value>
+  </data>
+  <data name="TrayMenuOpenSyncFolder" xml:space="preserve">
+    <value>同期フォルダーを開く</value>
+  </data>
+  <data name="TrayMenuSettings" xml:space="preserve">
+    <value>設定...</value>
+  </data>
+  <data name="TrayMenuOpenLogs" xml:space="preserve">
+    <value>ログを開く</value>
+  </data>
+  <data name="TrayMenuExit" xml:space="preserve">
+    <value>終了</value>
+  </data>
+  <data name="SyncFolderNotFound" xml:space="preserve">
+    <value>同期するフォルダーが設定されていないか、見つかりません。</value>
+  </data>
+  <data name="NotifyConflictTitle" xml:space="preserve">
+    <value>競合しました</value>
+  </data>
+  <data name="NotifyConflictMessage" xml:space="preserve">
+    <value>Windows と iPhone の両方で編集されました。iPhone の内容を競合ファイルに保存しました。
+{0}</value>
+  </data>
+  <data name="NotifyReadOnlyTitle" xml:space="preserve">
+    <value>読み取り専用のメモがあります</value>
+  </data>
+  <data name="NotifyReadOnlyMessage" xml:space="preserve">
+    <value>画像などを含むメモは、ファイルを変えてもメモに反映しません。
+{0}</value>
+  </data>
+  <data name="NotifyAuthFailedTitle" xml:space="preserve">
+    <value>Gmail の認証に失敗しました</value>
+  </data>
+  <data name="NotifyAuthFailedMessage" xml:space="preserve">
+    <value>設定でアプリパスワードを入れ直してください。</value>
+  </data>
+  <data name="NotifyMore" xml:space="preserve">
+    <value>ほか {0} 件</value>
+  </data>
+  <data name="StatusPreparing" xml:space="preserve">
+    <value>同期の準備をしています</value>
+  </data>
+  <data name="StatusNotSyncing" xml:space="preserve">
+    <value>同期していません</value>
+  </data>
+  <data name="StatusCheckingFirstSync" xml:space="preserve">
+    <value>初回の同期の内容を確かめています</value>
+  </data>
+  <data name="StatusFirstSyncCanceled" xml:space="preserve">
+    <value>初回の同期を取りやめました</value>
+  </data>
+  <data name="StatusFirstSyncRunning" xml:space="preserve">
+    <value>初回の同期をしています</value>
+  </data>
+  <data name="StatusFirstSyncFailed" xml:space="preserve">
+    <value>初回の同期に失敗しました</value>
+  </data>
+  <data name="StatusSyncing" xml:space="preserve">
+    <value>同期しています ({0})</value>
+  </data>
+  <data name="StatusPaused" xml:space="preserve">
+    <value>一時停止しています</value>
+  </data>
+  <data name="StatusStarting" xml:space="preserve">
+    <value>同期を始めます</value>
+  </data>
+  <data name="StatusPartialFailure" xml:space="preserve">
+    <value>一部のファイルを同期できませんでした ({0})</value>
+  </data>
+  <data name="StatusSynced" xml:space="preserve">
+    <value>同期しました ({0})</value>
+  </data>
+  <data name="StatusSyncedDryRun" xml:space="preserve">
+    <value>ドライランで同期しました ({0})</value>
+  </data>
+  <data name="StatusRetrying" xml:space="preserve">
+    <value>{0} ({1}後にもう一度試します)</value>
+  </data>
+  <data name="WaitMinutes" xml:space="preserve">
+    <value>{0} 分</value>
+  </data>
+  <data name="WaitSeconds" xml:space="preserve">
+    <value>{0} 秒</value>
+  </data>
+  <data name="FirstSyncWindowTitle" xml:space="preserve">
+    <value>{0} - 初回の同期</value>
+  </data>
+  <data name="FirstSyncHeading" xml:space="preserve">
+    <value>初回の同期の内容を確かめてください</value>
+  </data>
+  <data name="FirstSyncSummary" xml:space="preserve">
+    <value>同期すると、次の {0} 件のことをします。まだ何も書き込んでいません。</value>
+  </data>
+  <data name="FirstSyncUnchecked" xml:space="preserve">
+    <value>{0} 件は確かめられませんでした (ログを見てください)。</value>
+  </data>
+  <data name="FirstSyncNoChanges" xml:space="preserve">
+    <value>変更はありません (ファイルとメモはすでにそろっています)</value>
+  </data>
+  <data name="FirstSyncSyncButton" xml:space="preserve">
+    <value>この内容で同期する</value>
+  </data>
+  <data name="FirstSyncCancelButton" xml:space="preserve">
+    <value>同期しない</value>
+  </data>
+  <data name="SettingsWindowTitle" xml:space="preserve">
+    <value>{0} - 設定</value>
+  </data>
+  <data name="SettingsHeaderWhatToSync" xml:space="preserve">
+    <value>同期するもの</value>
+  </data>
+  <data name="SettingsLocalFolder" xml:space="preserve">
+    <value>同期するフォルダー</value>
+  </data>
+  <data name="SettingsBrowse" xml:space="preserve">
+    <value>参照...</value>
+  </data>
+  <data name="SettingsLocalFolderHint" xml:space="preserve">
+    <value>OneDrive などの同期フォルダーの中は避けてください。</value>
+  </data>
+  <data name="SettingsUserName" xml:space="preserve">
+    <value>Gmail のアドレス</value>
+  </data>
+  <data name="SettingsPassword" xml:space="preserve">
+    <value>アプリパスワード</value>
+  </data>
+  <data name="SettingsPasswordHintStored" xml:space="preserve">
+    <value>このアドレスのアプリパスワードは保存済みです。変えるときだけ入力してください。</value>
+  </data>
+  <data name="SettingsPasswordHintNew" xml:space="preserve">
+    <value>Google アカウントで発行したアプリパスワード (16 文字) を入力してください。認証できたら Windows の資格情報マネージャーに保存します。</value>
+  </data>
+  <data name="SettingsTestConnection" xml:space="preserve">
+    <value>接続テスト</value>
+  </data>
+  <data name="SettingsImapFolder" xml:space="preserve">
+    <value>IMAP のフォルダー</value>
+  </data>
+  <data name="SettingsImapFolderHint" xml:space="preserve">
+    <value>iPhone のメモアプリで Gmail アカウントの下に作ったフォルダーです (Notes/フォルダー名)。接続テストをすると一覧から選べます。</value>
+  </data>
+  <data name="SettingsHeaderFiles" xml:space="preserve">
+    <value>ファイル</value>
+  </data>
+  <data name="SettingsExtensions" xml:space="preserve">
+    <value>同期する拡張子 (カンマ区切り)</value>
+  </data>
+  <data name="SettingsNewFileExtension" xml:space="preserve">
+    <value>iPhone の新しいメモから作るファイルの拡張子</value>
+  </data>
+  <data name="SettingsEncoding" xml:space="preserve">
+    <value>新しいファイルの文字コード</value>
+  </data>
+  <data name="SettingsNewLine" xml:space="preserve">
+    <value>改行</value>
+  </data>
+  <data name="SettingsHistory" xml:space="preserve">
+    <value>上書きする前のファイルを残す世代数</value>
+  </data>
+  <data name="SettingsPropagateDeletes" xml:space="preserve">
+    <value>ファイルを削除したら、メモもゴミ箱へ移す</value>
+  </data>
+  <data name="SettingsHeaderBehavior" xml:space="preserve">
+    <value>動き</value>
+  </data>
+  <data name="SettingsPollInterval" xml:space="preserve">
+    <value>定期同期の間隔 (秒、15 以上)</value>
+  </data>
+  <data name="SettingsDebounce" xml:space="preserve">
+    <value>保存してから同期するまで待つ時間 (ミリ秒)</value>
+  </data>
+  <data name="SettingsStartWithWindows" xml:space="preserve">
+    <value>Windows にサインインしたら起動する</value>
+  </data>
+  <data name="SettingsDryRun" xml:space="preserve">
+    <value>ドライラン (することをログに出すだけで、何も書き込まない)</value>
+  </data>
+  <data name="SettingsLanguage" xml:space="preserve">
+    <value>言語 (Language)</value>
+  </data>
+  <data name="SettingsLanguageAuto" xml:space="preserve">
+    <value>自動 (Windows の表示言語)</value>
+  </data>
+  <data name="SettingsSave" xml:space="preserve">
+    <value>保存</value>
+  </data>
+  <data name="SettingsCancel" xml:space="preserve">
+    <value>キャンセル</value>
+  </data>
+  <data name="SettingsEnterAddress" xml:space="preserve">
+    <value>Gmail のアドレスを入力してください。</value>
+  </data>
+  <data name="SettingsEnterPassword" xml:space="preserve">
+    <value>アプリパスワードを入力してください。</value>
+  </data>
+  <data name="SettingsConnected" xml:space="preserve">
+    <value>接続できました。IMAP のフォルダーを一覧から選べます。</value>
+  </data>
+  <data name="SettingsConnectedNoNotes" xml:space="preserve">
+    <value>接続できましたが、メモのフォルダー (Notes) が見つかりません。iPhone の設定で Gmail の「メモ」をオンにしてください。</value>
+  </data>
+  <data name="SettingsAuthFailed" xml:space="preserve">
+    <value>認証できませんでした。アドレスとアプリパスワードを確かめてください。</value>
+  </data>
+  <data name="SettingsConnectFailed" xml:space="preserve">
+    <value>接続できませんでした: {0}</value>
+  </data>
+  <data name="SettingsSaveFailed" xml:space="preserve">
+    <value>設定を保存できませんでした: {0}</value>
+  </data>
+  <data name="SettingsPasswordRejected" xml:space="preserve">
+    <value>アプリパスワードで認証できませんでした。保存していません。</value>
+  </data>
+  <data name="SettingsPasswordUnverified" xml:space="preserve">
+    <value>接続できないため、アプリパスワードを確かめられませんでした: {0}</value>
+  </data>
+  <data name="TargetChangeTitle" xml:space="preserve">
+    <value>同期対象を変えます</value>
+  </data>
+  <data name="TargetChangeMessage" xml:space="preserve">
+    <value>同期するフォルダーか IMAP のフォルダーが変わります。今のファイルとメモの対応付けを消して、初回の同期からやり直します。
+
+ファイルとメモは消しません。初回と同じく、同期する内容を確かめてから同期します。</value>
+  </data>
+  <data name="TargetChangeConfirm" xml:space="preserve">
+    <value>変える</value>
+  </data>
+  <data name="TargetChangeCancel" xml:space="preserve">
+    <value>やめる</value>
+  </data>
+  <data name="SettingsHeaderAppInfo" xml:space="preserve">
+    <value>アプリの情報</value>
+  </data>
+  <data name="AboutButton" xml:space="preserve">
+    <value>このアプリについて</value>
+  </data>
+  <data name="AboutButtonToolTip" xml:space="preserve">
+    <value>アプリのバージョンなどを表示します。</value>
+  </data>
+  <data name="AboutTitle" xml:space="preserve">
+    <value>{0} について</value>
+  </data>
+  <data name="LicenseButton" xml:space="preserve">
+    <value>ライセンス情報</value>
+  </data>
+  <data name="LicenseButtonToolTip" xml:space="preserve">
+    <value>使用しているソフトウェアのライセンスを表示します。</value>
+  </data>
+  <data name="LicenseOpenFailed" xml:space="preserve">
+    <value>ライセンス情報のファイルを開けませんでした。
+
+ファイル: {0}
+詳細: {1}</value>
+  </data>
+  <data name="UserGuideButton" xml:space="preserve">
+    <value>使い方</value>
+  </data>
+  <data name="UserGuideButtonToolTip" xml:space="preserve">
+    <value>使い方ガイドを Web ブラウザーで開きます。</value>
+  </data>
+  <data name="UserGuideOpenFailed" xml:space="preserve">
+    <value>使い方ガイドを開けませんでした。
+
+URL: {0}
+詳細: {1}</value>
+  </data>
+  <data name="DialogOk" xml:space="preserve">
+    <value>OK</value>
+  </data>
+</root>

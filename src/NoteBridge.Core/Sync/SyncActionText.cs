@@ -1,28 +1,30 @@
+using NoteBridge.Core.Resources;
+
 namespace NoteBridge.Core.Sync;
 
-/// <summary>同期の結果を人に見せるときの言葉 (CLI とトレイアプリで使う)</summary>
+/// <summary>同期の結果を人に見せるときの言葉 (CLI とトレイアプリで使う。表示言語に合わせる)</summary>
 public static class SyncActionText
 {
     public static string Label(SyncActionKind kind) => kind switch
     {
-        SyncActionKind.UpdatedRemote => "ファイル → メモ",
-        SyncActionKind.UpdatedLocal => "メモ → ファイル",
-        SyncActionKind.CreatedRemote => "新しいメモを作成",
-        SyncActionKind.CreatedLocal => "新しいファイルを作成",
-        SyncActionKind.Linked => "同じ内容のファイルとメモを対応付け",
-        SyncActionKind.Merged => "両方で同じ変更",
-        SyncActionKind.Conflict => "競合 (メモの内容を競合ファイルに保存)",
-        SyncActionKind.ConflictResolved => "競合を解消 (ファイルの内容でメモを更新)",
-        SyncActionKind.Renamed => "改名",
-        SyncActionKind.DeletedLocal => "メモが削除されたのでファイルを .notebridge/trash へ移動",
-        SyncActionKind.DeletedRemote => "ファイルが削除されたのでメモをゴミ箱へ移動",
-        SyncActionKind.LocalDeleteNotPropagated => "ファイルが削除された (メモは残し、以後同期しない)",
-        SyncActionKind.RemoteMissing => "メモが見当たらない (次も無ければ削除とみなす)",
-        SyncActionKind.ReadOnlySkipped => "読み取り専用のメモなので反映しない",
-        SyncActionKind.ReadOnlyDetected => "画像などを含む読み取り専用のメモ (ファイルの変更はメモに反映しない)",
-        SyncActionKind.EmptyNoteSkipped => "本文が空のメモなのでまだファイルを作らない",
-        SyncActionKind.Deferred => "次の同期に回す",
-        SyncActionKind.Error => "失敗",
+        SyncActionKind.UpdatedRemote => Strings.SyncActionUpdatedRemote,
+        SyncActionKind.UpdatedLocal => Strings.SyncActionUpdatedLocal,
+        SyncActionKind.CreatedRemote => Strings.SyncActionCreatedRemote,
+        SyncActionKind.CreatedLocal => Strings.SyncActionCreatedLocal,
+        SyncActionKind.Linked => Strings.SyncActionLinked,
+        SyncActionKind.Merged => Strings.SyncActionMerged,
+        SyncActionKind.Conflict => Strings.SyncActionConflict,
+        SyncActionKind.ConflictResolved => Strings.SyncActionConflictResolved,
+        SyncActionKind.Renamed => Strings.SyncActionRenamed,
+        SyncActionKind.DeletedLocal => Strings.SyncActionDeletedLocal,
+        SyncActionKind.DeletedRemote => Strings.SyncActionDeletedRemote,
+        SyncActionKind.LocalDeleteNotPropagated => Strings.SyncActionLocalDeleteNotPropagated,
+        SyncActionKind.RemoteMissing => Strings.SyncActionRemoteMissing,
+        SyncActionKind.ReadOnlySkipped => Strings.SyncActionReadOnlySkipped,
+        SyncActionKind.ReadOnlyDetected => Strings.SyncActionReadOnlyDetected,
+        SyncActionKind.EmptyNoteSkipped => Strings.SyncActionEmptyNoteSkipped,
+        SyncActionKind.Deferred => Strings.SyncActionDeferred,
+        SyncActionKind.Error => Strings.SyncActionError,
         _ => kind.ToString(),
     };
 
