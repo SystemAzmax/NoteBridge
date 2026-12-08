@@ -11,12 +11,11 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <ScrollViewer Padding="24,16,24,8">
             <StackPanel Spacing="12">
-                <InfoBar x:Name="Message" IsClosable="True" />
-
                 <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{x:Bind res:Strings.SettingsHeaderWhatToSync}" />
 
                 <TextBox
@@ -153,8 +152,15 @@
             </StackPanel>
         </ScrollViewer>
 
-        <StackPanel
+        <!-- 保存や接続テストの結果は、スクロールしても見えるように、保存ボタンのすぐ上に出す -->
+        <InfoBar
+            x:Name="Message"
             Grid.Row="1"
+            Margin="24,8,24,0"
+            IsClosable="True" />
+
+        <StackPanel
+            Grid.Row="2"
             Padding="24,8,24,16"
             HorizontalAlignment="Right"
             Orientation="Horizontal"
