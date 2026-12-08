@@ -18,6 +18,7 @@ public class NoteBridgeSettingsTests
         settings.PropagateLocalDeletes.Should().BeFalse();
         settings.NewFileEncoding.Should().Be("utf-8");
         settings.NewFileNewLine.Should().Be("CRLF");
+        settings.NewFileExtension.Should().Be(".txt");
         settings.HistoryGenerations.Should().Be(10);
         settings.StartWithWindows.Should().BeFalse();
         settings.DryRun.Should().BeFalse();

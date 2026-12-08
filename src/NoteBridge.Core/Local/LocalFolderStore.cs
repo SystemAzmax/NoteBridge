@@ -1,0 +1,266 @@
+using System.Globalization;
+using Microsoft.VisualBasic.FileIO;
+
+namespace NoteBridge.Core.Local;
+
+/// <summary>同期フォルダーのファイル 1 つ</summary>
+/// <param name="RelativePath">同期フォルダーからの相対パス (初版はファイル名だけ)</param>
+/// <param name="Text">内容 (改行は LF。最後の改行は含まない)</param>
+public sealed record LocalFile(string RelativePath, string Text, TextFileFormat Format, bool IsReadOnly);
+
+/// <summary>
+/// 同期フォルダーの読み書き (開発指示書 6.1、6.6、6.8、7 章)。
+/// サブフォルダーは見ない。ファイルを完全に削除する処理は持たない。
+/// </summary>
+public sealed class LocalFolderStore
+{
+    private readonly HashSet<string> _extensions;
+    private readonly TimeProvider _time;
+    private readonly Action<string> _retireHistoryFile;
+
+    /// <param name="retireHistoryFile">世代数を超えた履歴のファイルを片付ける処理。既定は Windows のごみ箱へ送る (テストで差し替える)</param>
+    public LocalFolderStore(string root, IEnumerable<string> extensions, TextFileFormat newFileFormat, int historyGenerations,
+        TimeProvider? time = null, Action<string>? retireHistoryFile = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        ArgumentNullException.ThrowIfNull(extensions);
+
+        Root = Path.GetFullPath(root);
+        _extensions = new HashSet<string>(extensions.Select(NormalizeExtension), StringComparer.OrdinalIgnoreCase);
+        NewFileFormat = newFileFormat ?? throw new ArgumentNullException(nameof(newFileFormat));
+        HistoryGenerations = Math.Max(0, historyGenerations);
+        _time = time ?? TimeProvider.System;
+        _retireHistoryFile = retireHistoryFile ?? SendToRecycleBin;
+    }
+
+    public string Root { get; }
+
+    public TextFileFormat NewFileFormat { get; }
+
+    public int HistoryGenerations { get; }
+
+    private string WorkFolder => Path.Combine(Root, AppPaths.WorkFolderName);
+
+    /// <summary>同期の対象にする拡張子か</summary>
+    public bool IsTargetExtension(string extension) => _extensions.Contains(NormalizeExtension(extension));
+
+    /// <summary>同期の対象にするファイル (相対パス) の一覧</summary>
+    public IReadOnlyList<string> ListFiles()
+    {
+        if (!Directory.Exists(Root))
+        {
+            throw new DirectoryNotFoundException($"同期フォルダーがありません: {Root}");
+        }
+
+        return new DirectoryInfo(Root)
+            .EnumerateFiles("*", System.IO.SearchOption.TopDirectoryOnly)
+            .Where(IsTarget)
+            .Select(f => f.Name)
+            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>同期の対象にするファイルか (拡張子と除外の規則、開発指示書 6.1)</summary>
+    public bool IsTarget(FileInfo file)
+    {
+        if (!_extensions.Contains(file.Extension))
+        {
+            return false;
+        }
+        var name = file.Name;
+        if (name.StartsWith('~') || name.StartsWith(".~lock", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        if (FileNameGenerator.IsConflictFile(name))
+        {
+            return false;
+        }
+        return !file.Attributes.HasFlag(FileAttributes.Hidden);
+    }
+
+    public bool Exists(string relativePath) => File.Exists(FullPath(relativePath));
+
+    /// <summary>ファイルを読む。無ければ null</summary>
+    public LocalFile? Read(string relativePath)
+    {
+        var path = FullPath(relativePath);
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+        var bytes = File.ReadAllBytes(path);
+        var (text, format) = TextFileFormat.Decode(bytes);
+        var isReadOnly = File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly);
+        return new LocalFile(relativePath, text, format, isReadOnly);
+    }
+
+    /// <summary>
+    /// 既存のファイルを書き換える。元の文字コード・改行・BOM を保ち、書き換える前の内容を履歴に残す。
+    /// 読み取り専用の属性が付いていれば、書くときだけ外して付け直す。
+    /// </summary>
+    public void Overwrite(string relativePath, string text)
+    {
+        var path = FullPath(relativePath);
+        var bytes = File.ReadAllBytes(path);
+        var (_, format) = TextFileFormat.Decode(bytes);
+        SaveHistory(relativePath, bytes);
+
+        var attributes = File.GetAttributes(path);
+        var wasReadOnly = attributes.HasFlag(FileAttributes.ReadOnly);
+        if (wasReadOnly)
+        {
+            File.SetAttributes(path, attributes & ~FileAttributes.ReadOnly);
+        }
+        try
+        {
+            WriteAtomically(path, format.Encode(text));
+        }
+        finally
+        {
+            if (wasReadOnly)
+            {
+                File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.ReadOnly);
+            }
+        }
+    }
+
+    /// <summary>新しいファイルを作る。同名があれば「名前 (2).txt」のようにずらし、作ったファイルの相対パスを返す</summary>
+    /// <param name="format">null なら新規ファイルの設定の形</param>
+    public string CreateNew(string baseName, string extension, string text, TextFileFormat? format = null, ISet<string>? reservedNames = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(baseName);
+
+        var ext = NormalizeExtension(extension);
+        var name = FileNameGenerator.MakeUnique(baseName, ext,
+            candidate => File.Exists(FullPath(candidate)) || (reservedNames?.Contains(candidate) ?? false));
+        var path = FullPath(name);
+        using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+        {
+            stream.Write((format ?? NewFileFormat).Encode(text));
+        }
+        return name;
+    }
+
+    /// <summary>ファイルを .notebridge/trash/ へ移す (完全には削除しない)。移した先のパスを返す</summary>
+    public string MoveToTrash(string relativePath)
+    {
+        var source = FullPath(relativePath);
+        var trash = Path.Combine(Root, AppPaths.TrashFolderName);
+        Directory.CreateDirectory(trash);
+        HideWorkFolder();
+
+        var name = Path.GetFileName(relativePath);
+        var destination = Path.Combine(trash, name);
+        if (File.Exists(destination))
+        {
+            destination = Path.Combine(trash,
+                $"{Path.GetFileNameWithoutExtension(name)}.{Timestamp()}{Path.GetExtension(name)}");
+        }
+        File.Move(source, destination);
+        return destination;
+    }
+
+    /// <summary>読み取り専用の属性を付ける・外す</summary>
+    public void SetReadOnly(string relativePath, bool readOnly)
+    {
+        var path = FullPath(relativePath);
+        var attributes = File.GetAttributes(path);
+        var updated = readOnly ? attributes | FileAttributes.ReadOnly : attributes & ~FileAttributes.ReadOnly;
+        if (updated != attributes)
+        {
+            File.SetAttributes(path, updated);
+        }
+    }
+
+    private string FullPath(string relativePath)
+    {
+        // 初版はサブフォルダーを扱わない。相対パスはファイル名だけにする
+        var name = Path.GetFileName(relativePath);
+        if (name.Length == 0 || name != relativePath)
+        {
+            throw new ArgumentException($"同期フォルダー直下のファイル名を指定してください: {relativePath}", nameof(relativePath));
+        }
+        return Path.Combine(Root, name);
+    }
+
+    /// <summary>書き換える前の内容を .notebridge/history/ に残し、古い世代はごみ箱 (Windows) に送る</summary>
+    private void SaveHistory(string relativePath, byte[] bytes)
+    {
+        if (HistoryGenerations == 0)
+        {
+            return;
+        }
+        var history = Path.Combine(Root, AppPaths.HistoryFolderName);
+        Directory.CreateDirectory(history);
+        HideWorkFolder();
+
+        var baseName = Path.GetFileNameWithoutExtension(relativePath);
+        var ext = Path.GetExtension(relativePath);
+        File.WriteAllBytes(Path.Combine(history, $"{baseName}.{Timestamp()}{ext}"), bytes);
+
+        var old = Directory.EnumerateFiles(history, $"{baseName}.*{ext}")
+            .Where(p => IsHistoryOf(Path.GetFileName(p), baseName, ext))
+            .OrderByDescending(p => p, StringComparer.Ordinal)
+            .Skip(HistoryGenerations);
+        foreach (var path in old)
+        {
+            _retireHistoryFile(path);
+        }
+    }
+
+    /// <summary>完全には削除せず、Windows のごみ箱へ送る</summary>
+    private static void SendToRecycleBin(string path) =>
+        FileSystem.DeleteFile(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
+
+    private static bool IsHistoryOf(string fileName, string baseName, string ext)
+    {
+        if (fileName.Length < baseName.Length + 1 + ext.Length)
+        {
+            return false;
+        }
+        var middle = fileName[(baseName.Length + 1)..^ext.Length];
+        return middle.Length == "yyyyMMdd-HHmmssfff".Length &&
+               DateTime.TryParseExact(middle, "yyyyMMdd-HHmmssfff", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
+    }
+
+    private string Timestamp() => _time.GetLocalNow().ToString("yyyyMMdd-HHmmssfff", CultureInfo.InvariantCulture);
+
+    private void HideWorkFolder()
+    {
+        var info = new DirectoryInfo(WorkFolder);
+        if (info.Exists && !info.Attributes.HasFlag(FileAttributes.Hidden))
+        {
+            info.Attributes |= FileAttributes.Hidden;
+        }
+    }
+
+    /// <summary>
+    /// 一時ファイルに書いてから置き換える (書きかけの状態をエディターや同期に見せない)。
+    /// File.Replace は元のファイルの作成日時や属性を引き継ぐ。
+    /// </summary>
+    private static void WriteAtomically(string path, byte[] content)
+    {
+        var temp = Path.Combine(Path.GetDirectoryName(path)!, $"~{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
+        File.WriteAllBytes(temp, content);
+        try
+        {
+            File.Replace(temp, path, destinationBackupFileName: null, ignoreMetadataErrors: true);
+        }
+        catch
+        {
+            // 自分で作った一時ファイルだけを消す
+            if (File.Exists(temp))
+            {
+                File.Delete(temp);
+            }
+            throw;
+        }
+    }
+
+    private static string NormalizeExtension(string extension)
+    {
+        var ext = extension.Trim();
+        return ext.StartsWith('.') ? ext : "." + ext;
+    }
+}

@@ -1,0 +1,98 @@
+using System.Runtime.Versioning;
+using MailKit;
+using MailKit.Net.Imap;
+using MailKit.Search;
+using Microsoft.Extensions.Logging.Abstractions;
+using NoteBridge.Core.Credentials;
+using NoteBridge.Core.Notes;
+using Xunit.Abstractions;
+
+namespace NoteBridge.Core.Tests;
+
+/// <summary>
+/// 実際の Gmail の IMAP に接続する手動テスト (フェーズ 1)。普段のテストでは除く (--filter "Category!=Imap")。
+/// 書き込むのはテスト専用フォルダー Notes/NoteBridgeTest だけ。
+/// アドレスは環境変数 NOTEBRIDGE_TEST_USER か settings.json の Imap.UserName、
+/// アプリパスワードは資格情報マネージャー (notebridge credential set で保存したもの) から読む。
+/// </summary>
+[Trait("Category", "Imap")]
+[SupportedOSPlatform("windows")]
+public sealed class ImapNoteStoreTests(ITestOutputHelper output)
+{
+    private const string TestFolder = "Notes/NoteBridgeTest";
+
+    /// <summary>iPhone で表示を確かめるための内容 (日本語、空行、記号、空白、タブ、絵文字)</summary>
+    private const string SampleBody = "2行目\n\n4行目 (3 行目は空行)\n記号 < > & \" ' と &amp;\n  行頭の空白 2 つ と  続く空白\n\tタブ\n絵文字 😀👨‍👩‍👧";
+
+    [Fact]
+    public async Task メモを作って読み戻し_更新すると古い版がゴミ箱へ移る()
+    {
+        var (client, store) = await ConnectAsync();
+        using var _ = client;
+        var title = $"NoteBridge から作成 {DateTime.Now:yyyy-MM-dd HHmmss}";
+
+        var created = await store.CreateAsync(title + "\n" + SampleBody);
+        output.WriteLine($"作成: {title} ({created.Uuid}, UID {created.Uid})");
+
+        var listed = (await store.ListAsync()).Single(n => n.Uuid == created.Uuid);
+        listed.OlderUids.Should().BeEmpty();
+        (await store.GetAsync(listed)).Text.Should().Be(title + "\n" + SampleBody);
+
+        var updatedText = title + "\n" + SampleBody + "\n更新した行";
+        var updated = await store.UpdateAsync(listed, updatedText);
+        output.WriteLine($"更新: UID {listed.Uid} → {updated.Uid}");
+
+        var relisted = (await store.ListAsync()).Single(n => n.Uuid == created.Uuid);
+        relisted.Uid.Should().Be(updated.Uid);
+        relisted.OlderUids.Should().BeEmpty();
+        var reread = await store.GetAsync(relisted);
+        reread.Text.Should().Be(updatedText);
+        reread.CreatedAt.Should().NotBeNull();
+
+        // 古い版がゴミ箱に入っている (Gmail の検索に反映されるまで少し待つ)
+        var trash = client.GetFolder(SpecialFolder.Trash)!;
+        await trash.OpenAsync(FolderAccess.ReadOnly);
+        IList<UniqueId> inTrash = [];
+        for (var i = 0; i < 10 && inTrash.Count == 0; i++)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2));
+            inTrash = await trash.SearchAsync(SearchQuery.HeaderContains(NoteMessage.UuidHeader, created.Uuid));
+        }
+        output.WriteLine($"ゴミ箱の古い版: {inTrash.Count} 件");
+        inTrash.Should().HaveCount(1);
+
+        await client.DisconnectAsync(true);
+    }
+
+    [Fact]
+    public async Task フォルダーのメモをすべて読み戻して表示する()
+    {
+        var (client, store) = await ConnectAsync();
+        using var _ = client;
+
+        foreach (var note in await store.ListAsync())
+        {
+            var content = await store.GetAsync(note);
+            output.WriteLine($"===== {content.Title} ({note.Uuid}, UID {note.Uid}{(content.IsReadOnly ? ", 読み取り専用" : "")})");
+            output.WriteLine(content.Text);
+        }
+
+        await client.DisconnectAsync(true);
+    }
+
+    private static async Task<(ImapClient Client, ImapNoteStore Store)> ConnectAsync()
+    {
+        var imap = SettingsStore.Load(AppPaths.SettingsFile).Imap;
+        var user = Environment.GetEnvironmentVariable("NOTEBRIDGE_TEST_USER");
+        if (!string.IsNullOrWhiteSpace(user))
+        {
+            imap.UserName = user.Trim();
+        }
+        imap.UserName.Should().NotBeNullOrWhiteSpace("環境変数 NOTEBRIDGE_TEST_USER か settings.json の Imap.UserName が必要です");
+        var password = WindowsCredentialStore.Read(WindowsCredentialStore.ImapTargetName(imap));
+        password.Should().NotBeNull("notebridge credential set でアプリパスワードを保存してください");
+
+        var client = await ImapConnection.ConnectAsync(imap, password!);
+        return (client, new ImapNoteStore(client, TestFolder, imap.UserName, NullLogger.Instance));
+    }
+}

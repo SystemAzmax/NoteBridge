@@ -1,0 +1,141 @@
+using System.Text;
+using NoteBridge.Core.Local;
+
+namespace NoteBridge.Core.Tests;
+
+public sealed class LocalFolderStoreTests : IDisposable
+{
+    private readonly TempFolder _folder = new();
+    private readonly List<string> _retired = [];
+    private readonly LocalFolderStore _store;
+
+    public LocalFolderStoreTests()
+    {
+        _store = new LocalFolderStore(_folder.Path, [".txt", ".md"], TextFileFormat.ForNewFile("utf-8", "CRLF"), historyGenerations: 2,
+            retireHistoryFile: path => { _retired.Add(path); File.Delete(path); });
+    }
+
+    public void Dispose() => _folder.Dispose();
+
+    [Fact]
+    public void 対象の拡張子だけを一覧にし_一時ファイルや隠しファイルや競合ファイルは除く()
+    {
+        foreach (var name in new[] { "a.txt", "b.md", "c.docx", "~d.txt", ".~lock.e.txt", "f.tmp", "g (iPhone 競合 2026-12-08 1420).txt" })
+        {
+            File.WriteAllText(_folder.File(name), "x");
+        }
+        File.WriteAllText(_folder.File("hidden.txt"), "x");
+        File.SetAttributes(_folder.File("hidden.txt"), FileAttributes.Hidden);
+        Directory.CreateDirectory(_folder.File("sub"));
+        File.WriteAllText(Path.Combine(_folder.File("sub"), "sub.txt"), "x");
+
+        _store.ListFiles().Should().Equal("a.txt", "b.md");
+    }
+
+    [Theory]
+    [InlineData("utf-8", false, "\r\n")]
+    [InlineData("utf-8", true, "\n")]
+    [InlineData("shift_jis", false, "\r\n")]
+    [InlineData("utf-16", true, "\r\n")]
+    public void 書き換えても文字コードとBOMと改行と最後の改行を保つ(string encodingName, bool bom, string newLine)
+    {
+        var encoding = encodingName == "shift_jis" ? TextFileFormat.ShiftJis : Encoding.GetEncoding(encodingName);
+        var original = $"元の内容{newLine}2行目{newLine}";
+        var preamble = bom ? encoding.GetPreamble() : [];
+        File.WriteAllBytes(_folder.File("a.txt"), [.. preamble, .. encoding.GetBytes(original)]);
+
+        var read = _store.Read("a.txt")!;
+        read.Text.Should().Be("元の内容\n2行目");
+
+        _store.Overwrite("a.txt", "新しい内容\n2行目\n日本語 ①");
+
+        var expected = $"新しい内容{newLine}2行目{newLine}日本語 ①{newLine}";
+        File.ReadAllBytes(_folder.File("a.txt")).Should().Equal([.. preamble, .. encoding.GetBytes(expected)]);
+    }
+
+    [Fact]
+    public void BOMの無いShiftJISのファイルを読める()
+    {
+        File.WriteAllBytes(_folder.File("sjis.txt"), TextFileFormat.ShiftJis.GetBytes("日本語のファイル\r\n"));
+
+        var file = _store.Read("sjis.txt")!;
+
+        file.Text.Should().Be("日本語のファイル");
+        file.Format.Encoding.CodePage.Should().Be(932);
+        file.Format.HasBom.Should().BeFalse();
+    }
+
+    [Fact]
+    public void 新しいファイルは設定の形で作り_同名があれば番号を付ける()
+    {
+        File.WriteAllText(_folder.File("メモ.txt"), "x");
+
+        var name = _store.CreateNew("メモ", ".txt", "1行目\n2行目");
+
+        name.Should().Be("メモ (2).txt");
+        File.ReadAllBytes(_folder.File(name)).Should().Equal(Encoding.UTF8.GetBytes("1行目\r\n2行目\r\n"));
+    }
+
+    [Fact]
+    public void 書き換える前の内容を履歴に残し_世代数を超えた分を片付ける()
+    {
+        var time = new ManualTimeProvider(new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.FromHours(9)));
+        var store = new LocalFolderStore(_folder.Path, [".txt"], TextFileFormat.ForNewFile("utf-8", "CRLF"), 2, time,
+            path => { _retired.Add(path); File.Delete(path); });
+        File.WriteAllText(_folder.File("a.txt"), "版1");
+
+        foreach (var version in new[] { "版2", "版3", "版4" })
+        {
+            time.Advance(TimeSpan.FromSeconds(1));
+            store.Overwrite("a.txt", version);
+        }
+
+        var history = Directory.GetFiles(Path.Combine(_folder.Path, ".notebridge", "history")).Select(File.ReadAllText).Order().ToList();
+        // 元のファイルが改行で終わっていないので、書き換えた版も改行で終わらない
+        history.Should().Equal("版2", "版3");
+        _retired.Should().ContainSingle();
+        new DirectoryInfo(_folder.File(".notebridge")).Attributes.Should().HaveFlag(FileAttributes.Hidden);
+    }
+
+    [Fact]
+    public void 削除するときはnotebridgeのtrashへ移す()
+    {
+        File.WriteAllText(_folder.File("a.txt"), "内容");
+
+        var moved = _store.MoveToTrash("a.txt");
+
+        File.Exists(_folder.File("a.txt")).Should().BeFalse();
+        File.ReadAllText(moved).Should().Be("内容");
+        moved.Should().StartWith(Path.Combine(_folder.Path, ".notebridge", "trash"));
+    }
+
+    [Fact]
+    public void 読み取り専用のファイルも書き換えられ_属性は残る()
+    {
+        File.WriteAllText(_folder.File("a.txt"), "内容");
+        _store.SetReadOnly("a.txt", true);
+
+        _store.Overwrite("a.txt", "新しい内容");
+
+        _store.Read("a.txt")!.Should().Match<LocalFile>(f => f.Text == "新しい内容" && f.IsReadOnly);
+    }
+
+    [Fact]
+    public void サブフォルダーのパスは受け付けない()
+    {
+        FluentActions.Invoking(() => _store.Read(@"sub\a.txt")).Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => _store.Read(@"..\a.txt")).Should().Throw<ArgumentException>();
+    }
+}
+
+/// <summary>テスト用の時計</summary>
+internal sealed class ManualTimeProvider(DateTimeOffset now) : TimeProvider
+{
+    private DateTimeOffset _now = now;
+
+    public override DateTimeOffset GetUtcNow() => _now.ToUniversalTime();
+
+    public override TimeZoneInfo LocalTimeZone { get; } = TimeZoneInfo.CreateCustomTimeZone("JST", TimeSpan.FromHours(9), "JST", "JST");
+
+    public void Advance(TimeSpan by) => _now += by;
+}

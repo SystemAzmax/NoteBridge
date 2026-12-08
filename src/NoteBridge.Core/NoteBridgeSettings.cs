@@ -32,6 +32,9 @@ public sealed class NoteBridgeSettings
     /// <summary>新規ファイルの改行コード (CRLF または LF)。既存のファイルは元の改行コードを保つ</summary>
     public string NewFileNewLine { get; set; } = "CRLF";
 
+    /// <summary>iPhone で作った新しいメモから作るファイルの拡張子。Extensions に含まれる値にする</summary>
+    public string NewFileExtension { get; set; } = ".txt";
+
     /// <summary>ローカルファイルを上書きする前に .notebridge/history/ に残す世代数</summary>
     public int HistoryGenerations { get; set; } = 10;
 

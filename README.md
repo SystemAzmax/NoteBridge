@@ -26,6 +26,13 @@ dotnet test NoteBridge.slnx --filter "Category!=Imap"
 
 - トレイアプリ (`NoteBridge.App`) は、ソリューションのプラットフォームが Any CPU のときは x64 でビルドします
 - 実際の IMAP に接続するテストには `[Trait("Category", "Imap")]` を付け、テスト専用の IMAP フォルダーを用意して手動で実行します (`--filter "Category=Imap"`)
+  - 書き込むのはテスト専用フォルダー `Notes/NoteBridgeTest` だけです
+  - アドレスは環境変数 `NOTEBRIDGE_TEST_USER` (または settings.json の `Imap.UserName`)、アプリパスワードは資格情報マネージャーに保存したものを使います
+
+  ```powershell
+  $env:NOTEBRIDGE_TEST_USER = "xxxx@gmail.com"
+  dotnet test tests/NoteBridge.Core.Tests --filter "Category=Imap" --logger "console;verbosity=detailed"
+  ```
 
 ## アプリパスワード
 
@@ -61,7 +68,7 @@ IMAP には書き込みません。フォルダーは読み取り専用 (EXAMINE
 
 ## 進み具合
 
-- [ ] フェーズ 0: Apple メモの IMAP 形式の実地確認 (読み取りのみ。結果は `docs/note-format.md` にまとめる)
+- [x] フェーズ 0: Apple メモの IMAP 形式の実地確認 (読み取りのみ。結果は `docs/note-format.md` にまとめる)
 - [ ] フェーズ 1: Core の単体実装
 - [ ] フェーズ 2: CLI での同期
 - [ ] フェーズ 3: トレイ常駐アプリ

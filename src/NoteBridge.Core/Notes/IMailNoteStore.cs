@@ -1,0 +1,44 @@
+namespace NoteBridge.Core.Notes;
+
+/// <summary>同期対象フォルダーにあるメモ 1 件 (最新の版) の識別情報。本文は含まない</summary>
+/// <param name="Uuid">X-Universally-Unique-Identifier (大文字)</param>
+/// <param name="Uid">最新の版のメッセージの UID</param>
+/// <param name="OlderUids">同じ UUID の古い版で、まだフォルダーに残っているものの UID (iPhone の編集の途中など)</param>
+/// <param name="CreatedAt">X-Mail-Created-Date</param>
+public sealed record RemoteNoteInfo(string Uuid, uint Uid, uint UidValidity, IReadOnlyList<uint> OlderUids, DateTimeOffset? CreatedAt)
+{
+    /// <summary>この UUID のメッセージすべての UID</summary>
+    public IEnumerable<uint> AllUids => OlderUids.Prepend(Uid);
+}
+
+/// <summary>
+/// メモの置き場所 (IMAP のフォルダー)。同期エンジンはこれを通してだけメモを読み書きする。
+/// 実装は設定で指定した 1 つのフォルダーの外を読み書きしない (ゴミ箱への移動を除く)。
+/// </summary>
+public interface IMailNoteStore
+{
+    /// <summary>メモの一覧 (UUID ごとに最新の版)。Apple メモでないメッセージは含めない</summary>
+    Task<IReadOnlyList<RemoteNoteInfo>> ListAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>メモの内容を読む</summary>
+    Task<NoteContent> GetAsync(RemoteNoteInfo note, CancellationToken cancellationToken = default);
+
+    /// <summary>新しいメモを作る</summary>
+    Task<RemoteNoteInfo> CreateAsync(string text, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// メモを更新する。新しい版を追加してから、古い版をゴミ箱へ移す (開発指示書 5.3)。
+    /// 一覧を取ったあとに別の版が追加されていたら (iPhone で編集中など)、何もせずに <see cref="RemoteNoteChangedException"/> を投げる。
+    /// </summary>
+    Task<RemoteNoteInfo> UpdateAsync(RemoteNoteInfo note, string text, CancellationToken cancellationToken = default);
+
+    /// <summary>メモ (すべての版) をゴミ箱へ移す。完全には削除しない</summary>
+    Task TrashAsync(RemoteNoteInfo note, CancellationToken cancellationToken = default);
+}
+
+/// <summary>更新しようとしたメモに、一覧を取ったあとで別の版が追加されていた</summary>
+public sealed class RemoteNoteChangedException(string uuid)
+    : Exception($"メモが別の場所で更新されています ({uuid})。次の同期で改めて比べます。")
+{
+    public string Uuid { get; } = uuid;
+}

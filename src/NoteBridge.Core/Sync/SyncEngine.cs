@@ -1,0 +1,484 @@
+using Microsoft.Extensions.Logging;
+using NoteBridge.Core.Conversion;
+using NoteBridge.Core.Local;
+using NoteBridge.Core.Notes;
+using NoteBridge.Core.State;
+
+namespace NoteBridge.Core.Sync;
+
+/// <summary>同期の設定</summary>
+/// <param name="NewFileExtension">新しいメモから作るファイルの拡張子</param>
+/// <param name="PropagateLocalDeletes">ファイルの削除をメモに反映する (メモをゴミ箱へ移す)</param>
+/// <param name="DeleteAfterMissingCount">メモが続けて何回見当たらなければ削除と判断するか</param>
+public sealed record SyncOptions(string NewFileExtension = ".txt", bool PropagateLocalDeletes = false, int DeleteAfterMissingCount = 2)
+{
+    public static SyncOptions From(NoteBridgeSettings settings) =>
+        new(settings.NewFileExtension, settings.PropagateLocalDeletes);
+}
+
+/// <summary>
+/// ファイルとメモを突き合わせて同期する (開発指示書 6.3〜6.7)。
+/// 1 回の呼び出しでフル照合を 1 回行う。1 件ごとに状態 DB に保存し、1 件の失敗で全体を止めない。
+/// </summary>
+public sealed class SyncEngine
+{
+    private readonly IMailNoteStore _remote;
+    private readonly LocalFolderStore _local;
+    private readonly SyncStateRepository _state;
+    private readonly SyncOptions _options;
+    private readonly ILogger _logger;
+    private readonly TimeProvider _time;
+
+    public SyncEngine(IMailNoteStore remote, LocalFolderStore local, SyncStateRepository state, SyncOptions options, ILogger logger, TimeProvider? time = null)
+    {
+        _remote = remote ?? throw new ArgumentNullException(nameof(remote));
+        _local = local ?? throw new ArgumentNullException(nameof(local));
+        _state = state ?? throw new ArgumentNullException(nameof(state));
+        _options = options ?? throw new ArgumentNullException(nameof(options));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _time = time ?? TimeProvider.System;
+
+        if (!_local.IsTargetExtension(_options.NewFileExtension))
+        {
+            throw new ArgumentException($"新規ファイルの拡張子 {_options.NewFileExtension} が、同期する拡張子に含まれていません。", nameof(options));
+        }
+    }
+
+    /// <summary>フル照合を 1 回行う</summary>
+    /// <param name="dryRun">true なら何も書き込まず、することを報告するだけ</param>
+    public async Task<SyncReport> SyncOnceAsync(bool dryRun, CancellationToken cancellationToken = default)
+    {
+        var run = new Run(this, dryRun);
+        await run.ExecuteAsync(cancellationToken);
+        return run.Report;
+    }
+
+    /// <summary>1 回の同期の作業状態</summary>
+    private sealed class Run(SyncEngine engine, bool dryRun)
+    {
+        private readonly Dictionary<string, LocalFile> _files = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> _hashes = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _busyPaths = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>この同期で作る予定のファイル名 (ドライランで同じ名前を 2 回選ばないため)</summary>
+        private readonly HashSet<string> _plannedNames = new(StringComparer.OrdinalIgnoreCase);
+
+        private List<string> _untracked = [];
+
+        public SyncReport Report { get; } = new(dryRun);
+
+        private IMailNoteStore Remote => engine._remote;
+
+        private LocalFolderStore Local => engine._local;
+
+        private SyncOptions Options => engine._options;
+
+        public async Task ExecuteAsync(CancellationToken cancellationToken)
+        {
+            var entries = engine._state.GetAll();
+            var active = entries.Where(e => !e.IsDeleted).ToList();
+            var knownUuids = entries.Select(e => e.NoteUuid).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var remoteNotes = await Remote.ListAsync(cancellationToken);
+            var remoteByUuid = remoteNotes.ToDictionary(n => n.Uuid, StringComparer.OrdinalIgnoreCase);
+
+            ReadLocalFiles();
+            var trackedPaths = active.Select(e => e.RelativePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            _untracked = _files.Keys.Where(p => !trackedPaths.Contains(p)).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
+
+            DetectRenames(active);
+
+            foreach (var entry in active)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (_busyPaths.Contains(entry.RelativePath))
+                {
+                    continue;
+                }
+                await GuardAsync(entry.RelativePath, entry.NoteUuid, null,
+                    () => SyncEntryAsync(entry, remoteByUuid.GetValueOrDefault(entry.NoteUuid), _files.GetValueOrDefault(entry.RelativePath), cancellationToken));
+            }
+
+            foreach (var note in remoteNotes.Where(n => !knownUuids.Contains(n.Uuid)))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await GuardAsync(null, note.Uuid, null, () => CreateLocalAsync(note, cancellationToken));
+            }
+
+            foreach (var path in _untracked.ToList())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await GuardAsync(path, null, null, () => CreateRemoteAsync(path, cancellationToken));
+            }
+        }
+
+        private void ReadLocalFiles()
+        {
+            foreach (var path in Local.ListFiles())
+            {
+                try
+                {
+                    var file = Local.Read(path);
+                    if (file is not null)
+                    {
+                        _files[path] = file;
+                        _hashes[path] = TextNormalizer.Hash(file.Text);
+                    }
+                }
+                catch (IOException ex)
+                {
+                    // エディターが保存中などで読めない。次の同期で読む
+                    _busyPaths.Add(path);
+                    Add(SyncActionKind.Deferred, path, null, null, ex.Message);
+                }
+            }
+        }
+
+        /// <summary>対応付けのあるファイルが無くなり、同じ内容の対応付けの無いファイルがあれば、改名とみなす</summary>
+        private void DetectRenames(List<SyncEntry> active)
+        {
+            foreach (var entry in active)
+            {
+                if (_files.ContainsKey(entry.RelativePath) || _busyPaths.Contains(entry.RelativePath) || entry.LocalHash is null)
+                {
+                    continue;
+                }
+                var renamed = _untracked.FirstOrDefault(p => _hashes[p] == entry.LocalHash);
+                if (renamed is null)
+                {
+                    continue;
+                }
+                _untracked.Remove(renamed);
+                var oldPath = entry.RelativePath;
+                entry.RelativePath = renamed;
+                Add(SyncActionKind.Renamed, renamed, entry.NoteUuid, null, $"{oldPath} → {renamed}");
+                Save(entry);
+            }
+        }
+
+        private async Task SyncEntryAsync(SyncEntry entry, RemoteNoteInfo? note, LocalFile? file, CancellationToken cancellationToken)
+        {
+            var path = entry.RelativePath;
+
+            if (note is null)
+            {
+                entry.MissingCount++;
+                if (entry.MissingCount < Options.DeleteAfterMissingCount)
+                {
+                    Add(SyncActionKind.RemoteMissing, path, entry.NoteUuid, null, $"{entry.MissingCount} 回目");
+                    Save(entry);
+                    return;
+                }
+                if (file is not null && !dryRun)
+                {
+                    Local.MoveToTrash(path);
+                }
+                entry.IsDeleted = true;
+                entry.LastSyncedAt = engine._time.GetUtcNow();
+                Add(SyncActionKind.DeletedLocal, path, entry.NoteUuid, null);
+                Save(entry);
+                return;
+            }
+            entry.MissingCount = 0;
+
+            if (file is null)
+            {
+                if (Options.PropagateLocalDeletes)
+                {
+                    if (!dryRun)
+                    {
+                        await Remote.TrashAsync(note, cancellationToken);
+                    }
+                    Add(SyncActionKind.DeletedRemote, path, entry.NoteUuid, null);
+                }
+                else
+                {
+                    Add(SyncActionKind.LocalDeleteNotPropagated, path, entry.NoteUuid, null);
+                }
+                entry.IsDeleted = true;
+                entry.LastSyncedAt = engine._time.GetUtcNow();
+                Save(entry);
+                return;
+            }
+
+            var localHash = _hashes[path];
+            NoteContent? content = null;
+            string remoteHash;
+            if (entry.RemoteHash is not null && entry.ImapUid == note.Uid && entry.UidValidity == note.UidValidity)
+            {
+                // 前回と同じ版。本文は読まない
+                remoteHash = entry.RemoteHash;
+            }
+            else
+            {
+                // 版が変わった、または UIDVALIDITY が変わった。本文を読んで UUID の対応のまま比べる
+                content = await Remote.GetAsync(note, cancellationToken);
+                remoteHash = TextNormalizer.Hash(content.Text);
+                entry.IsReadOnly = content.IsReadOnly;
+            }
+
+            async Task<NoteContent> GetContentAsync() => content ??= await Remote.GetAsync(note, cancellationToken);
+
+            if (entry.IsInConflict)
+            {
+                note = await ContinueConflictAsync(entry, note, file, localHash, remoteHash, GetContentAsync, cancellationToken);
+                remoteHash = entry.ConflictLocalHash is null ? localHash : remoteHash;
+                Record(entry, note, localHash, remoteHash);
+                return;
+            }
+
+            var localChanged = localHash != entry.BaseHash;
+            var remoteChanged = remoteHash != entry.BaseHash;
+            if (localChanged && !remoteChanged)
+            {
+                if (entry.IsReadOnly)
+                {
+                    Add(SyncActionKind.ReadOnlySkipped, path, entry.NoteUuid, null);
+                    engine._logger.LogWarning("読み取り専用のメモなので、ファイルの変更を反映しません: {Path} ({Uuid})", path, entry.NoteUuid);
+                }
+                else
+                {
+                    if (!dryRun)
+                    {
+                        note = await Remote.UpdateAsync(note, file.Text, cancellationToken);
+                    }
+                    entry.BaseHash = localHash;
+                    remoteHash = localHash;
+                    Add(SyncActionKind.UpdatedRemote, path, entry.NoteUuid, NoteMessage.TitleOf(file.Text));
+                }
+            }
+            else if (!localChanged && remoteChanged)
+            {
+                var remoteContent = await GetContentAsync();
+                if (!dryRun)
+                {
+                    Local.Overwrite(path, remoteContent.Text);
+                    Local.SetReadOnly(path, remoteContent.IsReadOnly);
+                }
+                localHash = remoteHash;
+                entry.BaseHash = remoteHash;
+                Add(SyncActionKind.UpdatedLocal, path, entry.NoteUuid, remoteContent.Title);
+                WarnIfReadOnly(path, remoteContent);
+            }
+            else if (localChanged && remoteChanged)
+            {
+                if (localHash == remoteHash)
+                {
+                    entry.BaseHash = localHash;
+                    Add(SyncActionKind.Merged, path, entry.NoteUuid, null);
+                }
+                else
+                {
+                    var remoteContent = await GetContentAsync();
+                    var conflictPath = WriteConflictFile(path, file.Format, remoteContent.Text);
+                    entry.ConflictLocalHash = localHash;
+                    entry.ConflictRemoteHash = remoteHash;
+                    Add(SyncActionKind.Conflict, path, entry.NoteUuid, remoteContent.Title, conflictPath);
+                    engine._logger.LogWarning("競合しました。メモの内容を {ConflictPath} に保存しました: {Path} ({Uuid})", conflictPath, path, entry.NoteUuid);
+                }
+            }
+
+            Record(entry, note, localHash, remoteHash);
+        }
+
+        /// <summary>
+        /// 競合中のメモ。ファイルが競合したときのままなら同期を止め、メモがまた変わったら競合ファイルを足す。
+        /// ファイルが保存し直されたら、その内容でメモを更新して競合を終える。
+        /// </summary>
+        private async Task<RemoteNoteInfo> ContinueConflictAsync(SyncEntry entry, RemoteNoteInfo note, LocalFile file, string localHash, string remoteHash,
+            Func<Task<NoteContent>> getContentAsync, CancellationToken cancellationToken)
+        {
+            var path = entry.RelativePath;
+            if (localHash == entry.ConflictLocalHash)
+            {
+                if (remoteHash != entry.ConflictRemoteHash)
+                {
+                    var remoteContent = await getContentAsync();
+                    var conflictPath = WriteConflictFile(path, file.Format, remoteContent.Text);
+                    entry.ConflictRemoteHash = remoteHash;
+                    Add(SyncActionKind.Conflict, path, entry.NoteUuid, remoteContent.Title, conflictPath);
+                }
+                return note;
+            }
+
+            if (entry.IsReadOnly)
+            {
+                // 読み取り専用のメモは上書きできない。競合を続け、保存し直されたファイルを新しい基準にする
+                entry.ConflictLocalHash = localHash;
+                Add(SyncActionKind.ReadOnlySkipped, path, entry.NoteUuid, null);
+                return note;
+            }
+
+            if (!dryRun)
+            {
+                note = await Remote.UpdateAsync(note, file.Text, cancellationToken);
+            }
+            entry.BaseHash = localHash;
+            entry.ConflictLocalHash = null;
+            entry.ConflictRemoteHash = null;
+            Add(SyncActionKind.ConflictResolved, path, entry.NoteUuid, NoteMessage.TitleOf(file.Text));
+            return note;
+        }
+
+        /// <summary>対応付けの無いメモからファイルを作る。同じ内容のファイルがあれば対応付けるだけにする</summary>
+        private async Task CreateLocalAsync(RemoteNoteInfo note, CancellationToken cancellationToken)
+        {
+            var content = await Remote.GetAsync(note, cancellationToken);
+            if (content.Text.Length == 0)
+            {
+                Add(SyncActionKind.EmptyNoteSkipped, null, note.Uuid, null);
+                return;
+            }
+
+            var hash = TextNormalizer.Hash(content.Text);
+            var match = _untracked.FirstOrDefault(p => _hashes[p] == hash);
+            if (match is not null)
+            {
+                _untracked.Remove(match);
+                if (!dryRun && content.IsReadOnly)
+                {
+                    Local.SetReadOnly(match, true);
+                }
+                var linked = NewEntry(note, match, hash, content.IsReadOnly);
+                Add(SyncActionKind.Linked, match, note.Uuid, content.Title);
+                WarnIfReadOnly(match, content);
+                Save(linked);
+                return;
+            }
+
+            var baseName = FileNameGenerator.FromTitle(content.Title);
+            string path;
+            if (dryRun)
+            {
+                path = FileNameGenerator.MakeUnique(baseName, Options.NewFileExtension, c => Local.Exists(c) || _plannedNames.Contains(c));
+            }
+            else
+            {
+                path = Local.CreateNew(baseName, Options.NewFileExtension, content.Text, reservedNames: _plannedNames);
+                if (content.IsReadOnly)
+                {
+                    Local.SetReadOnly(path, true);
+                }
+            }
+            _plannedNames.Add(path);
+
+            Add(SyncActionKind.CreatedLocal, path, note.Uuid, content.Title);
+            WarnIfReadOnly(path, content);
+            Save(NewEntry(note, path, hash, content.IsReadOnly));
+        }
+
+        /// <summary>対応付けの無いファイルからメモを作る。1 行目が空ならファイル名を 1 行目に入れる (開発指示書 6.4)</summary>
+        private async Task CreateRemoteAsync(string path, CancellationToken cancellationToken)
+        {
+            var file = _files[path];
+            var text = file.Text;
+            if (string.IsNullOrWhiteSpace(NoteMessage.TitleOf(text)))
+            {
+                var title = Path.GetFileNameWithoutExtension(path);
+                text = TextNormalizer.Normalize(text).Length == 0 ? title : title + "\n" + text;
+                if (!dryRun)
+                {
+                    Local.Overwrite(path, text);
+                }
+            }
+
+            var hash = TextNormalizer.Hash(text);
+            RemoteNoteInfo? note = null;
+            if (!dryRun)
+            {
+                note = await Remote.CreateAsync(text, cancellationToken);
+            }
+            Add(SyncActionKind.CreatedRemote, path, note?.Uuid, NoteMessage.TitleOf(text));
+            if (note is not null)
+            {
+                Save(NewEntry(note, path, hash, isReadOnly: false));
+            }
+        }
+
+        private string WriteConflictFile(string path, TextFileFormat format, string remoteText)
+        {
+            var baseName = FileNameGenerator.ConflictBaseName(path, engine._time.GetLocalNow());
+            var extension = Path.GetExtension(path);
+            if (dryRun)
+            {
+                var planned = FileNameGenerator.MakeUnique(baseName, extension, c => Local.Exists(c) || _plannedNames.Contains(c));
+                _plannedNames.Add(planned);
+                return planned;
+            }
+            var created = Local.CreateNew(baseName, extension, remoteText, format, _plannedNames);
+            _plannedNames.Add(created);
+            return created;
+        }
+
+        private SyncEntry NewEntry(RemoteNoteInfo note, string path, string hash, bool isReadOnly) => new()
+        {
+            NoteUuid = note.Uuid,
+            RelativePath = path,
+            ImapUid = note.Uid,
+            UidValidity = note.UidValidity,
+            BaseHash = hash,
+            LocalHash = hash,
+            RemoteHash = hash,
+            IsReadOnly = isReadOnly,
+            LastSyncedAt = engine._time.GetUtcNow(),
+        };
+
+        private void Record(SyncEntry entry, RemoteNoteInfo note, string localHash, string remoteHash)
+        {
+            entry.ImapUid = note.Uid;
+            entry.UidValidity = note.UidValidity;
+            entry.LocalHash = localHash;
+            entry.RemoteHash = remoteHash;
+            entry.LastSyncedAt = engine._time.GetUtcNow();
+            Save(entry);
+        }
+
+        private void Save(SyncEntry entry)
+        {
+            if (!dryRun)
+            {
+                engine._state.Save(entry);
+            }
+        }
+
+        private void WarnIfReadOnly(string path, NoteContent content)
+        {
+            if (content.IsReadOnly)
+            {
+                engine._logger.LogWarning("画像などを含む読み取り専用のメモです。ファイルの変更はメモに反映しません: {Path} ({Uuid} {Title})", path, content.Uuid, content.Title);
+            }
+        }
+
+        private void Add(SyncActionKind kind, string? path, string? uuid, string? title, string? detail = null)
+        {
+            Report.Actions.Add(new SyncAction(kind, path, uuid, title, detail));
+            if (kind != SyncActionKind.Error)
+            {
+                engine._logger.LogInformation("{DryRun}{Kind}: {Path} ({Uuid} {Title}) {Detail}",
+                    dryRun ? "[ドライラン] " : "", kind, path, uuid, title, detail);
+            }
+        }
+
+        /// <summary>1 件分の処理。失敗しても記録して次へ進む</summary>
+        private async Task GuardAsync(string? path, string? uuid, string? title, Func<Task> action)
+        {
+            try
+            {
+                await action();
+            }
+            catch (RemoteNoteChangedException ex)
+            {
+                Add(SyncActionKind.Deferred, path, uuid, title, ex.Message);
+            }
+            catch (IOException ex)
+            {
+                Add(SyncActionKind.Deferred, path, uuid, title, ex.Message);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Report.Actions.Add(new SyncAction(SyncActionKind.Error, path, uuid, title, ex.Message));
+                engine._logger.LogError(ex, "同期に失敗しました: {Path} ({Uuid})", path, uuid);
+            }
+        }
+    }
+}
