@@ -14,6 +14,9 @@
          Windows の RID でも復元しておく。CLI やテストからの参照では RID を引き継がないよう、RID 非依存のままにする -->
     <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
     <IsRidAgnostic>true</IsRidAgnostic>
+    <!-- 日本語のサテライト アセンブリ (ja\NoteBridge.Core.resources.dll) を、al.exe ではなくコンパイラーで作る。
+         Visual Studio の MSBuild は既定で al.exe を使い、al.exe は ARM64 を知らないため、ARM64 のパッケージが作れない (AL1012) -->
+    <GenerateSatelliteAssembliesForCore>true</GenerateSatelliteAssembliesForCore>
   </PropertyGroup>
 
   <ItemGroup>

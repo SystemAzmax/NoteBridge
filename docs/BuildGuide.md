@@ -181,6 +181,8 @@ wapproj は Visual Studio の MSBuild が必要で、`dotnet build` ではビル
   | `SelfContained` | `true` | .NET のランタイムを同梱する（ストアには .NET 10 のフレームワーク パッケージが無い） |
 
 - Core は wapproj から `RuntimeIdentifier` を付けてビルドされるため、Core の csproj に `RuntimeIdentifiers` を書いています。
+- App と Core の csproj の `GenerateSatelliteAssembliesForCore` は、日本語のサテライト アセンブリを `al.exe` ではなくコンパイラーで作るための設定です。
+  Visual Studio の MSBuild は既定で `al.exe` を使い、`al.exe` は ARM64 を知らないため、外すと ARM64 のパッケージが作れません（AL1012）。
 - `*.pubxml` は `.gitignore` で無視される設定のため、発行プロファイルは `git add -f` で追加しています。
 
 ### ストア版だけの動き

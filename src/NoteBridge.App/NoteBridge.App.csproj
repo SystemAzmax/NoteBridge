@@ -12,6 +12,9 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Platforms>x86;x64;ARM64</Platforms>
     <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
+    <!-- 日本語のサテライト アセンブリを、al.exe ではなくコンパイラーで作る。
+         Visual Studio の MSBuild は既定で al.exe を使い、al.exe は ARM64 を知らないため、ARM64 のパッケージが作れない (AL1012) -->
+    <GenerateSatelliteAssembliesForCore>true</GenerateSatelliteAssembliesForCore>
     <UseWinUI>true</UseWinUI>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
