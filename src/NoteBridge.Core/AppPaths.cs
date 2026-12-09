@@ -22,10 +22,11 @@ public static class AppPaths
     /// <summary>exe 版と CLI のデータのフォルダー (%LOCALAPPDATA%\NoteBridge)。ストア版は、はじめて起動したときにここから設定を引き継ぐ</summary>
     public static string ExeDataFolder { get; } = Path.Combine(LocalAppData, "NoteBridge");
 
-    /// <summary>設定・状態 DB・ログを置くフォルダー</summary>
-    public static string DataFolder { get; } = PackageFamilyName is { } family
-        ? Path.Combine(LocalAppData, "Packages", family, "LocalState")
-        : ExeDataFolder;
+    /// <summary>設定・状態 DB・ログを置くフォルダー (見本モードでは、見本のフォルダーの中)</summary>
+    public static string DataFolder { get; } = SampleMode.DataFolder
+        ?? (PackageFamilyName is { } family
+            ? Path.Combine(LocalAppData, "Packages", family, "LocalState")
+            : ExeDataFolder);
 
     public static string SettingsFile => Path.Combine(DataFolder, SettingsFileName);
 

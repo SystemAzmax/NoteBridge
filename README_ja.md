@@ -32,6 +32,7 @@ iPhone のメモを Gmail アカウントの「メモ」に保存し、Gmail の
 | `tests/NoteBridge.App.Tests` | トレイアプリの単体テスト (画面を出さずに確かめられる `Services` だけ) |
 | `tools/notices` | ライセンス表示 (`ThirdPartyNotices.txt`) を作るスクリプト |
 | `tools/icon` | exe のアイコンとストア版のパッケージ画像を作るスクリプトと元画像 |
+| `tools/StoreScreenshots` | ストア登録情報のスクリーンショットを作るスクリプト (`docs/BuildGuide.md`) |
 
 ## ビルドとテスト
 

@@ -226,4 +226,43 @@ msbuild src\NoteBridge.Package\NoteBridge.Package.wapproj -restore -p:Configurat
    設定は wapproj に保存済みです（`AppxBundlePlatforms`、`GenerateTestArtifacts`、`AppxAutoIncrementPackageRevision`）。
 3. Windows アプリ認定キットで検証し、Partner Center に提出します。手順は StoreReleaseKit の `NewAppGuide.md` にあります。
    `runFullTrust` は制限付きの権限なので、申請の「申請オプション」で使う理由（タスクトレイに常駐し、利用者が選んだフォルダーのファイルを同期するデスクトップ アプリのため）を書きます。
+   ストア登録情報のスクリーンショットは、次の節の手順で作ります。
 
+
+## ストア登録情報のスクリーンショット
+
+Partner Center のストア登録情報に載せるスクリーンショット（1920 × 1080 の PNG、日本語と英語で 4 枚ずつ）は、
+`tools\StoreScreenshots\make-screenshots.cs` で作ります。
+Debug でビルドしたアプリ（exe 版）を見本モードで起動し、
+このスクリプトが描いた背景と説明文の上に、本物のウィンドウとタスクトレイのメニューを重ねて画面ごと撮ります。
+
+リポジトリのフォルダーで、次を実行します。
+
+```powershell
+dotnet build src/NoteBridge.App -p:Platform=x64
+dotnet run tools/StoreScreenshots/make-screenshots.cs
+```
+
+`artifacts\store-screenshots\ja-JP` と `en-US` に、次の 4 枚が作られます（`artifacts` はコミットしません）。
+日本語の登録情報には `ja-JP`、英語の登録情報には `en-US` の画像を、番号の順に上げます。
+
+| ファイル | 写っているもの |
+| --- | --- |
+| `01-tray-menu.png` | 同期のしくみの図（Windows ⇄ Gmail ⇄ iPhone）と、同期が済んだところのタスクトレイのメニュー |
+| `02-first-sync.png` | 初回の同期の画面（2 組のフォルダーで、作るファイル・作るメモ・対応付けるもの） |
+| `03-settings-folders.png` | 設定画面の同期するフォルダーの組（2 組目は選んだファイルだけを同期） |
+| `04-settings-files.png` | 設定画面のファイルの形式（文字コード、改行、上書きする前のファイルを残す世代数）と動き |
+
+- **見本モード**: Debug ビルドのアプリは、環境変数 `NOTEBRIDGE_SAMPLE` に見本のフォルダーを指定すると、見本モードになります（`src\NoteBridge.Core\Services\SampleMode.cs`）。
+  - 設定・状態 DB・ログは、見本のフォルダーの `data` に置きます。本物の設定（`%LOCALAPPDATA%\NoteBridge` やストア版の LocalState）と資格情報マネージャーには触れません。
+  - Gmail には接続しません。見本のフォルダーの `notes.json` のメモを、メモリー上のメモの置き場所として使います（`SampleNoteStore`）。アプリパスワードは確かめず、設定画面では保存済みと表示します。
+  - Release ビルド（ストア版）には入りません。
+- スクリプトは、見本のフォルダーを `%TEMP%\NoteBridge.store-screenshots` に、同期するフォルダーを `C:\Notes` の下に作り、撮り終わったら消します。
+  画面に個人の名前を含むパスが写らないように、`C:\Notes` にしています。`C:\Notes` がすでにあるときは、何もせずに終わります。
+  アドレスは、ほかの文書と同じく `xxxx@gmail.com` にしています。
+- 撮っている間（1 言語あたり 30 秒ほど）は、メインのモニターの右下 1920 × 1080 に背景のウィンドウが最前面で出て、
+  マウスのカーソルが動きます。撮り終わるまで、マウスとキーボードに触らないでください。
+- メインのモニターは 1920 × 1080 以上で、拡大率が 100% であることを想定しています。
+- 撮る前にメモブリッジ（exe 版もストア版も）を終了しておきます。動いていると、スクリプトは何もせずに終わります。
+- 日本語の Windows で撮ると、パスの `\` は英語の画面でも `¥` で表示されます（Windows の日本語のフォントの表示によるもので、英語の Windows では `\` になります）。
+- 画面の見た目や文言を変えたときは、作り直してストアの画像も差し替えます。

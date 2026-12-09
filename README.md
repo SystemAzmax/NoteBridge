@@ -30,6 +30,7 @@ The tray app's screens are in English or Japanese (by default, Japanese if the W
 | `tests/NoteBridge.App.Tests` | Unit tests for the app (only the `Services` that can be tested without showing a window) |
 | `tools/notices` | Script that generates the license notices (`ThirdPartyNotices.txt`) |
 | `tools/icon` | Scripts and source image for the exe icon and the Store package images |
+| `tools/StoreScreenshots` | Script that creates the screenshots for the Store listing (`docs/BuildGuide.md`) |
 
 ## Build and Test
 

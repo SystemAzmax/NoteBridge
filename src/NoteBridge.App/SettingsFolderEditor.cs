@@ -64,6 +64,7 @@ internal sealed class SettingsFolderEditor
             Text = folder.ImapFolder,
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
+        ShowTextWhenLoaded(_imapFolderBox);
         // iPhone のメモアプリでは Gmail の下にフォルダーを作れないので、ここで作れるようにする
         var createImapFolder = new Button { Content = Strings.SettingsCreateImapFolder, VerticalAlignment = VerticalAlignment.Bottom };
         createImapFolder.Click += (_, _) => CreateImapFolderRequested?.Invoke(this);
@@ -204,6 +205,24 @@ internal sealed class SettingsFolderEditor
         {
             _localFolderBox.Text = folder.Path;
         }
+    }
+
+    /// <summary>
+    /// 入力もできる ComboBox (IsEditable) は、画面に出る前に Text を設定しても、入力欄に出ないことがある。
+    /// 画面に出たときに、設定してある Text を入れ直す (設定画面の文字コードの欄でも使う)
+    /// </summary>
+    internal static void ShowTextWhenLoaded(ComboBox box)
+    {
+        box.Loaded += (_, _) =>
+        {
+            var text = box.Text;
+            if (!string.IsNullOrEmpty(text))
+            {
+                // 同じ値を入れても変わったことにならないので、いったん空にする
+                box.Text = "";
+                box.Text = text;
+            }
+        };
     }
 
     private static T Resource<T>(string key) => (T)Application.Current.Resources[key];

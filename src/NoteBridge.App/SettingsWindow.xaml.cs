@@ -53,6 +53,7 @@ public sealed partial class SettingsWindow : Window
         ExtensionsBox.LostFocus += (_, _) => _folderEditors.ForEach(editor => editor.RefreshFiles());
         NewFileExtensionBox.Text = _original.NewFileExtension;
         EncodingBox.Text = _original.NewFileEncoding;
+        SettingsFolderEditor.ShowTextWhenLoaded(EncodingBox);
         NewLineBox.SelectedItem = _original.NewFileNewLine.Trim().ToUpperInvariant() == "LF" ? "LF" : "CRLF";
         HistoryBox.Value = _original.HistoryGenerations;
         PropagateDeletesBox.IsChecked = _original.PropagateLocalDeletes;
@@ -93,7 +94,9 @@ public sealed partial class SettingsWindow : Window
 
     private void UpdatePasswordHint()
     {
-        var stored = UserName.Length > 0 && WindowsCredentialStore.Read(WindowsCredentialStore.ImapTargetName(ImapFor(UserName))) is not null;
+        // 見本モード (スクリーンショット用) は、アプリパスワードを使わないので、保存済みとして見せる
+        var stored = UserName.Length > 0
+            && (SampleMode.IsEnabled || WindowsCredentialStore.Read(WindowsCredentialStore.ImapTargetName(ImapFor(UserName))) is not null);
         PasswordHint.Text = stored
             ? Strings.SettingsPasswordHintStored
             : Strings.SettingsPasswordHintNew;

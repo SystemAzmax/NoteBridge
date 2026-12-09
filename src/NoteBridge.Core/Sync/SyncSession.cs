@@ -4,6 +4,7 @@ using NoteBridge.Core.Credentials;
 using NoteBridge.Core.Local;
 using NoteBridge.Core.Notes;
 using NoteBridge.Core.Resources;
+using NoteBridge.Core.Services;
 using NoteBridge.Core.State;
 
 namespace NoteBridge.Core.Sync;
@@ -125,20 +126,29 @@ public sealed class SyncSession : IDisposable
                 SyncStateFiles.MigrateLegacy(legacyStateDatabase, stateFolder, targets, logger);
             }
 
-            var targetName = WindowsCredentialStore.ImapTargetName(settings.Imap);
-            if (WindowsCredentialStore.Read(targetName) is null)
+            Func<string> password;
+            if (SampleMode.IsEnabled)
             {
-                throw new SyncSessionException(SyncSessionError.PasswordMissing, string.Format(Strings.SessionPasswordMissing, settings.Imap.UserName));
+                // 見本モードは Gmail に接続しないので、アプリパスワードは要らない
+                password = () => "";
             }
-            string Password() => WindowsCredentialStore.Read(targetName)
-                ?? throw new InvalidOperationException(Strings.SessionPasswordNotInCredentialManager);
-            provider = new ImapClientProvider(settings.Imap, Password);
+            else
+            {
+                var targetName = WindowsCredentialStore.ImapTargetName(settings.Imap);
+                if (WindowsCredentialStore.Read(targetName) is null)
+                {
+                    throw new SyncSessionException(SyncSessionError.PasswordMissing, string.Format(Strings.SessionPasswordMissing, settings.Imap.UserName));
+                }
+                password = () => WindowsCredentialStore.Read(targetName)
+                    ?? throw new InvalidOperationException(Strings.SessionPasswordNotInCredentialManager);
+            }
+            provider = new ImapClientProvider(settings.Imap, password);
 
             for (var i = 0; i < settings.Folders.Count; i++)
             {
                 folders.Add(OpenFolder(settings, settings.Folders[i], targets[i], stateFolder, provider, logger));
             }
-            return new SyncSession(settings, syncLock, Password, provider, folders);
+            return new SyncSession(settings, syncLock, password, provider, folders);
         }
         catch
         {
@@ -168,7 +178,9 @@ public sealed class SyncSession : IDisposable
             }
             var isFirstSync = savedTarget is null && state.GetAll().Count == 0;
 
-            var store = new ImapNoteStore(provider, folder.ImapFolder.Trim(), settings.Imap.UserName, logger);
+            var store = SampleMode.IsEnabled
+                ? SampleMode.CreateStore(folder.ImapFolder.Trim())
+                : new ImapNoteStore(provider, folder.ImapFolder.Trim(), settings.Imap.UserName, logger);
             var local = new LocalFolderStore(folder.LocalFolder, settings.Extensions,
                 TextFileFormat.ForNewFile(settings.NewFileEncoding, settings.NewFileNewLine), settings.HistoryGenerations,
                 selectedFiles: folder.SelectedFiles);
@@ -194,7 +206,8 @@ public sealed class SyncSession : IDisposable
         foreach (var folder in folders ?? Folders)
         {
             // IDLE は同期とは別の接続で待つ (IDLE の間はその接続でほかのコマンドを送れないため)
-            var remoteWatcher = Settings.UseImapIdle
+            // 見本モードは Gmail に接続しないので、IDLE も使わない
+            var remoteWatcher = Settings.UseImapIdle && !SampleMode.IsEnabled
                 ? new ImapIdleWatcher(ct => ImapConnection.ConnectAsync(Settings.Imap, _password(), ct), folder.Folder.ImapFolder.Trim(), logger)
                 : null;
             var serviceFolder = new SyncServiceFolder(folder.Name, folder.Engine, folder.Local, remoteWatcher);
