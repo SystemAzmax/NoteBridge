@@ -65,6 +65,9 @@
   <ItemGroup>
     <!-- パッケージ画像。作り直し方は docs/BuildGuide.md の「アイコンの作り直し」 -->
     <Content Include="Images\*.png" />
+    <!-- ストアとの関連付け (Visual Studio の「アプリケーションをストアと関連付ける」で作られる)。
+         ファイルは .gitignore の対象だが、この項目が無いと、パッケージの作成でストアのアプリ名との関連付けが外れる。消さない -->
+    <None Include="Package.StoreAssociation.xml" />
   </ItemGroup>
   <ItemGroup>
     <!-- マニフェストの表示名と説明（ms-resource:）の言語ごとの文字列 -->
