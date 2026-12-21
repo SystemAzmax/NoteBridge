@@ -440,7 +440,12 @@ public partial class App : Application
     /// </summary>
     private void ApplyMenuTheme()
     {
+        // 既定のスタイル (テンプレート) を引き継ぎ、テーマだけを変える
         var style = new Style(typeof(MenuFlyoutPresenter));
+        if (Resources.TryGetValue("DefaultMenuFlyoutPresenterStyle", out var baseStyle) && baseStyle is Style based)
+        {
+            style.BasedOn = based;
+        }
         style.Setters.Add(new Setter(FrameworkElement.RequestedThemeProperty, Theme switch
         {
             AppTheme.Light => ElementTheme.Light,

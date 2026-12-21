@@ -57,17 +57,23 @@ internal static class AppAppearanceApplier
         var resourceLanguage = AppAppearance.ResourceLanguage(
             language,
             GetWindowsCulture());
-        try
+        // パッケージなし (Visual Studio からの exe 版の起動) では指定しない。
+        // パッケージ ID が無いと、XAML のリソースの読み込みで例外 (0xC000027B) になって落ちる。
+        // アプリの文字は resx で、言語は下の Strings.Culture で決めるため、指定しなくても画面の言語は変わる
+        if (NoteBridge.Core.AppPaths.IsPackaged)
         {
-            // WinAppSDK の Microsoft.Windows.Globalization ではなく、
-            // Windows.Globalization のほうを毎回指定する（前の起動の値が残るため）
-            Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride =
-                resourceLanguage;
-        }
-        catch (Exception ex)
-        {
-            // 指定できなくても、Windows の言語の設定で選ばれた言語で表示を続ける
-            LogError("画面の言語の指定", ex);
+            try
+            {
+                // WinAppSDK の Microsoft.Windows.Globalization ではなく、
+                // Windows.Globalization のほうを毎回指定する（前の起動の値が残るため）
+                Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride =
+                    resourceLanguage;
+            }
+            catch (Exception ex)
+            {
+                // 指定できなくても、Windows の言語の設定で選ばれた言語で表示を続ける
+                LogError("画面の言語の指定", ex);
+            }
         }
 
         // Core の Strings.Culture と CurrentUICulture を指定し、App の Strings にも同じ言語を指定する
