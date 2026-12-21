@@ -495,7 +495,7 @@ public partial class App : Application
     {
         if (_controller.IsConfirmingFirstSync)
         {
-            // 確認画面の答えを待っている間は、同期を止められない
+            // 初回の同期を確かめている間 (ドライランの最中と、確認画面の答えを待っている間) は、同期を止められない
             return Strings.RestartBusyFirstSync;
         }
         _logger.LogInformation("表示の言語を切り替えるため、起動し直します");

@@ -320,7 +320,9 @@ public sealed class SyncEngine
                     if (Local.Read(path) is not { } current || TextNormalizer.Hash(current.Text) != localHash)
                     {
                         Add(SyncActionKind.Deferred, path, entry.NoteUuid, null, Strings.SyncDetailChangedDuringSync);
-                        // 見つかった回数の数え直しなどは残す (ハッシュは変えず、次の同期で比べ直す)
+                        // 見つかった回数の数え直しなどは残す (ハッシュは変えず、次の同期で比べ直す)。
+                        // 読み取り専用かは元に戻す (次の同期で、読み取り専用になったことを知らせるため)
+                        entry.IsReadOnly = wasReadOnly;
                         Save(entry);
                         return;
                     }

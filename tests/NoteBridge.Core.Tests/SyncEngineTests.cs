@@ -401,6 +401,27 @@ public sealed class SyncEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task 上書きを見送ったときは読み取り専用にならず_次の同期で読み取り専用になったことを知らせる()
+    {
+        WriteLocal("a.txt", "a");
+        await SyncAsync();
+        var uuid = UuidOf("a.txt");
+        _remote.SimulateEdit(uuid, "a\n画像を足した", readOnly: true);
+        _remote.BeforeGet = () => WriteLocal("a.txt", "a\r\nファイルで変えた");
+
+        var deferred = await SyncAsync();
+        _remote.BeforeGet = null;
+
+        deferred.Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Deferred);
+        _state.GetAll().Single().IsReadOnly.Should().BeFalse();
+        // ファイルを元に戻すと、次の同期でメモの内容で上書きし、読み取り専用になったことを知らせる
+        WriteLocal("a.txt", "a");
+        var next = await SyncAsync();
+        next.Actions.Should().Contain(a => a.Kind == SyncActionKind.UpdatedLocal);
+        next.Actions.Should().Contain(a => a.Kind == SyncActionKind.ReadOnlyDetected);
+    }
+
+    [Fact]
     public async Task 一度見当たらなくても次に見つかれば削除しない()
     {
         WriteLocal("a.txt", "a");

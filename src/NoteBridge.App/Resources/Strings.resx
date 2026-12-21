@@ -431,6 +431,6 @@ Details: {1}</value>
     <comment>{0} は起動し直せなかった理由 (AppRestartFailureReason)</comment>
   </data>
   <data name="RestartBusyFirstSync" xml:space="preserve">
-    <value>You can't restart while the first sync is waiting for your confirmation. Make a choice in the confirmation window, and then try again.</value>
+    <value>You can't restart while the first sync is being checked. When the confirmation window appears, make a choice, and then try again.</value>
   </data>
 </root>

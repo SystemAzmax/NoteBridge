@@ -420,6 +420,6 @@ URL: {0}
     <value>再起動できませんでした（{0}）。アプリを閉じて、もう一度開いてください。</value>
   </data>
   <data name="RestartBusyFirstSync" xml:space="preserve">
-    <value>初回の同期の確認中は、再起動できません。確認の画面で選んでから、もう一度お試しください。</value>
+    <value>初回の同期の内容を確かめている間は、再起動できません。確認の画面が出たら選んでから、もう一度お試しください。</value>
   </data>
 </root>
