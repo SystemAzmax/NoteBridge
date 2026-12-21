@@ -488,7 +488,8 @@ public partial class App : Application
 
     /// <summary>
     /// アプリを起動し直す (表示の言語を切り替えるため)。同期を止め、多重起動の防止を解いてから起動し直す。
-    /// 起動し直せなかったら、元どおりに同期を始め直し、理由を返す
+    /// 起動し直せなかったら、元どおりに同期を始め直し、理由を含む知らせを返す。
+    /// 初回の同期を確かめている間は、起動し直さずに断り、その知らせを返す
     /// </summary>
     private async Task<string?> RestartAsync()
     {
@@ -523,7 +524,7 @@ public partial class App : Application
         CreateTrayIcon();
         ApplyThemeSetting();
         _ = StartSyncAsync();
-        return reason;
+        return string.Format(Strings.RestartFailed, reason);
     }
 
     private void OpenSyncFolder(string? folder)

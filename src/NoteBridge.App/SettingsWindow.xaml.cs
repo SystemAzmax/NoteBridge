@@ -85,7 +85,7 @@ public sealed partial class SettingsWindow : Window
 
     /// <summary>
     /// 設定を保存したあと、アプリを起動し直してほしい (表示の言語を切り替えるため)。
-    /// 起動し直せたら戻らない。戻ったら、起動し直せなかった理由を返す
+    /// 起動し直せたら戻らない。戻ったら、画面に出す知らせ (断った理由か、起動し直せなかった理由を含む文) を返す
     /// </summary>
     internal event Func<Task<string?>>? RestartRequested;
 
@@ -439,9 +439,9 @@ public sealed partial class SettingsWindow : Window
         SetBusy(true);
         try
         {
-            if (await RestartRequested() is { } reason)
+            if (await RestartRequested() is { } message)
             {
-                ShowMessage(InfoBarSeverity.Error, string.Format(Strings.RestartFailed, reason));
+                ShowMessage(InfoBarSeverity.Warning, message);
             }
         }
         finally

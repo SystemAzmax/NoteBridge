@@ -381,6 +381,26 @@ public sealed class SyncEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task 上書きを見送ったときも_メモが見つかったことは状態に残す()
+    {
+        WriteLocal("a.txt", "a");
+        await SyncAsync();
+        var uuid = UuidOf("a.txt");
+        _remote.Hide(uuid);
+        await SyncAsync();
+        _state.GetAll().Single().MissingCount.Should().Be(1);
+
+        _remote.Unhide(uuid);
+        _remote.SimulateEdit(uuid, "a\nメモで変えた");
+        _remote.BeforeGet = () => WriteLocal("a.txt", "a\r\nファイルで変えた");
+        var report = await SyncAsync();
+        _remote.BeforeGet = null;
+
+        report.Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Deferred);
+        _state.GetAll().Single().MissingCount.Should().Be(0);
+    }
+
+    [Fact]
     public async Task 一度見当たらなくても次に見つかれば削除しない()
     {
         WriteLocal("a.txt", "a");

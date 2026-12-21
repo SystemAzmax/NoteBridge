@@ -320,6 +320,8 @@ public sealed class SyncEngine
                     if (Local.Read(path) is not { } current || TextNormalizer.Hash(current.Text) != localHash)
                     {
                         Add(SyncActionKind.Deferred, path, entry.NoteUuid, null, Strings.SyncDetailChangedDuringSync);
+                        // 見つかった回数の数え直しなどは残す (ハッシュは変えず、次の同期で比べ直す)
+                        Save(entry);
                         return;
                     }
                     Local.Overwrite(path, remoteContent.Text);
