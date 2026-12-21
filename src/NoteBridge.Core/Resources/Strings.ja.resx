@@ -254,4 +254,13 @@
   <data name="SessionPasswordNotInCredentialManager" xml:space="preserve">
     <value>アプリパスワードが資格情報マネージャーにありません。</value>
   </data>
+  <data name="SyncDetailAllNotesMissing" xml:space="preserve">
+    <value>対応付けのあるメモが 1 件も見つかりません。一時的なことかもしれないので、ファイルは消さずに待ちます</value>
+  </data>
+  <data name="SyncDetailMissingKeptChanged" xml:space="preserve">
+    <value>ファイルを変えていたので消さず、ファイルから新しいメモを作ります</value>
+  </data>
+  <data name="SyncDetailChangedDuringSync" xml:space="preserve">
+    <value>同期の途中でファイルが保存されたので、次の同期で比べ直します</value>
+  </data>
 </root>

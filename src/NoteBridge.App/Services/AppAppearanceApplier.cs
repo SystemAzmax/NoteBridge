@@ -54,9 +54,7 @@ internal static class AppAppearanceApplier
     /// </param>
     public static void ApplyLanguage(string? language)
     {
-        var resourceLanguage = AppAppearance.ResourceLanguage(
-            language,
-            GetWindowsCulture());
+        var resourceLanguage = ResourceLanguage(language);
         // パッケージなし (Visual Studio からの exe 版の起動) では指定しない。
         // パッケージ ID が無いと、XAML のリソースの読み込みで例外 (0xC000027B) になって落ちる。
         // アプリの文字は resx で、言語は下の Strings.Culture で決めるため、指定しなくても画面の言語は変わる
@@ -80,6 +78,14 @@ internal static class AppAppearanceApplier
         // （非同期の処理の中でも同じ言語になるよう、Strings.Culture に指定する）
         Strings.Culture = AppLanguage.Apply(AppLanguage.FromLanguageTag(resourceLanguage));
     }
+
+    /// <summary>
+    /// 画面の文字に実際に使う言語を返します（Windows に合わせるときは、Windows の表示言語から決めます）。
+    /// </summary>
+    /// <param name="language">選んだ言語。Windows に合わせるときは <c>null</c>。</param>
+    /// <returns>言語タグ（ja-JP か en-US）。</returns>
+    public static string ResourceLanguage(string? language) =>
+        AppAppearance.ResourceLanguage(language, GetWindowsCulture());
 
     /// <summary>
     /// テーマを、ウィンドウの中身とタイトルバーに反映します。

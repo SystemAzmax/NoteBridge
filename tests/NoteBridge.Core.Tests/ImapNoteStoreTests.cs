@@ -10,7 +10,7 @@ using Xunit.Abstractions;
 namespace NoteBridge.Core.Tests;
 
 /// <summary>
-/// 実際の Gmail の IMAP に接続する手動テスト (フェーズ 1)。普段のテストでは除く (--filter "Category!=Imap")。
+/// 実際の Gmail の IMAP に接続する手動テスト (フェーズ 1)。環境変数 NOTEBRIDGE_TEST_IMAP=1 のときだけ動く (<see cref="ImapFactAttribute"/>)。
 /// 書き込むのはテスト専用フォルダー Notes/NoteBridgeTest だけ。
 /// アドレスは環境変数 NOTEBRIDGE_TEST_USER か settings.json の Imap.UserName、
 /// アプリパスワードは資格情報マネージャー (notebridge credential set で保存したもの) から読む。
@@ -24,7 +24,7 @@ public sealed class ImapNoteStoreTests(ITestOutputHelper output)
     /// <summary>iPhone で表示を確かめるための内容 (日本語、空行、記号、空白、タブ、絵文字)</summary>
     private const string SampleBody = "2行目\n\n4行目 (3 行目は空行)\n記号 < > & \" ' と &amp;\n  行頭の空白 2 つ と  続く空白\n\tタブ\n絵文字 😀👨‍👩‍👧";
 
-    [Fact]
+    [ImapFact]
     public async Task メモを作って読み戻し_更新すると古い版がゴミ箱へ移る()
     {
         var (client, store) = await ConnectAsync();
@@ -64,7 +64,7 @@ public sealed class ImapNoteStoreTests(ITestOutputHelper output)
         await client.DisconnectAsync(true);
     }
 
-    [Fact]
+    [ImapFact]
     public async Task 一覧のあとに追加された版があれば_追加の直後でも上書きしない()
     {
         // Gmail の SEARCH は追加の直後のメッセージを拾わないことがある (フェーズ 2 の実機確認で、iPhone の版を見落とした)
@@ -88,7 +88,7 @@ public sealed class ImapNoteStoreTests(ITestOutputHelper output)
         await client.DisconnectAsync(true);
     }
 
-    [Fact]
+    [ImapFact]
     public async Task 別の接続で追加された版も_更新の直前に見つけて上書きしない()
     {
         // iPhone は別の接続で版を追加する。フォルダーを開いたままの接続から、それが見えるかを確かめる
@@ -114,7 +114,7 @@ public sealed class ImapNoteStoreTests(ITestOutputHelper output)
         await iPhoneClient.DisconnectAsync(true);
     }
 
-    [Fact]
+    [ImapFact]
     public async Task 別の接続でメモを追加すると_IMAP_IDLEで変化の知らせを受け取る()
     {
         // iPhone が版を足したことを、IDLE で待っている接続が知らされるかを確かめる (フェーズ 4)
@@ -148,7 +148,7 @@ public sealed class ImapNoteStoreTests(ITestOutputHelper output)
         completed.Should().Be(changed.Task, "別の接続で追加したメッセージは、IDLE で知らされる");
     }
 
-    [Fact]
+    [ImapFact]
     public async Task フォルダーのメモをすべて読み戻して表示する()
     {
         var (client, store) = await ConnectAsync();

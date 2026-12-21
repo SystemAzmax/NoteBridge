@@ -69,4 +69,17 @@ public class AppearanceSettingsStoreTests
 
         SettingsStore.Load(path).Theme.Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task 設定ファイルが壊れていると_例外を投げる()
+    {
+        // 起動時は AppAppearanceApplier.Load がこの例外を受け止め、どちらも Windows に合わせる
+        using var temp = new TempFolder();
+        var path = temp.File("settings.json");
+        File.WriteAllText(path, "{ 壊れた");
+        var store = new AppearanceSettingsStore(path);
+
+        await FluentActions.Awaiting(store.GetThemeAsync).Should().ThrowAsync<System.Text.Json.JsonException>();
+        await FluentActions.Awaiting(store.GetDisplayLanguageAsync).Should().ThrowAsync<System.Text.Json.JsonException>();
+    }
 }

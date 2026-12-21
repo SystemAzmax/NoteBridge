@@ -39,17 +39,18 @@ Requires the .NET 10 SDK.
 ```powershell
 dotnet build src/NoteBridge.Cli
 dotnet build src/NoteBridge.App -p:Platform=x64
-dotnet test tests/NoteBridge.Core.Tests --filter "Category!=Imap"
+dotnet test tests/NoteBridge.Core.Tests
 dotnet test tests/NoteBridge.App.Tests -p:Platform=x64
 ```
 
 - The solution (`NoteBridge.slnx`) contains the Store package project (`src/NoteBridge.Package`), which only Visual Studio's MSBuild can build, so build each project separately with `dotnet`. In Visual Studio, you can build the whole solution
 - The app (`NoteBridge.App`) and its tests are built for x64 when the solution platform is Any CPU
-- Tests that connect to a real IMAP server are marked with `[Trait("Category", "Imap")]`. Prepare a test-only IMAP folder and run them manually (`--filter "Category=Imap"`)
+- Tests that connect to a real IMAP server are marked with `[ImapFact]` and `[Trait("Category", "Imap")]`. They are skipped unless the environment variable `NOTEBRIDGE_TEST_IMAP` is `1`. Create the test-only IMAP folder `Notes/NoteBridgeTest` in Gmail, and then run them manually
   - They write only to the test-only folder `Notes/NoteBridgeTest`
   - The address comes from the environment variable `NOTEBRIDGE_TEST_USER` (or `Imap.UserName` in settings.json), and the app password comes from Credential Manager
 
   ```powershell
+  $env:NOTEBRIDGE_TEST_IMAP = "1"
   $env:NOTEBRIDGE_TEST_USER = "xxxx@gmail.com"
   dotnet test tests/NoteBridge.Core.Tests --filter "Category=Imap" --logger "console;verbosity=detailed"
   ```

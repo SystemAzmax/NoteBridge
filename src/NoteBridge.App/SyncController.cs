@@ -59,6 +59,12 @@ internal sealed class SyncController(ILogger logger)
     public bool HasSkippedFirstSync { get; private set; }
 
     /// <summary>
+    /// 初回の同期の確認画面の答えを待っている。この間は <see cref="StopAsync"/> が答えを待ち続けるため、
+    /// アプリの再起動などは断る
+    /// </summary>
+    public bool IsConfirmingFirstSync { get; private set; }
+
+    /// <summary>
     /// 設定を読み直して同期を始める (動いていれば止めてから始め直す)。
     /// 初回の同期がまだの組は、ドライランの結果を <paramref name="confirmFirstSync"/> で見せて確認を取る (開発指示書 7 章)。
     /// 取りやめたら、その組を外して、ほかの組の同期を続ける。
@@ -96,7 +102,17 @@ internal sealed class SyncController(ILogger logger)
                     {
                         plans.Add(new FirstSyncPlan(folder.Name, await Task.Run(() => folder.Engine.SyncOnceAsync(dryRun: true))));
                     }
-                    if (await confirmFirstSync(plans))
+                    bool confirmed;
+                    IsConfirmingFirstSync = true;
+                    try
+                    {
+                        confirmed = await confirmFirstSync(plans);
+                    }
+                    finally
+                    {
+                        IsConfirmingFirstSync = false;
+                    }
+                    if (confirmed)
                     {
                         SetStatus(SyncStatus.Syncing, Strings.StatusFirstSyncRunning);
                         foreach (var folder in first)

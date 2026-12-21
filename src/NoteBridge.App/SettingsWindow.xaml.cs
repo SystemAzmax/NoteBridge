@@ -70,6 +70,7 @@ public sealed partial class SettingsWindow : Window
         LanguageBox.Items.Add(AppAppearance.ENGLISH_NAME);
         LanguageBox.SelectedIndex = AppAppearance.LanguageIndex(AppLanguage.ToLanguageTag(_original.Language));
         UpdateRestartInfo();
+        Closed += (_, _) => _closed = true;
         UserNameBox.TextChanged += (_, _) => UpdatePasswordHint();
         UpdatePasswordHint();
 
@@ -87,6 +88,12 @@ public sealed partial class SettingsWindow : Window
     /// 起動し直せたら戻らない。戻ったら、起動し直せなかった理由を返す
     /// </summary>
     internal event Func<Task<string?>>? RestartRequested;
+
+    /// <summary>今アプリを起動し直せるか (初回の同期の確認画面の答えを待っている間は、起動し直せない)</summary>
+    internal Func<bool>? CanRestart { get; set; }
+
+    /// <summary>画面を閉じた。接続テストなどを待つ間に閉じたら、あとから画面を触らない</summary>
+    private bool _closed;
 
     /// <summary>選んでいるテーマ</summary>
     private AppTheme SelectedTheme => ThemeBox.SelectedIndex is >= 0 and <= (int)AppTheme.Dark ? (AppTheme)ThemeBox.SelectedIndex : AppTheme.System;
@@ -186,6 +193,10 @@ public sealed partial class SettingsWindow : Window
             using var client = await ImapConnection.ConnectAsync(imap, password);
             var folders = await ImapFolders.ListNoteFoldersAsync(client);
             await client.DisconnectAsync(quit: true);
+            if (_closed)
+            {
+                return;
+            }
             _imapFolders = folders;
             _folderEditors.ForEach(editor => editor.SetImapFolders(folders));
             ShowMessage(InfoBarSeverity.Success, folders.Count > 0
@@ -235,6 +246,10 @@ public sealed partial class SettingsWindow : Window
             if (created.Created)
             {
                 _logger.LogInformation("メモのフォルダーを作りました: {Folder}", created.FullName);
+            }
+            if (_closed)
+            {
+                return;
             }
             // 作ったばかりのフォルダーが一覧にまだ出ないことがあるので、足しておく
             _imapFolders = folders.Contains(created.FullName) ? folders : [.. folders.Append(created.FullName).Order(StringComparer.Ordinal)];
@@ -374,9 +389,13 @@ public sealed partial class SettingsWindow : Window
 
     private void OnLanguageSelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateRestartInfo();
 
-    /// <summary>起動したときと違う言語を選んでいたら、起動し直すと切り替わることを知らせる。元に戻したら消す</summary>
+    /// <summary>
+    /// 起動したときと違う言語になる選び方なら、起動し直すと切り替わることを知らせる。元に戻したら消す。
+    /// 日本語の Windows で「Windows の設定に合わせる」から「日本語」にするなど、表示が変わらない選び方では知らせない
+    /// </summary>
     private void UpdateRestartInfo() =>
-        RestartInfo.IsOpen = SelectedLanguage != App.StartupAppearance.Language;
+        RestartInfo.IsOpen = AppAppearanceApplier.ResourceLanguage(SelectedLanguage)
+            != AppAppearanceApplier.ResourceLanguage(App.StartupAppearance.Language);
 
     /// <summary>
     /// 「今すぐ再起動」。入力を失わないよう、確かめてから設定を保存し、アプリを起動し直す。
@@ -384,6 +403,11 @@ public sealed partial class SettingsWindow : Window
     /// </summary>
     private async void OnRestartClick(object sender, RoutedEventArgs e)
     {
+        if (CanRestart?.Invoke() == false)
+        {
+            ShowMessage(InfoBarSeverity.Warning, Strings.RestartBusyFirstSync);
+            return;
+        }
         var dialog = new ContentDialog
         {
             Title = Strings.RestartDialogTitle,
@@ -407,7 +431,8 @@ public sealed partial class SettingsWindow : Window
             return;
         }
 
-        if (await SaveAsync(notify: false) is not { Saved: true } || RestartRequested is null)
+        // 保存できなかったときと、知らせ (Windows の起動時に開始できなかった) を出したときは、起動し直さない
+        if (await SaveAsync(notify: false) is not { Saved: true, Warning: null } || RestartRequested is null || _closed)
         {
             return;
         }
@@ -585,6 +610,10 @@ public sealed partial class SettingsWindow : Window
 
     private void SetBusy(bool busy)
     {
+        if (_closed)
+        {
+            return;
+        }
         TestProgress.IsActive = busy;
         TestButton.IsEnabled = !busy;
         SaveButton.IsEnabled = !busy;
@@ -593,6 +622,10 @@ public sealed partial class SettingsWindow : Window
 
     private void ShowMessage(InfoBarSeverity severity, string text)
     {
+        if (_closed)
+        {
+            return;
+        }
         Message.Severity = severity;
         Message.Message = text;
         Message.IsOpen = true;

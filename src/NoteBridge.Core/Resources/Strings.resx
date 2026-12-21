@@ -257,4 +257,13 @@
   <data name="SessionPasswordNotInCredentialManager" xml:space="preserve">
     <value>The app password is not in Credential Manager.</value>
   </data>
+  <data name="SyncDetailAllNotesMissing" xml:space="preserve">
+    <value>None of the linked notes were found. This may be temporary, so the files are kept</value>
+  </data>
+  <data name="SyncDetailMissingKeptChanged" xml:space="preserve">
+    <value>The file was changed, so it is kept and a new note is created from it</value>
+  </data>
+  <data name="SyncDetailChangedDuringSync" xml:space="preserve">
+    <value>The file was saved during sync, so it will be compared again in the next sync</value>
+  </data>
 </root>

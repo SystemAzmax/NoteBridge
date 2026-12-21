@@ -321,6 +321,66 @@ public sealed class SyncEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task メモが見当たらなくなったあとにファイルを変えていたら_消さずに新しいメモを作る()
+    {
+        WriteLocal("a.txt", "a");
+        await SyncAsync();
+        var oldUuid = UuidOf("a.txt");
+        _remote.SimulateDelete(oldUuid);
+        await SyncAsync();
+
+        WriteLocal("a.txt", "a\r\n書き足した");
+        var second = await SyncAsync();
+
+        second.Actions.Should().Contain(a => a.Kind == SyncActionKind.RemoteMissing);
+        second.Actions.Should().Contain(a => a.Kind == SyncActionKind.CreatedRemote);
+        second.Actions.Should().NotContain(a => a.Kind == SyncActionKind.DeletedLocal);
+        File.Exists(LocalPath("a.txt")).Should().BeTrue();
+        var newUuid = _state.GetAll().Single(e => !e.IsDeleted).NoteUuid;
+        newUuid.Should().NotBe(oldUuid);
+        _remote.TextOf(newUuid).Should().Be("a\n書き足した");
+    }
+
+    [Fact]
+    public async Task 対応付けのあるメモが1件も見当たらないときは_何回続いてもファイルを消さない()
+    {
+        WriteLocal("a.txt", "a");
+        WriteLocal("b.txt", "b");
+        await SyncAsync();
+        var uuids = _state.GetAll().Select(e => e.NoteUuid).ToList();
+        uuids.ForEach(_remote.Hide);
+
+        for (var i = 0; i < 3; i++)
+        {
+            var report = await SyncAsync();
+            report.Actions.Should().HaveCount(2).And.OnlyContain(a => a.Kind == SyncActionKind.RemoteMissing);
+        }
+
+        LocalFiles().Should().Equal("a.txt", "b.txt");
+        _state.GetAll().Should().OnlyContain(e => e.MissingCount == 0 && !e.IsDeleted);
+        uuids.ForEach(_remote.Unhide);
+        (await SyncAsync()).Actions.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task メモの内容で上書きする直前にファイルが保存されたら_上書きせずに次の同期で比べ直す()
+    {
+        WriteLocal("a.txt", "a");
+        await SyncAsync();
+        _remote.SimulateEdit(UuidOf("a.txt"), "a\nメモで変えた");
+        _remote.BeforeGet = () => WriteLocal("a.txt", "a\r\nファイルで変えた");
+
+        var report = await SyncAsync();
+        _remote.BeforeGet = null;
+
+        report.Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Deferred);
+        ReadLocal("a.txt").Should().Be("a\r\nファイルで変えた");
+        // 次の同期では、両方が変わったので競合として扱い、どちらの内容も残す
+        (await SyncAsync()).Actions.Should().Contain(a => a.Kind == SyncActionKind.Conflict);
+        ReadLocal("a.txt").Should().Be("a\r\nファイルで変えた");
+    }
+
+    [Fact]
     public async Task 一度見当たらなくても次に見つかれば削除しない()
     {
         WriteLocal("a.txt", "a");

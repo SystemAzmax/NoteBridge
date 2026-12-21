@@ -72,6 +72,11 @@ public sealed class SyncEngine
 
         private List<string> _untracked = [];
 
+        /// <summary>
+        /// 対応付けのあるメモが 1 件も一覧に無い。一覧が一時的に空になっただけかもしれないので、ファイルを trash へ移さない
+        /// </summary>
+        private bool _holdDeletes;
+
         public SyncReport Report { get; } = new(dryRun);
 
         private IMailNoteStore Remote => engine._remote;
@@ -95,6 +100,12 @@ public sealed class SyncEngine
             _untracked = _files.Keys.Where(p => !trackedPaths.Contains(p)).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
 
             DetectRenames(active);
+
+            _holdDeletes = active.Count >= 2 && active.All(e => !remoteByUuid.ContainsKey(e.NoteUuid));
+            if (_holdDeletes)
+            {
+                engine._logger.LogWarning("対応付けのあるメモが 1 件も見つからないので、ファイルを消さずに待ちます ({Count} 件)", active.Count);
+            }
 
             foreach (var entry in active)
             {
@@ -181,11 +192,27 @@ public sealed class SyncEngine
 
             if (note is null)
             {
+                if (_holdDeletes)
+                {
+                    // 数えない。メモが一覧に戻れば、そのまま同期を続ける
+                    Add(SyncActionKind.RemoteMissing, path, entry.NoteUuid, null, Strings.SyncDetailAllNotesMissing);
+                    return;
+                }
                 entry.MissingCount++;
                 if (entry.MissingCount < Options.DeleteAfterMissingCount)
                 {
                     Add(SyncActionKind.RemoteMissing, path, entry.NoteUuid, null, string.Format(Strings.SyncDetailMissingCount, entry.MissingCount));
                     Save(entry);
+                    return;
+                }
+                if (file is not null && _hashes[path] != entry.BaseHash)
+                {
+                    // 前回の同期のあとにファイルを変えている。消さずに対応付けを外し、ファイルから新しいメモを作る
+                    entry.IsDeleted = true;
+                    entry.LastSyncedAt = engine._time.GetUtcNow();
+                    Add(SyncActionKind.RemoteMissing, path, entry.NoteUuid, null, Strings.SyncDetailMissingKeptChanged);
+                    Save(entry);
+                    _untracked.Add(path);
                     return;
                 }
                 if (file is not null && !dryRun)
@@ -289,6 +316,12 @@ public sealed class SyncEngine
                 var remoteContent = await GetContentAsync();
                 if (!dryRun)
                 {
+                    // 読んだあとに利用者がファイルを保存していたら、上書きせずに次の同期で比べ直す
+                    if (Local.Read(path) is not { } current || TextNormalizer.Hash(current.Text) != localHash)
+                    {
+                        Add(SyncActionKind.Deferred, path, entry.NoteUuid, null, Strings.SyncDetailChangedDuringSync);
+                        return;
+                    }
                     Local.Overwrite(path, remoteContent.Text);
                     Local.SetReadOnly(path, remoteContent.IsReadOnly);
                 }

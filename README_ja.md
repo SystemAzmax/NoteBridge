@@ -41,17 +41,18 @@ iPhone のメモを Gmail アカウントの「メモ」に保存し、Gmail の
 ```powershell
 dotnet build src/NoteBridge.Cli
 dotnet build src/NoteBridge.App -p:Platform=x64
-dotnet test tests/NoteBridge.Core.Tests --filter "Category!=Imap"
+dotnet test tests/NoteBridge.Core.Tests
 dotnet test tests/NoteBridge.App.Tests -p:Platform=x64
 ```
 
 - ソリューション (`NoteBridge.slnx`) には、Visual Studio の MSBuild でしかビルドできないストア版のパッケージのプロジェクト (`src/NoteBridge.Package`) があるため、`dotnet` ではプロジェクトごとにビルドします。Visual Studio ではソリューションのままビルドできます
 - トレイアプリ (`NoteBridge.App`) とそのテストは、ソリューションのプラットフォームが Any CPU のときは x64 でビルドします
-- 実際の IMAP に接続するテストには `[Trait("Category", "Imap")]` を付け、テスト専用の IMAP フォルダーを用意して手動で実行します (`--filter "Category=Imap"`)
+- 実際の IMAP に接続するテストには `[ImapFact]` と `[Trait("Category", "Imap")]` を付けています。ふだんはスキップし、環境変数 `NOTEBRIDGE_TEST_IMAP` が `1` のときだけ動きます。テスト専用の IMAP フォルダー `Notes/NoteBridgeTest` を Gmail に作ってから、手動で実行します
   - 書き込むのはテスト専用フォルダー `Notes/NoteBridgeTest` だけです
   - アドレスは環境変数 `NOTEBRIDGE_TEST_USER` (または settings.json の `Imap.UserName`)、アプリパスワードは資格情報マネージャーに保存したものを使います
 
   ```powershell
+  $env:NOTEBRIDGE_TEST_IMAP = "1"
   $env:NOTEBRIDGE_TEST_USER = "xxxx@gmail.com"
   dotnet test tests/NoteBridge.Core.Tests --filter "Category=Imap" --logger "console;verbosity=detailed"
   ```

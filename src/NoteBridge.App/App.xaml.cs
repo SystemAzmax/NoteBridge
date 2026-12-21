@@ -43,6 +43,10 @@ public partial class App : Application
     private MenuFlyoutItem _logItem = null!;
     private MenuFlyoutItem _exitItem = null!;
     private SettingsWindow? _settingsWindow;
+    private FirstSyncWindow? _firstSyncWindow;
+
+    /// <summary>Windows の色の設定。テーマが「Windows の設定に合わせる」のとき、トレイのメニューを Windows のモードの変更に追従させる</summary>
+    private readonly Windows.UI.ViewManagement.UISettings _uiSettings = new();
     private bool _authErrorNotified;
 
     /// <summary>起動したときに読んだ外観と表示の言語。表示の言語は、起動し直すまで変えない</summary>
@@ -88,6 +92,7 @@ public partial class App : Application
 
         _dispatcher = DispatcherQueue.GetForCurrentThread();
         CreateTrayIcon();
+        _uiSettings.ColorValuesChanged += OnWindowsColorChanged;
 
         _controller = new SyncController(_logger);
         _controller.StatusChanged += (status, message) => _dispatcher.TryEnqueue(() => ShowStatus(status, message));
@@ -178,6 +183,8 @@ public partial class App : Application
     private async Task<bool> ConfirmFirstSyncAsync(IReadOnlyList<FirstSyncPlan> plans)
     {
         var window = new FirstSyncWindow(plans);
+        _firstSyncWindow = window;
+        window.Closed += (_, _) => _firstSyncWindow = null;
         window.Activate();
         return await window.Result;
     }
@@ -401,6 +408,7 @@ public partial class App : Application
             await StartSyncAsync();
         };
         _settingsWindow.RestartRequested += RestartAsync;
+        _settingsWindow.CanRestart = () => !_controller.IsConfirmingFirstSync;
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Activate();
     }
@@ -432,6 +440,10 @@ public partial class App : Application
         {
             AppAppearanceApplier.ApplyTheme(_settingsWindow, Theme);
         }
+        if (_firstSyncWindow is not null)
+        {
+            AppAppearanceApplier.ApplyTheme(_firstSyncWindow, Theme);
+        }
         ApplyMenuTheme();
     }
 
@@ -450,10 +462,29 @@ public partial class App : Application
         {
             AppTheme.Light => ElementTheme.Light,
             AppTheme.Dark => ElementTheme.Dark,
-            _ => ElementTheme.Default,
+            // 「Windows の設定に合わせる」は、Windows の今のモードを明示する。
+            // Default のままでは、起動したときのモードから変わらないことがあるため (Windows のモードが変わると、OnWindowsColorChanged で指定し直す)
+            _ => IsWindowsDarkMode() ? ElementTheme.Dark : ElementTheme.Light,
         }));
         _menu.MenuFlyoutPresenterStyle = style;
     }
+
+    /// <summary>Windows のアプリ モードがダークか (背景色が暗いか)</summary>
+    private bool IsWindowsDarkMode()
+    {
+        var background = _uiSettings.GetColorValue(Windows.UI.ViewManagement.UIColorType.Background);
+        return background.R + background.G + background.B < 3 * 128;
+    }
+
+    /// <summary>Windows の色の設定が変わった (別のスレッドから来る)。「Windows の設定に合わせる」なら、トレイのメニューを合わせ直す</summary>
+    private void OnWindowsColorChanged(Windows.UI.ViewManagement.UISettings sender, object args) =>
+        _dispatcher.TryEnqueue(() =>
+        {
+            if (Theme == AppTheme.System && _trayIcon is not null)
+            {
+                ApplyMenuTheme();
+            }
+        });
 
     /// <summary>
     /// アプリを起動し直す (表示の言語を切り替えるため)。同期を止め、多重起動の防止を解いてから起動し直す。
@@ -461,6 +492,11 @@ public partial class App : Application
     /// </summary>
     private async Task<string?> RestartAsync()
     {
+        if (_controller.IsConfirmingFirstSync)
+        {
+            // 確認画面の答えを待っている間は、同期を止められない
+            return Strings.RestartBusyFirstSync;
+        }
         _logger.LogInformation("表示の言語を切り替えるため、起動し直します");
         await _controller.StopAsync();
         _instanceMutex?.ReleaseMutex();
@@ -475,7 +511,14 @@ public partial class App : Application
         var reason = AppAppearanceApplier.Restart();
 
         _logger.LogWarning("起動し直せませんでした: {Reason}", reason);
-        _instanceMutex = new Mutex(initiallyOwned: true, InstanceMutexName, out _);
+        _instanceMutex = new Mutex(initiallyOwned: true, InstanceMutexName, out var createdNew);
+        if (!createdNew)
+        {
+            // ほかの NoteBridge が先に持った。持っていない Mutex は、終わるときに手放さない
+            _logger.LogWarning("多重起動の防止を取り直せませんでした");
+            _instanceMutex.Dispose();
+            _instanceMutex = null;
+        }
         // 保存した設定 (テーマと同期するフォルダー) で、メニューを作り直して同期を始め直す
         CreateTrayIcon();
         ApplyThemeSetting();

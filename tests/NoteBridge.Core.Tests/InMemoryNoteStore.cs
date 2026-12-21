@@ -110,9 +110,13 @@ internal sealed class InMemoryNoteStore : IMailNoteStore
         return Task.FromResult(result);
     }
 
+    /// <summary>本文を読む直前に呼ぶ (同期の途中でファイルが保存される場面を作るため)</summary>
+    public Action? BeforeGet { get; set; }
+
     public Task<NoteContent> GetAsync(RemoteNoteInfo note, CancellationToken cancellationToken = default)
     {
         GetCount++;
+        BeforeGet?.Invoke();
         var version = _notes[note.Uuid].Single(v => v.Uid == note.Uid);
         return Task.FromResult(new NoteContent(note.Uuid, version.Text, version.ReadOnly, null, null));
     }

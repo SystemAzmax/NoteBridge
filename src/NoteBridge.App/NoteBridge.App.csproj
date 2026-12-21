@@ -34,7 +34,8 @@
   <PropertyGroup Condition="'$(NoteBridgePackageBuild)' == 'true'">
     <WindowsPackageType></WindowsPackageType>
     <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
-    <RuntimeIdentifier>win-$(Platform)</RuntimeIdentifier>
+    <!-- RID は小文字 (ARM64 のままでは win-ARM64 になり、.NET が認識しない) -->
+    <RuntimeIdentifier>win-$(Platform.ToLowerInvariant())</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
   </PropertyGroup>
 

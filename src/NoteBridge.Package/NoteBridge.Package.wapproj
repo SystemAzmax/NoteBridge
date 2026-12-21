@@ -65,7 +65,6 @@
   <ItemGroup>
     <!-- パッケージ画像。作り直し方は docs/BuildGuide.md の「アイコンの作り直し」 -->
     <Content Include="Images\*.png" />
-    <None Include="Package.StoreAssociation.xml" />
   </ItemGroup>
   <ItemGroup>
     <!-- マニフェストの表示名と説明（ms-resource:）の言語ごとの文字列 -->
