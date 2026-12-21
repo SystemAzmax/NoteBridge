@@ -28,6 +28,16 @@
     <ApplicationIcon>Assets\NoteBridge.ico</ApplicationIcon>
   </PropertyGroup>
 
+  <!-- ストア版のパッケージ (wapproj) からビルドするとき。発行プロファイル win-<プラットフォーム>.pubxml と同じ設定にする。
+       Visual Studio の F5 は発行プロファイルを使わず、上の exe 版の設定 (Windows App SDK を同梱) のままパッケージに入れてしまい、
+       フレームワーク パッケージの Windows App SDK と混ざって、起動するとすぐ落ちる (0xC000027B) -->
+  <PropertyGroup Condition="'$(NoteBridgePackageBuild)' == 'true'">
+    <WindowsPackageType></WindowsPackageType>
+    <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
+    <RuntimeIdentifier>win-$(Platform)</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+  </PropertyGroup>
+
   <PropertyGroup>
     <!-- exe のプロパティの「製品名」。省略するとアセンブリ名になる。
          画面に出すアプリ名は Core の Services\AppDisplayName.cs で決める -->

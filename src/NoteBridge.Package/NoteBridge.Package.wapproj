@@ -78,6 +78,8 @@
     <ProjectReference Include="..\NoteBridge.App\NoteBridge.App.csproj">
       <SkipGetTargetFrameworkProperties>True</SkipGetTargetFrameworkProperties>
       <PublishProfile>Properties\PublishProfiles\win-$(Platform).pubxml</PublishProfile>
+      <!-- Visual Studio の F5 (デバッグ実行) は発行プロファイルを使わないため、ストア版の設定でビルドするよう csproj に知らせる -->
+      <AdditionalProperties>NoteBridgePackageBuild=true</AdditionalProperties>
     </ProjectReference>
   </ItemGroup>
   <ItemGroup>
