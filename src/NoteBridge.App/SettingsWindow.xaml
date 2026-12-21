@@ -117,12 +117,47 @@
                 <CheckBox x:Name="StartWithWindowsBox" Content="{x:Bind res:Strings.SettingsStartWithWindows}" />
                 <CheckBox x:Name="DryRunBox" Content="{x:Bind res:Strings.SettingsDryRun}" />
 
-                <!-- 言語 (自動 / 日本語 / English)。項目は SettingsWindow.xaml.cs で入れる。
+                <!-- 外観と表示の言語 (StoreReleaseKit の決まり)。どちらも、その PC だけの設定 -->
+                <TextBlock
+                    Margin="0,8,0,0"
+                    Style="{StaticResource SubtitleTextBlockStyle}"
+                    Text="{x:Bind res:Strings.SettingsHeaderAppearance}" />
+                <!-- テーマ (Windows の設定に合わせる / ライト / ダーク)。選ぶと、この画面にはすぐに反映する -->
+                <ComboBox
+                    x:Name="ThemeBox"
+                    MinWidth="240"
+                    Header="{x:Bind res:Strings.SettingsTheme}"
+                    SelectionChanged="OnThemeSelectionChanged">
+                    <ComboBoxItem Content="{x:Bind res:Strings.SettingsThemeSystem}" />
+                    <ComboBoxItem Content="{x:Bind res:Strings.SettingsThemeLight}" />
+                    <ComboBoxItem Content="{x:Bind res:Strings.SettingsThemeDark}" />
+                </ComboBox>
+
+                <TextBlock
+                    Margin="0,8,0,0"
+                    Style="{StaticResource SubtitleTextBlockStyle}"
+                    Text="{x:Bind res:Strings.SettingsHeaderLanguage}" />
+                <!-- 表示の言語 (Windows の設定に合わせる / 日本語 / English)。項目は SettingsWindow.xaml.cs で入れる。
                      日本語と English は、どちらの言語の画面でもその言語の名前で出す -->
                 <ComboBox
                     x:Name="LanguageBox"
                     MinWidth="240"
-                    Header="{x:Bind res:Strings.SettingsLanguage}" />
+                    Header="{x:Bind res:Strings.SettingsLanguage}"
+                    SelectionChanged="OnLanguageSelectionChanged" />
+                <!-- 起動したときと違う言語を選んだら出す。表示の言語は、起動し直したときに切り替わる -->
+                <InfoBar
+                    x:Name="RestartInfo"
+                    IsClosable="False"
+                    Message="{x:Bind res:Strings.SettingsRestartRequired}"
+                    Severity="Informational">
+                    <InfoBar.ActionButton>
+                        <Button
+                            x:Name="RestartButton"
+                            HorizontalAlignment="Left"
+                            Click="OnRestartClick"
+                            Content="{x:Bind res:Strings.SettingsRestartNow}" />
+                    </InfoBar.ActionButton>
+                </InfoBar>
 
                 <!-- アプリの情報 (StoreReleaseKit の決まり。見出しはこの画面のほかの見出しと同じ形にする) -->
                 <TextBlock

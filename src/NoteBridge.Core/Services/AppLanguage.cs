@@ -27,6 +27,28 @@ public static class AppLanguage
     /// </summary>
     private static readonly CultureInfo SystemUICulture = CultureInfo.CurrentUICulture;
 
+    /// <summary>
+    /// 設定の値を、<see cref="AppAppearance"/> の言語タグ (ja-JP / en-US) にする。
+    /// 自動と知らない値は null (Windows の設定に合わせる)
+    /// </summary>
+    public static string? ToLanguageTag(string? language) => language?.Trim().ToLowerInvariant() switch
+    {
+        JAPANESE => AppAppearance.JAPANESE,
+        ENGLISH => AppAppearance.ENGLISH,
+        _ => null,
+    };
+
+    /// <summary>
+    /// <see cref="AppAppearance"/> の言語タグを、設定の値 (ja / en / auto) にする。
+    /// 設定ファイルの値は、前の版と同じ書き方のままにする
+    /// </summary>
+    public static string FromLanguageTag(string? languageTag) => AppAppearance.NormalizeLanguage(languageTag) switch
+    {
+        AppAppearance.JAPANESE => JAPANESE,
+        AppAppearance.ENGLISH => ENGLISH,
+        _ => AUTO,
+    };
+
     /// <summary>設定に書ける値か (大文字・小文字は区別しない)</summary>
     public static bool IsValid(string? language) =>
         language is not null && Values.Contains(language.Trim().ToLowerInvariant());

@@ -308,11 +308,10 @@
     <value>Dry run (only log what would be done; write nothing)</value>
   </data>
   <data name="SettingsLanguage" xml:space="preserve">
-    <value>Language</value>
-    <comment>日本語の画面でも英語の利用者が見つけられるよう、日本語には (Language) を付ける</comment>
+    <value>Display language</value>
   </data>
   <data name="SettingsLanguageAuto" xml:space="preserve">
-    <value>Automatic (Windows display language)</value>
+    <value>Use Windows setting</value>
   </data>
   <data name="SettingsSave" xml:space="preserve">
     <value>Save</value>
@@ -392,5 +391,43 @@ Details: {1}</value>
   </data>
   <data name="StartupDisabledByPolicy" xml:space="preserve">
     <value>Settings were saved, but NoteBridge cannot start when Windows starts because your organization's policy turns it off.</value>
+  </data>
+  <data name="SettingsHeaderAppearance" xml:space="preserve">
+    <value>Appearance</value>
+  </data>
+  <data name="SettingsTheme" xml:space="preserve">
+    <value>Theme</value>
+  </data>
+  <data name="SettingsThemeSystem" xml:space="preserve">
+    <value>Use Windows setting</value>
+  </data>
+  <data name="SettingsThemeLight" xml:space="preserve">
+    <value>Light</value>
+  </data>
+  <data name="SettingsThemeDark" xml:space="preserve">
+    <value>Dark</value>
+  </data>
+  <data name="SettingsHeaderLanguage" xml:space="preserve">
+    <value>Language</value>
+    <comment>日本語の画面でも英語の利用者が見つけられるよう、日本語には (Language) を付ける</comment>
+  </data>
+  <data name="SettingsRestartRequired" xml:space="preserve">
+    <value>The display language changes after you restart the app.</value>
+  </data>
+  <data name="SettingsRestartNow" xml:space="preserve">
+    <value>Restart now</value>
+  </data>
+  <data name="RestartDialogTitle" xml:space="preserve">
+    <value>Restart the app</value>
+  </data>
+  <data name="RestartDialogMessage" xml:space="preserve">
+    <value>The app saves your settings and then restarts.</value>
+  </data>
+  <data name="RestartDialogButton" xml:space="preserve">
+    <value>Restart</value>
+  </data>
+  <data name="RestartFailed" xml:space="preserve">
+    <value>Couldn't restart ({0}). Close the app and open it again.</value>
+    <comment>{0} は起動し直せなかった理由 (AppRestartFailureReason)</comment>
   </data>
 </root>

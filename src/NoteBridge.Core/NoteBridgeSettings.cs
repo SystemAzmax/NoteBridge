@@ -79,6 +79,12 @@ public sealed class NoteBridgeSettings
     /// </summary>
     public string Language { get; set; } = AppLanguage.AUTO;
 
+    /// <summary>
+    /// トレイアプリの画面のテーマ (light: ライト、dark: ダーク、空: Windows の設定に合わせる)。
+    /// 知らない値は Windows の設定に合わせる (<see cref="AppAppearance.ThemeFromSettingValue"/>)
+    /// </summary>
+    public string Theme { get; set; } = "";
+
     /// <summary>定期同期の間隔 (下限の 15 秒を下回らない)</summary>
     public TimeSpan PollInterval => TimeSpan.FromSeconds(Math.Max(MinPollIntervalSeconds, PollIntervalSeconds));
 

@@ -45,18 +45,23 @@ public partial class App : Application
     private SettingsWindow? _settingsWindow;
     private bool _authErrorNotified;
 
+    /// <summary>起動したときに読んだ外観と表示の言語。表示の言語は、起動し直すまで変えない</summary>
+    internal static StartupAppearance StartupAppearance { get; private set; } = new(AppTheme.System, null);
+
+    /// <summary>今のテーマ。設定を保存すると変わり、開いているウィンドウとトレイのメニューにすぐ反映する</summary>
+    internal static AppTheme Theme { get; private set; }
+
     public App()
     {
         InitializeComponent();
+        // 表示の言語 (設定の Language) とテーマ (Theme)。ウィンドウやメニューを作る前に決める
+        LoadAppearance();
         // ウィンドウ (設定画面など) を閉じても終わらない。終わるのはメニューの「終了」だけ
         DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        // 画面の言語 (設定の Language)。メッセージやメニューを作る前に決める
-        ApplyLanguageSetting();
-
         // 多重起動の防止 (開発指示書 7 章)
         _instanceMutex = new Mutex(initiallyOwned: true, InstanceMutexName, out var createdNew);
         if (!createdNew)
@@ -104,8 +109,8 @@ public partial class App : Application
             var copied = ExeDataMigration.CopyIfNeeded(AppPaths.ExeDataFolder, AppPaths.DataFolder);
             if (copied.Count > 0)
             {
-                // 引き継いだ設定の言語にする
-                ApplyLanguageSetting();
+                // 引き継いだ設定の言語とテーマにする (まだウィンドウもメニューも作っていない)
+                LoadAppearance();
             }
             return (copied, null);
         }
@@ -226,6 +231,7 @@ public partial class App : Application
         _menu.Items.Add(new MenuFlyoutSeparator());
         _menu.Items.Add(_exitItem);
         UpdateSyncFolderMenu();
+        ApplyMenuTheme();
 
         _trayIcon = new TaskbarIcon
         {
@@ -389,34 +395,87 @@ public partial class App : Application
         _settingsWindow = new SettingsWindow(_logger, message);
         _settingsWindow.Saved += async () =>
         {
-            // 言語の設定を変えたら、メニューはすぐに、状態の表示とツールチップは同期を始め直すときに切り替わる
-            ApplyLanguageSetting();
-            UpdateMenuTexts();
+            // テーマはすぐに反映する。表示の言語は、起動し直したときに切り替わる
+            ApplyThemeSetting();
             UpdateSyncFolderMenu();
             await StartSyncAsync();
         };
+        _settingsWindow.RestartRequested += RestartAsync;
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Activate();
     }
 
     /// <summary>
-    /// 設定の Language を画面の言語にする。設定ファイルを読めないときは自動 (Windows の表示言語) にする。
-    /// 読めない設定ファイルのことは、同期を始めるときに状態として知らせる。
-    /// 設定の保存は非同期の処理の中から呼ばれ、CultureInfo.CurrentUICulture はそこを抜けると元に戻るため、
-    /// アプリの文字列の言語は Strings.Culture (どこからでも同じ値) に設定する
+    /// 設定の Language と Theme を読み、表示の言語を決める。設定ファイルを読めないときは、どちらも Windows に合わせる。
+    /// 読めない設定ファイルのことは、同期を始めるときに状態として知らせる
     /// </summary>
-    private static void ApplyLanguageSetting()
+    private static void LoadAppearance()
     {
-        string? language;
+        StartupAppearance = AppAppearanceApplier.Load(new AppearanceSettingsStore(AppPaths.SettingsFile));
+        Theme = StartupAppearance.Theme;
+        AppAppearanceApplier.ApplyLanguage(StartupAppearance.Language);
+    }
+
+    /// <summary>保存したテーマを、開いているウィンドウとトレイのメニューに反映する</summary>
+    private void ApplyThemeSetting()
+    {
         try
         {
-            language = SettingsStore.Load(AppPaths.SettingsFile).Language;
+            Theme = AppAppearance.ThemeFromSettingValue(SettingsStore.Load(AppPaths.SettingsFile).Theme);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
-            language = AppLanguage.AUTO;
+            _logger.LogWarning(ex, "テーマの設定を読めませんでした");
+            return;
         }
-        Strings.Culture = AppLanguage.Apply(language);
+        if (_settingsWindow is not null)
+        {
+            AppAppearanceApplier.ApplyTheme(_settingsWindow, Theme);
+        }
+        ApplyMenuTheme();
+    }
+
+    /// <summary>
+    /// トレイのメニューのテーマ。メニューはウィンドウの中身のテーマを引き継がないため、表示する部品 (Presenter) に指定する
+    /// </summary>
+    private void ApplyMenuTheme()
+    {
+        var style = new Style(typeof(MenuFlyoutPresenter));
+        style.Setters.Add(new Setter(FrameworkElement.RequestedThemeProperty, Theme switch
+        {
+            AppTheme.Light => ElementTheme.Light,
+            AppTheme.Dark => ElementTheme.Dark,
+            _ => ElementTheme.Default,
+        }));
+        _menu.MenuFlyoutPresenterStyle = style;
+    }
+
+    /// <summary>
+    /// アプリを起動し直す (表示の言語を切り替えるため)。同期を止め、多重起動の防止を解いてから起動し直す。
+    /// 起動し直せなかったら、元どおりに同期を始め直し、理由を返す
+    /// </summary>
+    private async Task<string?> RestartAsync()
+    {
+        _logger.LogInformation("表示の言語を切り替えるため、起動し直します");
+        await _controller.StopAsync();
+        _instanceMutex?.ReleaseMutex();
+        _instanceMutex?.Dispose();
+        _instanceMutex = null;
+        // 終わったあとにトレイにアイコンが残らないよう、先に消す (ShowStatus と Notify は null なら何もしない)
+        var trayIcon = _trayIcon;
+        _trayIcon = null;
+        trayIcon?.Dispose();
+
+        // 成功すると、ここからは戻らない
+        var reason = AppAppearanceApplier.Restart();
+
+        _logger.LogWarning("起動し直せませんでした: {Reason}", reason);
+        _instanceMutex = new Mutex(initiallyOwned: true, InstanceMutexName, out _);
+        // 保存した設定 (テーマと同期するフォルダー) で、メニューを作り直して同期を始め直す
+        CreateTrayIcon();
+        ApplyThemeSetting();
+        _ = StartSyncAsync();
+        return reason;
     }
 
     private void OpenSyncFolder(string? folder)

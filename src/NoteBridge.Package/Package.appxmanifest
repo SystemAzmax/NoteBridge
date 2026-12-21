@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 
 <!-- ストア版のパッケージ (開発指示書 9 章のフェーズ 4)。
      Identity の Name と Publisher は仮の値。Partner Center でアプリ名を予約したら、Visual Studio の
@@ -11,8 +11,8 @@
   IgnorableNamespaces="uap desktop rescap">
 
   <Identity
-    Name="SystemAzmax.NoteBridge"
-    Publisher="CN=SystemAzmax"
+    Name="F0C48714.NoteBridge"
+    Publisher="CN=984901FF-A7B3-415C-B173-06EC90101C99"
     Version="1.0.0.0" />
 
   <Properties>

@@ -119,7 +119,8 @@ The same folder cannot be used in two pairs.
 | Reflect changes made on iPhone right away (IMAP IDLE) | When on, Gmail tells the app about changes on your iPhone right away, and they usually reach your files on Windows in about 10 seconds. This uses one more connection to Gmail for each pair of folders. When off, changes are still reflected at every **Sync interval**. On by default |
 | Start when you sign in to Windows | When on, NoteBridge starts when you sign in to Windows |
 | Dry run (only log what would be done; write nothing) | When on, the app only writes to the log what syncing would do, and writes nothing to files or notes. Use it to check the behavior |
-| Language | The language of the app's screens: Automatic (Windows display language), 日本語 (Japanese), or English. See [Language](#language) |
+| Theme (under **Appearance**) | The color mode of the app: Use Windows setting, Light, or Dark. The Settings window changes right away when you choose one; the menu and other windows change when you save. The default is Use Windows setting |
+| Display language (under **Language**) | The language of the app's screens: Use Windows setting, 日本語 (Japanese), or English. See [Language](#language) |
 
 When you add a pair, or change **Local folder** or **Notes folder (IMAP)** of a pair, and save, that pair starts over from the first sync (you check what it will do before it syncs). Files and notes are not deleted.
 If you cancel the first sync of a pair, that pair is not synced and the other pairs keep syncing. Select **Sync now** to show the check again.
@@ -136,11 +137,12 @@ These are at the bottom of the Settings window.
 
 ### Language
 
-Choose the language in **Language** in the Settings window, and then select **Save**. The menu and windows switch right away.
+Choose the language in **Display language** under **Language** in the Settings window, and then select **Save**. The display language changes after you restart the app.
+To restart right away, select **Restart now**, which appears when you choose a language. The app saves your settings and restarts.
 
 | Choice | Language used |
 | --- | --- |
-| Automatic (Windows display language) | Japanese if the Windows display language is Japanese; otherwise English. This is the default |
+| Use Windows setting | Japanese if the Windows display language is Japanese; otherwise English. This is the default |
 | 日本語 | Japanese |
 | English | English |
 

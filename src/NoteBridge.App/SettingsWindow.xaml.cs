@@ -36,6 +36,7 @@ public sealed partial class SettingsWindow : Window
         Title = string.Format(Strings.SettingsWindowTitle, AppInfoProvider.GetProductName());
         WindowIcon.Apply(AppWindow);
         AppWindow.Resize(new SizeInt32(680, 860));
+        AppAppearanceApplier.ApplyTheme(this, App.Theme);
 
         _original = SettingsStore.Load(AppPaths.SettingsFile);
         UserNameBox.Text = _original.Imap.UserName;
@@ -62,12 +63,13 @@ public sealed partial class SettingsWindow : Window
         UseImapIdleBox.IsChecked = _original.UseImapIdle;
         StartWithWindowsBox.IsChecked = _original.StartWithWindows;
         DryRunBox.IsChecked = _original.DryRun;
-        // 日本語と English は、どちらの言語の画面でもその言語の名前で出す
-        LanguageBox.Items.Add(new ComboBoxItem { Content = Strings.SettingsLanguageAuto, Tag = AppLanguage.AUTO });
-        LanguageBox.Items.Add(new ComboBoxItem { Content = "日本語", Tag = AppLanguage.JAPANESE });
-        LanguageBox.Items.Add(new ComboBoxItem { Content = "English", Tag = AppLanguage.ENGLISH });
-        var language = AppLanguage.IsValid(_original.Language) ? _original.Language.Trim().ToLowerInvariant() : AppLanguage.AUTO;
-        LanguageBox.SelectedItem = LanguageBox.Items.Cast<ComboBoxItem>().First(item => (string)item.Tag == language);
+        ThemeBox.SelectedIndex = (int)AppAppearance.ThemeFromSettingValue(_original.Theme);
+        // 選択肢は AppAppearance.LanguageChoices の順。日本語と English は、どちらの言語の画面でもその言語の名前で出す
+        LanguageBox.Items.Add(Strings.SettingsLanguageAuto);
+        LanguageBox.Items.Add(AppAppearance.JAPANESE_NAME);
+        LanguageBox.Items.Add(AppAppearance.ENGLISH_NAME);
+        LanguageBox.SelectedIndex = AppAppearance.LanguageIndex(AppLanguage.ToLanguageTag(_original.Language));
+        UpdateRestartInfo();
         UserNameBox.TextChanged += (_, _) => UpdatePasswordHint();
         UpdatePasswordHint();
 
@@ -79,6 +81,18 @@ public sealed partial class SettingsWindow : Window
 
     /// <summary>保存した</summary>
     internal event Action? Saved;
+
+    /// <summary>
+    /// 設定を保存したあと、アプリを起動し直してほしい (表示の言語を切り替えるため)。
+    /// 起動し直せたら戻らない。戻ったら、起動し直せなかった理由を返す
+    /// </summary>
+    internal event Func<Task<string?>>? RestartRequested;
+
+    /// <summary>選んでいるテーマ</summary>
+    private AppTheme SelectedTheme => ThemeBox.SelectedIndex is >= 0 and <= (int)AppTheme.Dark ? (AppTheme)ThemeBox.SelectedIndex : AppTheme.System;
+
+    /// <summary>選んでいる表示の言語 (言語タグ)。Windows の設定に合わせるなら null</summary>
+    private string? SelectedLanguage => AppAppearance.LanguageAt(LanguageBox.SelectedIndex);
 
     private string UserName => UserNameBox.Text.Trim();
 
@@ -273,6 +287,8 @@ public sealed partial class SettingsWindow : Window
             CloseButtonText = Strings.SettingsCancel,
             DefaultButton = ContentDialogButton.Primary,
             XamlRoot = Root.XamlRoot,
+            // ContentDialog はウィンドウの中身のテーマを引き継がない
+            RequestedTheme = AppAppearanceApplier.DialogTheme(Root.XamlRoot),
         };
         dialog.Opened += (_, _) => nameBox.Focus(FocusState.Programmatic);
         try
@@ -288,12 +304,28 @@ public sealed partial class SettingsWindow : Window
 
     private async void OnSaveClick(object sender, RoutedEventArgs e)
     {
+        if (await SaveAsync() is { Saved: true, Warning: null })
+        {
+            Close();
+        }
+    }
+
+    /// <summary>
+    /// 入力を確かめて保存する。保存できなかったら、理由を出して Saved を false にする。
+    /// Windows の起動時に開始するようにできなかったときは、保存はできたので、その知らせを出して Warning に返す
+    /// </summary>
+    /// <param name="notify">
+    /// 保存したことを <see cref="Saved"/> で知らせる (同期を始め直す)。
+    /// 起動し直すときは、同期を止めるのとぶつからないよう知らせない
+    /// </param>
+    private async Task<(bool Saved, string? Warning)> SaveAsync(bool notify = true)
+    {
         var settings = BuildSettings();
         var errors = settings.Validate().ToList();
         if (errors.Count > 0)
         {
             ShowMessage(InfoBarSeverity.Error, string.Join("\n", errors));
-            return;
+            return (false, null);
         }
 
         SetBusy(true);
@@ -301,27 +333,30 @@ public sealed partial class SettingsWindow : Window
         {
             if (!await SavePasswordAsync(settings.Imap))
             {
-                return;
+                return (false, null);
             }
 
             // 組のフォルダーを変えると、その組は別の状態 DB になり、初回の同期 (することを確かめてから同期) からやり直す
             SettingsStore.Save(AppPaths.SettingsFile, settings);
             var startupWarning = await StartupRegistration.ApplyAsync(settings.StartWithWindows);
             _logger.LogInformation("設定を保存しました (同期するフォルダー {Count} 組)", settings.Folders.Count);
-            Saved?.Invoke();
+            if (notify)
+            {
+                Saved?.Invoke();
+            }
             if (startupWarning is not null)
             {
                 // 保存はできたので、知らせを読んでから閉じてもらう
                 _logger.LogWarning("Windows の起動時に開始するようにできませんでした: {Reason}", startupWarning);
                 ShowMessage(InfoBarSeverity.Warning, startupWarning);
-                return;
             }
-            Close();
+            return (true, startupWarning);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "設定を保存できませんでした");
             ShowMessage(InfoBarSeverity.Error, string.Format(Strings.SettingsSaveFailed, ex.Message));
+            return (false, null);
         }
         finally
         {
@@ -330,6 +365,65 @@ public sealed partial class SettingsWindow : Window
     }
 
     private void OnCancelClick(object sender, RoutedEventArgs e) => Close();
+
+    // ---- 外観と表示の言語 (StoreReleaseKit の決まり) ----
+
+    /// <summary>テーマを選んだら、この画面にはすぐに反映する (ほかの画面とトレイのメニューは、保存したときに反映する)</summary>
+    private void OnThemeSelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        AppAppearanceApplier.ApplyTheme(this, SelectedTheme);
+
+    private void OnLanguageSelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateRestartInfo();
+
+    /// <summary>起動したときと違う言語を選んでいたら、起動し直すと切り替わることを知らせる。元に戻したら消す</summary>
+    private void UpdateRestartInfo() =>
+        RestartInfo.IsOpen = SelectedLanguage != App.StartupAppearance.Language;
+
+    /// <summary>
+    /// 「今すぐ再起動」。入力を失わないよう、確かめてから設定を保存し、アプリを起動し直す。
+    /// 接続テストや保存の途中は、ボタンを押せない (<see cref="SetBusy"/>)
+    /// </summary>
+    private async void OnRestartClick(object sender, RoutedEventArgs e)
+    {
+        var dialog = new ContentDialog
+        {
+            Title = Strings.RestartDialogTitle,
+            Content = new TextBlock { Text = Strings.RestartDialogMessage, TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = Strings.RestartDialogButton,
+            CloseButtonText = Strings.SettingsCancel,
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = Root.XamlRoot,
+            RequestedTheme = AppAppearanceApplier.DialogTheme(Root.XamlRoot),
+        };
+        try
+        {
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            {
+                return;
+            }
+        }
+        catch (Exception)
+        {
+            // ほかのダイアログを表示中などで表示できないときは、取りやめにする
+            return;
+        }
+
+        if (await SaveAsync(notify: false) is not { Saved: true } || RestartRequested is null)
+        {
+            return;
+        }
+        SetBusy(true);
+        try
+        {
+            if (await RestartRequested() is { } reason)
+            {
+                ShowMessage(InfoBarSeverity.Error, string.Format(Strings.RestartFailed, reason));
+            }
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
 
     private NoteBridgeSettings BuildSettings() => new()
     {
@@ -345,7 +439,8 @@ public sealed partial class SettingsWindow : Window
         NewFileExtension = NewFileExtensionBox.Text.Trim() is { Length: > 0 } ext && !ext.StartsWith('.') ? "." + ext : NewFileExtensionBox.Text.Trim(),
         HistoryGenerations = ToInt(HistoryBox.Value, _original.HistoryGenerations),
         StartWithWindows = StartWithWindowsBox.IsChecked == true,
-        Language = (LanguageBox.SelectedItem as ComboBoxItem)?.Tag as string ?? AppLanguage.AUTO,
+        Language = AppLanguage.FromLanguageTag(SelectedLanguage),
+        Theme = AppAppearance.ThemeToSettingValue(SelectedTheme) ?? "",
         DryRun = DryRunBox.IsChecked == true,
     };
 
@@ -475,6 +570,7 @@ public sealed partial class SettingsWindow : Window
             CloseButtonText = Strings.DialogOk,
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = Root.XamlRoot,
+            RequestedTheme = AppAppearanceApplier.DialogTheme(Root.XamlRoot),
         };
 
         try
@@ -492,6 +588,7 @@ public sealed partial class SettingsWindow : Window
         TestProgress.IsActive = busy;
         TestButton.IsEnabled = !busy;
         SaveButton.IsEnabled = !busy;
+        RestartButton.IsEnabled = !busy;
     }
 
     private void ShowMessage(InfoBarSeverity severity, string text)

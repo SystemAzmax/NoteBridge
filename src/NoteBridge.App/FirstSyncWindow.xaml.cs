@@ -21,6 +21,7 @@ public sealed partial class FirstSyncWindow : Window
         Title = string.Format(Strings.FirstSyncWindowTitle, AppInfoProvider.GetProductName());
         WindowIcon.Apply(AppWindow);
         AppWindow.Resize(new SizeInt32(720, 560));
+        AppAppearanceApplier.ApplyTheme(this, App.Theme);
 
         var lines = new List<string>();
         foreach (var plan in plans)

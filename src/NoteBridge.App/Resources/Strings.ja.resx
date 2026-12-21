@@ -300,10 +300,10 @@
     <value>ドライラン (することをログに出すだけで、何も書き込まない)</value>
   </data>
   <data name="SettingsLanguage" xml:space="preserve">
-    <value>言語 (Language)</value>
+    <value>表示の言語</value>
   </data>
   <data name="SettingsLanguageAuto" xml:space="preserve">
-    <value>自動 (Windows の表示言語)</value>
+    <value>Windows の設定に合わせる</value>
   </data>
   <data name="SettingsSave" xml:space="preserve">
     <value>保存</value>
@@ -382,5 +382,41 @@ URL: {0}
   </data>
   <data name="StartupDisabledByPolicy" xml:space="preserve">
     <value>設定は保存しましたが、組織のポリシーでオフにされているため、Windows の起動時に開始できません。</value>
+  </data>
+  <data name="SettingsHeaderAppearance" xml:space="preserve">
+    <value>外観</value>
+  </data>
+  <data name="SettingsTheme" xml:space="preserve">
+    <value>テーマ</value>
+  </data>
+  <data name="SettingsThemeSystem" xml:space="preserve">
+    <value>Windows の設定に合わせる</value>
+  </data>
+  <data name="SettingsThemeLight" xml:space="preserve">
+    <value>ライト</value>
+  </data>
+  <data name="SettingsThemeDark" xml:space="preserve">
+    <value>ダーク</value>
+  </data>
+  <data name="SettingsHeaderLanguage" xml:space="preserve">
+    <value>言語 (Language)</value>
+  </data>
+  <data name="SettingsRestartRequired" xml:space="preserve">
+    <value>表示の言語は、アプリを起動し直すと切り替わります。</value>
+  </data>
+  <data name="SettingsRestartNow" xml:space="preserve">
+    <value>今すぐ再起動</value>
+  </data>
+  <data name="RestartDialogTitle" xml:space="preserve">
+    <value>アプリの再起動</value>
+  </data>
+  <data name="RestartDialogMessage" xml:space="preserve">
+    <value>設定を保存してから、アプリを起動し直します。</value>
+  </data>
+  <data name="RestartDialogButton" xml:space="preserve">
+    <value>再起動</value>
+  </data>
+  <data name="RestartFailed" xml:space="preserve">
+    <value>再起動できませんでした（{0}）。アプリを閉じて、もう一度開いてください。</value>
   </data>
 </root>

@@ -51,7 +51,11 @@
 - XAML からは `{x:Bind res:Strings.キー}`（`xmlns:res="using:NoteBridge.App.Resources"`）で使います。
   WinUI の XAML のコンパイルは、ふつうは resx から `Strings` クラスを作るより先に動くため、
   `NoteBridge.App.csproj` の `GenerateStringsBeforeXaml` ターゲットで、先に作るようにしています。
-- 表示言語は、起動したときと設定を保存したときに `AppLanguage.Apply`（`src\NoteBridge.Core\Services\AppLanguage.cs`）で決めます。
+- 表示言語は、起動したとき（App のコンストラクター）に `AppAppearanceApplier.ApplyLanguage`（`src\NoteBridge.App\Services\AppAppearanceApplier.cs`）で決め、
+  その中で `AppLanguage.Apply`（`src\NoteBridge.Core\Services\AppLanguage.cs`）を呼びます。
+  設定で言語を変えても、起動し直すまでは切り替えません（StoreReleaseKit の「外観と表示の言語」）。
+  設定ファイルの `Language` は前の版と同じ `auto` / `ja` / `en` で、`AppAppearance` の言語タグ（`ja-JP` / `en-US`）とは
+  `AppLanguage.ToLanguageTag` / `FromLanguageTag` で行き来します。テーマは設定ファイルの `Theme`（`light` / `dark` / 空）です。
   `CultureInfo.CurrentUICulture` は非同期の処理の中で変えると、そこを抜けたときに元に戻るため、
   文字列の言語は App と Core の `Strings.Culture`（どこからでも同じ値）に設定しています。
   アプリ名（`AppDisplayName.GetCurrent`）も、Core の `Strings.Culture` で選びます。
