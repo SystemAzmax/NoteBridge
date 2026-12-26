@@ -76,7 +76,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- アプリは発行プロファイル win-<プラットフォーム>.pubxml でビルドする。
-         exe 版 (csproj の既定) と違い、Windows App SDK はストアのフレームワーク パッケージを使う -->
+         csproj の既定 (パッケージなし) と違い、Windows App SDK はストアのフレームワーク パッケージを使う -->
     <ProjectReference Include="..\NoteBridge.App\NoteBridge.App.csproj">
       <SkipGetTargetFrameworkProperties>True</SkipGetTargetFrameworkProperties>
       <PublishProfile>Properties\PublishProfiles\win-$(Platform).pubxml</PublishProfile>

@@ -10,7 +10,7 @@
 
 | 表示される場所 | 名前を決めているところ | 言語の選び方 |
 | --- | --- | --- |
-| スタートメニュー、タスクバー、設定のアプリ一覧、スタートアップ アプリ（ストア版） | `src\NoteBridge.Package\Strings\<言語>\Resources.resw` の `AppDisplayName` | Windows の言語の設定。日本語が無い場合は、既定の言語（en-US）の名前 |
+| スタートメニュー、タスクバー、設定のアプリ一覧、スタートアップ アプリ | `src\NoteBridge.Package\Strings\<言語>\Resources.resw` の `AppDisplayName` | Windows の言語の設定。日本語が無い場合は、既定の言語（en-US）の名前 |
 | ウィンドウのタイトル、トレイアイコンのツールチップ、メッセージボックスのタイトルと文章、「このアプリについて」 | `src\NoteBridge.Core\Services\AppDisplayName.cs` | アプリの表示言語（設定の Language で決めた `CultureInfo.CurrentUICulture`）が日本語かどうか |
 | ライセンス表示（`ThirdPartyNotices.txt`）の中の名前 | `tools\notices\build-notices.sh` | 常に日本語名 |
 
@@ -76,13 +76,11 @@
 
 ## バージョンの上げ方
 
-「このアプリについて」に表示するバージョンは、`src\NoteBridge.App\NoteBridge.App.csproj` の `<Version>`（例: `1.1.0`）です。
-リリースのときは、ここを上げます。
+「このアプリについて」に表示するバージョンは、`src\NoteBridge.Package\Package.appxmanifest` の `Identity` の `Version`（例: `1.1.0.0`）です。
+リリースのときは、ここと `src\NoteBridge.App\NoteBridge.App.csproj` の `<Version>`（例: `1.1.0`。exe のプロパティに出ます）を、同じバージョンに上げます。
 
 - 画面では、4 つ目の数字が 0 のときは省いて `1.1.0` のように表示します。
-- ストア版では、「このアプリについて」に `src\NoteBridge.Package\Package.appxmanifest` の `Identity` の `Version`（例: `1.1.0.0`）を表示します。
-  リリースのときは、csproj の `<Version>` と同じバージョンにそろえます。
-  ストアに提出するパッケージは、4 つ目の数字（リビジョン）を 0 にする必要があります
+- ストアに提出するパッケージは、4 つ目の数字（リビジョン）を 0 にする必要があります
   （パッケージを作るたびに増えないよう、wapproj の `AppxAutoIncrementPackageRevision` を `False` にしています）。
 
 ## ライセンス表示の更新
@@ -120,7 +118,7 @@ NuGet パッケージを追加・更新したときは、このファイルも�
   バージョンは、ストア版のパッケージを作ったときの `src\NoteBridge.App\bin\win-x64\publish\NoteBridge.deps.json` の
   `runtimepack.Microsoft.NETCore.App.Runtime.win-x64` で確かめます（.NET SDK を更新すると変わります）。
 - ストア版は Windows App SDK をストアのフレームワーク パッケージ（`Microsoft.WindowsAppRuntime.2`）から使い、パッケージには入れていません。
-  開発用の exe 版には入るため、Windows App SDK と Windows ML の節は残しています。
+  パッケージなしのビルド（テストとスクリーンショットの作成用）には入るため、Windows App SDK と Windows ML の節は残しています。
 
 ## アイコンとパッケージ画像の作り直し
 
@@ -174,13 +172,13 @@ wapproj は Visual Studio の MSBuild が必要で、`dotnet build` ではビル
 | `src\NoteBridge.Package\Images` | パッケージ画像（「アイコンとパッケージ画像の作り直し」で作る） |
 | `src\NoteBridge.App\Properties\PublishProfiles\win-<プラットフォーム>.pubxml` | wapproj がアプリをビルドするときの発行プロファイル |
 
-- アプリの csproj の既定は、開発用の exe 版（`WindowsPackageType` が `None`、Windows App SDK を同梱）です。
+- アプリの csproj の既定は、テストとスクリーンショットの作成で使う、パッケージなしのビルド（`WindowsPackageType` が `None`、Windows App SDK を同梱）です。配布はしません。
   wapproj は発行プロファイル `win-*.pubxml` を付けてアプリをビルドし、そこでストア版の設定に上書きします。
   発行プロファイルは csproj の本体より後に読まれるため、csproj の値より優先されます。
 
   | プロパティ | ストア版の値 | 役割 |
   | --- | --- | --- |
-  | `WindowsPackageType` | 空 | パッケージありで動かす（exe 版の `None` を消す） |
+  | `WindowsPackageType` | 空 | パッケージありで動かす（csproj の `None` を消す） |
   | `WindowsAppSDKSelfContained` | `false` | Windows App SDK はストアのフレームワーク パッケージを使い、同梱しない |
   | `SelfContained` | `true` | .NET のランタイムを同梱する（ストアには .NET 10 のフレームワーク パッケージが無い） |
 
@@ -189,28 +187,25 @@ wapproj は Visual Studio の MSBuild が必要で、`dotnet build` ではビル
   Visual Studio の MSBuild は既定で `al.exe` を使い、`al.exe` は ARM64 を知らないため、外すと ARM64 のパッケージが作れません（AL1012）。
 - `*.pubxml` は `.gitignore` で無視される設定のため、発行プロファイルは `git add -f` で追加しています。
 
-### ストア版だけの動き
+### パッケージでの動き
 
 - **データの場所**: 設定・状態 DB・ログは、パッケージ専用のフォルダー
   `%LOCALAPPDATA%\Packages\<パッケージ ファミリー名>\LocalState` に置きます（`AppPaths.DataFolder`）。
   パッケージありのアプリが `%LOCALAPPDATA%\NoteBridge` に書くと、パッケージ専用の別の場所に振り替えられ、
   エクスプローラーで「ログを開く」と空に見えるためです。アンインストールすると消えます。
-- **exe 版からの引き継ぎ**: ストア版をはじめて起動したとき、ストア版に設定が無く、`%LOCALAPPDATA%\NoteBridge` に exe 版の設定があれば、
-  設定と状態 DB をコピーします（`ExeDataMigration`。ログはコピーせず、exe 版のファイルは残します）。
-  アプリパスワードは資格情報マネージャーにあり、どちらの版からも読めます。
+- **アプリパスワード**: 資格情報マネージャーに置き、CLI と共有します。
 - **Windows の起動時に開始**: HKCU の Run キーではなく、マニフェストの StartupTask（`NoteBridgeStartup`、はじめはオフ）を使います（`StartupRegistration`）。
   利用者がタスク マネージャーなどでオフにしていると、アプリからはオンにできないため、設定画面に知らせを出します。
-- CLI はストア版に入れません。CLI は exe 版と同じ `%LOCALAPPDATA%\NoteBridge` を使います。
+- CLI はストア版に入れません。CLI は `%LOCALAPPDATA%\NoteBridge` を使い、設定・状態 DB・ログはアプリと共有しません。
 
 ### Visual Studio で動かす
 
 1. `NoteBridge.slnx` を Visual Studio で開き、`NoteBridge.Package` をスタートアップ プロジェクトにします。
-2. プラットフォームを `x64` にして、デバッグ実行します。パッケージが登録され、ストア版として起動します。
-   - 「このアプリについて」に「ストア版」と `Package.appxmanifest` のバージョンが出ます。
+2. プラットフォームを `x64` にして、デバッグ実行します。パッケージが登録され、アプリが起動します。
+   - 「このアプリについて」に `Package.appxmanifest` のバージョンが出ます。
    - データは `%LOCALAPPDATA%\Packages\<パッケージ ファミリー名>\LocalState` にできます。
      ファミリー名は PowerShell の `Get-AppxPackage *NoteBridge*` の `PackageFamilyName` で確かめられます。
    - ストアと関連付けるとパッケージ名が変わるため、データの場所も変わります。
-3. 開発用の exe 版（`NoteBridge.App` を直接デバッグ実行したもの）とストア版は、同時には起動できません（多重起動の防止）。
 
 コマンドラインで作るときは、Visual Studio の MSBuild を使います（開発者用 PowerShell など）。
 
@@ -237,7 +232,7 @@ msbuild src\NoteBridge.Package\NoteBridge.Package.wapproj -restore -p:Configurat
 
 Partner Center のストア登録情報に載せるスクリーンショット（1920 × 1080 の PNG、日本語と英語で 4 枚ずつ）は、
 `tools\StoreScreenshots\make-screenshots.cs` で作ります。
-Debug でビルドしたアプリ（exe 版）を見本モードで起動し、
+Debug でビルドしたアプリ（パッケージなし）を見本モードで起動し、
 このスクリプトが描いた背景と説明文の上に、本物のウィンドウとタスクトレイのメニューを重ねて画面ごと撮ります。
 
 リポジトリのフォルダーで、次を実行します。
@@ -258,7 +253,7 @@ dotnet run tools/StoreScreenshots/make-screenshots.cs
 | `04-settings-files.png` | 設定画面のファイルの形式（文字コード、改行、上書きする前のファイルを残す世代数）と動き |
 
 - **見本モード**: Debug ビルドのアプリは、環境変数 `NOTEBRIDGE_SAMPLE` に見本のフォルダーを指定すると、見本モードになります（`src\NoteBridge.Core\Services\SampleMode.cs`）。
-  - 設定・状態 DB・ログは、見本のフォルダーの `data` に置きます。本物の設定（`%LOCALAPPDATA%\NoteBridge` やストア版の LocalState）と資格情報マネージャーには触れません。
+  - 設定・状態 DB・ログは、見本のフォルダーの `data` に置きます。本物の設定（`%LOCALAPPDATA%\NoteBridge` やパッケージの LocalState）と資格情報マネージャーには触れません。
   - Gmail には接続しません。見本のフォルダーの `notes.json` のメモを、メモリー上のメモの置き場所として使います（`SampleNoteStore`）。アプリパスワードは確かめず、設定画面では保存済みと表示します。
   - Release ビルド（ストア版）には入りません。
 - スクリプトは、見本のフォルダーを `%TEMP%\NoteBridge.store-screenshots` に、同期するフォルダーを `C:\Notes` の下に作り、撮り終わったら消します。
@@ -267,6 +262,6 @@ dotnet run tools/StoreScreenshots/make-screenshots.cs
 - 撮っている間（1 言語あたり 30 秒ほど）は、メインのモニターの右下 1920 × 1080 に背景のウィンドウが最前面で出て、
   マウスのカーソルが動きます。撮り終わるまで、マウスとキーボードに触らないでください。
 - メインのモニターは 1920 × 1080 以上で、拡大率が 100% であることを想定しています。
-- 撮る前にメモブリッジ（exe 版もストア版も）を終了しておきます。動いていると、スクリプトは何もせずに終わります。
+- 撮る前にメモブリッジを終了しておきます。動いていると、スクリプトは何もせずに終わります。
 - 日本語の Windows で撮ると、パスの `\` は英語の画面でも `¥` で表示されます（Windows の日本語のフォントの表示によるもので、英語の Windows では `\` になります）。
 - 画面の見た目や文言を変えたときは、作り直してストアの画像も差し替えます。

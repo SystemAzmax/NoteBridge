@@ -10,7 +10,7 @@ public static unsafe partial class PackageIdentity
 {
     private const int ErrorInsufficientBuffer = 122;
 
-    /// <summary>パッケージのファミリー名 (例: SystemAzmax.NoteBridge_xxxxxxxxxxxxx)。パッケージなし (exe 版、CLI) なら null</summary>
+    /// <summary>パッケージのファミリー名 (例: SystemAzmax.NoteBridge_xxxxxxxxxxxxx)。パッケージなし (CLI など) なら null</summary>
     public static string? GetCurrentFamilyName()
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(8))

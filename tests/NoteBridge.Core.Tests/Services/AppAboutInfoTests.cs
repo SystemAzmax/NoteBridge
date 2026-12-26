@@ -31,41 +31,39 @@ public class AppAboutInfoTests
     }
 
     /// <summary>
-    /// ストア版の本文に、アプリ名・バージョン・版の種類・著作権表記が入ることを検証します。
+    /// 本文に、アプリ名・バージョン・著作権表記が入ることを検証します。
     /// </summary>
     [Fact]
-    public void CreateMessage_ストア版の場合_バージョンと著作権表記を含む()
+    public void CreateMessage_著作権表記がある場合_バージョンと著作権表記を含む()
     {
         // Act
         var message = AppAboutInfo.CreateMessage(
             "AppRoulette",
             new Version(1, 2, 3, 0),
-            isPackaged: true,
             copyright: "© 2026 azmax");
 
         // Assert
-        Assert.Equal("AppRoulette\nバージョン 1.2.3（ストア版）\n\n© 2026 azmax", message);
+        Assert.Equal("AppRoulette\nバージョン 1.2.3\n\n© 2026 azmax", message);
     }
 
     /// <summary>
-    /// exe 版で著作権表記が無い場合は、版の種類を exe 版とし、著作権表記の行を出さないことを検証します。
+    /// 著作権表記が無い場合は、著作権表記の行を出さないことを検証します。
     /// </summary>
     [Fact]
-    public void CreateMessage_exe版で著作権表記が無い場合_著作権表記の行を出さない()
+    public void CreateMessage_著作権表記が無い場合_著作権表記の行を出さない()
     {
         // Act
         var message = AppAboutInfo.CreateMessage(
             "AppRoulette",
             new Version(1, 0, 0, 0),
-            isPackaged: false,
             copyright: null);
 
         // Assert
-        Assert.Equal("AppRoulette\nバージョン 1.0.0（exe 版）", message);
+        Assert.Equal("AppRoulette\nバージョン 1.0.0", message);
     }
 
     /// <summary>
-    /// 表示言語が英語の場合は、バージョンと版の種類を英語で表示することを検証します。
+    /// 表示言語が英語の場合は、バージョンを英語で表示することを検証します。
     /// </summary>
     [Fact]
     public void CreateMessage_表示言語が英語の場合_英語で表示する()
@@ -74,12 +72,10 @@ public class AppAboutInfoTests
         using var _ = TestCulture.Use("en-US");
 
         // Act
-        var store = AppAboutInfo.CreateMessage("NoteBridge", new Version(1, 2, 3, 0), isPackaged: true, copyright: "© 2026 SystemAzmax");
-        var exe = AppAboutInfo.CreateMessage("NoteBridge", new Version(1, 0, 0, 0), isPackaged: false, copyright: null);
+        var message = AppAboutInfo.CreateMessage("NoteBridge", new Version(1, 2, 3, 0), copyright: "© 2026 SystemAzmax");
 
         // Assert
-        Assert.Equal("NoteBridge\nVersion 1.2.3 (Store version)\n\n© 2026 SystemAzmax", store);
-        Assert.Equal("NoteBridge\nVersion 1.0.0 (exe version)", exe);
+        Assert.Equal("NoteBridge\nVersion 1.2.3\n\n© 2026 SystemAzmax", message);
     }
 
     /// <summary>

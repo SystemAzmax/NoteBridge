@@ -1,4 +1,3 @@
-using Microsoft.Win32;
 using NoteBridge.App.Resources;
 using NoteBridge.Core;
 using Windows.ApplicationModel;
@@ -7,14 +6,10 @@ namespace NoteBridge.App;
 
 /// <summary>
 /// Windows にサインインしたときに起動するかどうか (設定の StartWithWindows)。
-/// exe 版は HKCU の Run キーに登録する。
-/// ストア版は Package.appxmanifest の StartupTask を使う (パッケージから HKCU に書くと、パッケージ専用の場所に振り替えられて効かないため)
+/// Package.appxmanifest の StartupTask を使う (パッケージから HKCU の Run キーに書くと、パッケージ専用の場所に振り替えられて効かないため)
 /// </summary>
 internal static class StartupRegistration
 {
-    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string ValueName = "NoteBridge";
-
     /// <summary>Package.appxmanifest の StartupTask の TaskId</summary>
     private const string TaskId = "NoteBridgeStartup";
 
@@ -22,9 +17,9 @@ internal static class StartupRegistration
     /// <returns>起動するようにできなかった理由 (タスク マネージャーで無効にされているなど)。できたら null</returns>
     public static async Task<string?> ApplyAsync(bool enabled)
     {
+        // パッケージなしのビルド (テストとスクリーンショットの作成用) には StartupTask が無いので、登録しない
         if (!AppPaths.IsPackaged)
         {
-            ApplyRunKey(enabled);
             return null;
         }
 
@@ -44,18 +39,5 @@ internal static class StartupRegistration
             StartupTaskState.DisabledByPolicy => Strings.StartupDisabledByPolicy,
             _ => null,
         };
-    }
-
-    private static void ApplyRunKey(bool enabled)
-    {
-        using var key = Registry.CurrentUser.CreateSubKey(RunKey);
-        if (enabled && Environment.ProcessPath is { } exe)
-        {
-            key.SetValue(ValueName, $"\"{exe}\"");
-        }
-        else
-        {
-            key.DeleteValue(ValueName, throwOnMissingValue: false);
-        }
     }
 }

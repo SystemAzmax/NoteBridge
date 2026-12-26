@@ -4,29 +4,26 @@ namespace NoteBridge.Core;
 
 /// <summary>
 /// アプリが使うフォルダーとファイルの場所。
-/// ストア版 (パッケージあり) は、パッケージ専用のフォルダー (%LOCALAPPDATA%\Packages\&lt;ファミリー名&gt;\LocalState) に置く。
+/// アプリは、パッケージ専用のフォルダー (%LOCALAPPDATA%\Packages\&lt;ファミリー名&gt;\LocalState) に置く。
 /// パッケージありのアプリが %LOCALAPPDATA% に書くと、パッケージ専用の別の場所に振り替えられ、
 /// エクスプローラーで「ログを開く」と空に見えるため、はじめから振り替えの無い場所を使う (開発指示書 9 章のフェーズ 4)。
-/// exe 版と CLI は %LOCALAPPDATA%\NoteBridge に置く。
+/// CLI と、パッケージなしのビルド (テスト用) は %LOCALAPPDATA%\NoteBridge に置く。
 /// </summary>
 public static class AppPaths
 {
     private static readonly string LocalAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
-    /// <summary>ストア版のパッケージのファミリー名。exe 版と CLI では null</summary>
+    /// <summary>パッケージのファミリー名。パッケージなし (CLI など) では null</summary>
     public static string? PackageFamilyName { get; } = PackageIdentity.GetCurrentFamilyName();
 
-    /// <summary>ストア版 (パッケージあり) として動いている</summary>
+    /// <summary>パッケージから起動している</summary>
     public static bool IsPackaged => PackageFamilyName is not null;
-
-    /// <summary>exe 版と CLI のデータのフォルダー (%LOCALAPPDATA%\NoteBridge)。ストア版は、はじめて起動したときにここから設定を引き継ぐ</summary>
-    public static string ExeDataFolder { get; } = Path.Combine(LocalAppData, "NoteBridge");
 
     /// <summary>設定・状態 DB・ログを置くフォルダー (見本モードでは、見本のフォルダーの中)</summary>
     public static string DataFolder { get; } = SampleMode.DataFolder
         ?? (PackageFamilyName is { } family
             ? Path.Combine(LocalAppData, "Packages", family, "LocalState")
-            : ExeDataFolder);
+            : Path.Combine(LocalAppData, "NoteBridge"));
 
     public static string SettingsFile => Path.Combine(DataFolder, SettingsFileName);
 

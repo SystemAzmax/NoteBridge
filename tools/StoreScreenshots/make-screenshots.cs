@@ -5,7 +5,7 @@
 
 // Microsoft Store の登録情報に載せるスクリーンショット（1920 × 1080 の PNG）を作るスクリプト。
 //
-// ビルドしたアプリ（Debug の exe 版）を見本モード（環境変数 NOTEBRIDGE_SAMPLE。src/NoteBridge.Core/Services/SampleMode.cs）で起動し、
+// ビルドしたアプリ（Debug のパッケージなしのビルド）を見本モード（環境変数 NOTEBRIDGE_SAMPLE。src/NoteBridge.Core/Services/SampleMode.cs）で起動し、
 // このスクリプトが描いた背景（図形と説明文）の上に、本物のウィンドウとトレイのメニューを重ねて、画面ごと撮る。
 // 見本モードのアプリは Gmail に接続せず、見本のメモをメモリー上に置く。設定・状態 DB・ログは見本のフォルダーに置き、
 // 本物の設定（%LOCALAPPDATA%\NoteBridge など）と資格情報マネージャーには触れない。

@@ -48,18 +48,15 @@ public static class AppAboutInfo
     /// </summary>
     /// <param name="productName">アプリ名。</param>
     /// <param name="version">アプリのバージョン。</param>
-    /// <param name="isPackaged">ストア版（パッケージあり）の場合は <c>true</c>、exe 版の場合は <c>false</c>。</param>
     /// <param name="copyright">著作権表記。無い場合は null。</param>
     /// <returns>アプリ名・バージョン・著作権表記を含む本文。</returns>
     public static string CreateMessage(
         string productName,
         Version version,
-        bool isPackaged,
         string? copyright)
     {
-        // 表示言語に合わせて「バージョン 1.0.0（exe 版）」か「Version 1.0.0 (exe version)」にする
-        var edition = isPackaged ? Strings.AboutEditionStore : Strings.AboutEditionExe;
-        var message = $"{productName}\n{string.Format(Strings.AboutVersion, FormatVersion(version), edition)}";
+        // 表示言語に合わせて「バージョン 1.0.0」か「Version 1.0.0」にする
+        var message = $"{productName}\n{string.Format(Strings.AboutVersion, FormatVersion(version))}";
         return string.IsNullOrWhiteSpace(copyright)
             ? message
             : $"{message}\n\n{copyright}";

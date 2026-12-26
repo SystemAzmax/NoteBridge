@@ -144,13 +144,7 @@
     <value>Apple メモのメッセージではありません。</value>
   </data>
   <data name="AboutVersion" xml:space="preserve">
-    <value>バージョン {0}（{1}）</value>
-  </data>
-  <data name="AboutEditionStore" xml:space="preserve">
-    <value>ストア版</value>
-  </data>
-  <data name="AboutEditionExe" xml:space="preserve">
-    <value>exe 版</value>
+    <value>バージョン {0}</value>
   </data>
   <data name="SyncActionUpdatedRemote" xml:space="preserve">
     <value>ファイル → メモ</value>

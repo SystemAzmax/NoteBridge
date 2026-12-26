@@ -55,7 +55,7 @@ internal static class AppAppearanceApplier
     public static void ApplyLanguage(string? language)
     {
         var resourceLanguage = ResourceLanguage(language);
-        // パッケージなし (Visual Studio からの exe 版の起動) では指定しない。
+        // パッケージなしのビルド (テストとスクリーンショットの作成用) では指定しない。
         // パッケージ ID が無いと、XAML のリソースの読み込みで例外 (0xC000027B) になって落ちる。
         // アプリの文字は resx で、言語は下の Strings.Culture で決めるため、指定しなくても画面の言語は変わる
         if (NoteBridge.Core.AppPaths.IsPackaged)

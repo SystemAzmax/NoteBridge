@@ -4,7 +4,7 @@
 
   <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
     <application>
-      <!-- MSIX にしない exe 版で Windows 10 以降の機能を使うために必要
+      <!-- パッケージなしのビルド (テストとスクリーンショットの作成用) で Windows 10 以降の機能を使うために必要
            (https://learn.microsoft.com/windows/apps/windows-app-sdk/use-windows-app-sdk-run-time#declare-os-compatibility-in-your-application-manifest) -->
       <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}" />
     </application>

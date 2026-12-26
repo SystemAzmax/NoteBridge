@@ -131,12 +131,9 @@ IMAP には書き込みません。フォルダーは読み取り専用 (EXAMINE
 
 ## フェーズ 3: トレイ常駐アプリ
 
-`NoteBridge.exe` (`src/NoteBridge.App`) を起動すると、タスクトレイにアイコンを出して同期を続けます。ウィンドウは設定画面と、初回の同期の確認だけです。
+アプリ (`src/NoteBridge.App`) を起動すると、タスクトレイにアイコンを出して同期を続けます。ウィンドウは設定画面と、初回の同期の確認だけです。
 
-```powershell
-dotnet build src/NoteBridge.App -p:Platform=x64
-.\src\NoteBridge.App\bin\x64\Debug\net10.0-windows10.0.19041.0\NoteBridge.exe
-```
+動かすときは、Visual Studio で `src/NoteBridge.Package` をデバッグ実行します ([ビルド方法](docs/BuildGuide.md) の「Visual Studio で動かす」)。
 
 - アイコンの色で状態を表します: 青 (同期済み)、緑 (同期中)、赤 (エラー)、灰 (一時停止・停止)。アイコンにマウスを載せると、最後に同期した時刻やエラーの内容が出ます
 - アイコンをクリックするとメニューが出ます: 今すぐ同期 / 一時停止・再開 / 同期フォルダーを開く / 設定 / ログを開く / 終了
@@ -147,19 +144,19 @@ dotnet build src/NoteBridge.App -p:Platform=x64
 - 組が 2 つ以上あるときは、「同期フォルダーを開く」で開くフォルダーを選べます
 - 競合したとき、認証に失敗したとき、読み取り専用のメモを見つけたときは、通知で知らせます
 - 設定画面の「言語 (Language)」で、表示言語を「自動 (Windows の表示言語)」「日本語」「English」から選べます。保存するとすぐに切り替わります。競合ファイルの名前もこれに合わせます (英語では `(iPhone conflict yyyy-MM-dd HHmm)`)
-- 「Windows にサインインしたら起動する」をオンにすると、`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` に登録します (ストア版はパッケージの StartupTask)
+- 「Windows にサインインしたら起動する」をオンにすると、パッケージの StartupTask で登録します
 - CLI の sync / watch と同時には同期しません。片方を止めてから使ってください
-- ログは `%LOCALAPPDATA%\NoteBridge\logs\app-<日付>.log` に出します
+- ログは、データのフォルダー (フェーズ 4) の `logs\app-<日付>.log` に出します
 - 設定画面の一番下の「アプリの情報」から、「このアプリについて」(バージョン)、「ライセンス情報」、「使い方」(使い方ガイド) を開けます
 
 設定の項目や困ったときの対処は [使い方ガイド](docs/UserGuide_ja.md) にまとめています。
 
 ## フェーズ 4: ストア版のパッケージ
 
-メモブリッジは Microsoft Store だけで配布します。上の `NoteBridge.exe` は開発用の exe 版です。
+メモブリッジは Microsoft Store だけで配布します。
 ストア版のパッケージ (MSIX) は `src/NoteBridge.Package` の wapproj で作ります (Visual Studio の MSBuild が必要です)。
 
-- 設定・状態 DB・ログは、パッケージ専用のフォルダー (`%LOCALAPPDATA%\Packages\<パッケージ ファミリー名>\LocalState`) に置きます。はじめて起動したときに exe 版の設定と状態 DB があれば、コピーして引き継ぎます
+- 設定・状態 DB・ログは、パッケージ専用のフォルダー (`%LOCALAPPDATA%\Packages\<パッケージ ファミリー名>\LocalState`) に置きます。CLI の `%LOCALAPPDATA%\NoteBridge` とは共有しません
 - 「Windows にサインインしたら起動する」は、パッケージの StartupTask で登録します
 - Windows App SDK はストアのフレームワーク パッケージを使い、.NET のランタイムは同梱します
 

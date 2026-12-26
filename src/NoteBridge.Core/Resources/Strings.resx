@@ -146,14 +146,8 @@
     <value>This is not an Apple Notes message.</value>
   </data>
   <data name="AboutVersion" xml:space="preserve">
-    <value>Version {0} ({1})</value>
-    <comment>{0} はバージョン、{1} は版の種類 (AboutEditionStore か AboutEditionExe)</comment>
-  </data>
-  <data name="AboutEditionStore" xml:space="preserve">
-    <value>Store version</value>
-  </data>
-  <data name="AboutEditionExe" xml:space="preserve">
-    <value>exe version</value>
+    <value>Version {0}</value>
+    <comment>{0} はバージョン</comment>
   </data>
   <data name="SyncActionUpdatedRemote" xml:space="preserve">
     <value>File → note</value>

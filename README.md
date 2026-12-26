@@ -129,12 +129,9 @@ The verified format is summarized in [docs/note-format.md](docs/note-format.md) 
 
 ## Phase 3: Notification-Area App
 
-When you start `NoteBridge.exe` (`src/NoteBridge.App`), it shows an icon in the notification area and keeps syncing. Its only windows are the settings window and the first-sync confirmation.
+When you start the app (`src/NoteBridge.App`), it shows an icon in the notification area and keeps syncing. Its only windows are the settings window and the first-sync confirmation.
 
-```powershell
-dotnet build src/NoteBridge.App -p:Platform=x64
-.\src\NoteBridge.App\bin\x64\Debug\net10.0-windows10.0.19041.0\NoteBridge.exe
-```
+To run it, debug `src/NoteBridge.Package` in Visual Studio (see "Visual Studio で動かす" in the [Build Guide](docs/BuildGuide.md), in Japanese).
 
 - The icon color shows the status: blue (synced), green (syncing), red (error), gray (paused or stopped). Point to the icon to see the time of the last sync or the error details
 - Click the icon to open the menu: Sync now / Pause or Resume / Open sync folder / Settings / Open logs / Exit
@@ -145,19 +142,19 @@ dotnet build src/NoteBridge.App -p:Platform=x64
 - When there are two or more pairs, you can choose the folder to open from Open sync folder
 - Notifications appear on conflicts, authentication failures, and when read-only notes are found
 - Choose the language in Language in the settings window: Automatic (Windows display language), 日本語, or English. It switches as soon as you save. Conflict file names also follow it (`(iPhone conflict yyyy-MM-dd HHmm)` in English)
-- Turning on "Start when you sign in to Windows" registers the app in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (the Store version uses the package's StartupTask)
+- Turning on "Start when you sign in to Windows" registers the app with the package's StartupTask
 - It does not sync at the same time as the CLI's sync / watch. Stop one before using the other
-- Logs are written to `%LOCALAPPDATA%\NoteBridge\logs\app-<date>.log`
+- Logs are written to `logs\app-<date>.log` in the data folder (see Phase 4)
 - From App information at the bottom of the settings window, you can open About this app (version), License information, and User guide
 
 For details on each setting and troubleshooting, see the [User Guide](docs/UserGuide.md).
 
 ## Phase 4: Store Package
 
-NoteBridge is distributed only through the Microsoft Store. The `NoteBridge.exe` above is the exe version for development.
+NoteBridge is distributed only through the Microsoft Store.
 The Store package (MSIX) is built with the wapproj in `src/NoteBridge.Package` (requires Visual Studio's MSBuild).
 
-- Settings, state databases, and logs are kept in the package's own folder (`%LOCALAPPDATA%\Packages\<package family name>\LocalState`). The first time it starts, it copies the settings and state databases of the exe version, if any
+- Settings, state databases, and logs are kept in the package's own folder (`%LOCALAPPDATA%\Packages\<package family name>\LocalState`). They are not shared with the CLI, which uses `%LOCALAPPDATA%\NoteBridge`
 - "Start when you sign in to Windows" is registered with the package's StartupTask
 - The Windows App SDK comes from the Store framework package, and the .NET runtime is included in the package
 

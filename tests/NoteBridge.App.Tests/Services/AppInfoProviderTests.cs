@@ -1,45 +1,43 @@
 using System.Globalization;
 using System.Reflection;
 using NoteBridge.App.Services;
+using NoteBridge.Core.Services;
 
 namespace NoteBridge.App.Tests.Services;
 
 /// <summary>
 /// <see cref="AppInfoProvider"/> のテスト。
-/// テストはパッケージなしで実行されるため、exe 版と同じ動きになることを検証します。
+/// テストはパッケージなしで実行されます。
 /// </summary>
 public class AppInfoProviderTests
 {
     /// <summary>
     /// パッケージなしで実行した場合は、例外にならず、
-    /// アセンブリのバージョンと exe 版であることを返すことを検証します。
+    /// アセンブリのバージョンを返すことを検証します。
     /// </summary>
     [Fact]
     public void GetVersion_パッケージなしで実行した場合_アセンブリのバージョンを返す()
     {
         // Act
-        var (version, isPackaged) = AppInfoProvider.GetVersion();
+        var version = AppInfoProvider.GetVersion();
 
         // Assert
-        Assert.False(isPackaged);
         Assert.Equal(typeof(AppInfoProvider).Assembly.GetName().Version, version);
     }
 
     /// <summary>
-    /// 本文に、表示言語に合ったアプリ名と、アプリの csproj で設定した著作権表記が入ることを検証します。
+    /// 本文に、表示言語に合ったアプリ名とバージョン、アプリの csproj で設定した著作権表記が入ることを検証します。
     /// </summary>
     /// <param name="cultureName">表示言語。</param>
     /// <param name="expectedName">期待するアプリ名。</param>
     /// <param name="expectedVersionLabel">期待するバージョンの見出し。</param>
-    /// <param name="expectedEdition">期待する版の表記。</param>
     [Theory]
-    [InlineData("ja-JP", "メモブリッジ", "バージョン ", "（exe 版）")]
-    [InlineData("en-US", "NoteBridge", "Version ", "(exe version)")]
-    public void CreateAboutMessage_パッケージなしで実行した場合_exe版としてアプリ名と著作権表記を含む(
+    [InlineData("ja-JP", "メモブリッジ", "バージョン ")]
+    [InlineData("en-US", "NoteBridge", "Version ")]
+    public void CreateAboutMessage_パッケージなしで実行した場合_アプリ名とバージョンと著作権表記を含む(
         string cultureName,
         string expectedName,
-        string expectedVersionLabel,
-        string expectedEdition)
+        string expectedVersionLabel)
     {
         // Arrange
         var copyright = typeof(AppInfoProvider).Assembly
@@ -54,9 +52,8 @@ public class AppInfoProviderTests
 
             // Assert
             Assert.False(string.IsNullOrWhiteSpace(copyright));
-            Assert.StartsWith($"{expectedName}\n{expectedVersionLabel}", message);
-            Assert.Contains(expectedEdition, message);
-            Assert.EndsWith($"\n\n{copyright}", message);
+            var version = AppAboutInfo.FormatVersion(AppInfoProvider.GetVersion());
+            Assert.Equal($"{expectedName}\n{expectedVersionLabel}{version}\n\n{copyright}", message);
         }
         finally
         {
