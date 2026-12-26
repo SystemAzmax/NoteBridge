@@ -45,7 +45,7 @@
     <Product>NoteBridge</Product>
     <!-- exe のプロパティに出るバージョン。「このアプリについて」には Package.appxmanifest の Identity の Version を出す。
          リリースのときは両方を同じ値にする（docs/BuildGuide.md を参照） -->
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Copyright>© 2026 SystemAzmax</Copyright>
   </PropertyGroup>
 
