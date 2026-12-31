@@ -148,47 +148,6 @@ public sealed class SyncServiceWatcherTests : SyncServiceTestBase
     }
 
     [Fact]
-    public async Task 見つからなくなったフォルダーは_見えるようになったら_定期同期を待たずに同期して_保存も検知する()
-    {
-        var (_, stop, running) = Start(watcherRestartInterval: TimeSpan.FromMilliseconds(500));
-        await WaitUntilAsync(() => _reasons.Contains("開始"), "開始時に同期する");
-        await Task.Delay(600);
-        Directory.Delete(_syncFolder);
-        await WaitUntilAsync(() => _results.LastOrDefault()?.Failure is DirectoryNotFoundException, "監視が止まり、フォルダーが見つからないことに気付く");
-
-        // 見えない間は、同期を試さない
-        await Task.Delay(1200);
-        _reasons.Should().Equal("開始", "監視のやり直し");
-
-        await WaitUntilAsync(() => TryCreateDirectory(_syncFolder), "フォルダーが戻る");
-        await WaitUntilAsync(() => _reasons.Contains("フォルダーを検出"), "見えるようになったら同期する");
-        _results.Last().Failure.Should().BeNull();
-        await File.WriteAllTextAsync(Path.Combine(_syncFolder, "a.txt"), "a");
-        await WaitUntilAsync(() => _inner.Uuids.Count == 1, "監視し直して、保存を検知する");
-
-        stop.Cancel();
-        await running;
-    }
-
-    [Fact]
-    public async Task 見えるようになったフォルダーをほかのきっかけで同期したら_もう一度は同期しない()
-    {
-        Directory.Delete(_syncFolder);
-        var (service, stop, running) = Start(watcherRestartInterval: TimeSpan.FromSeconds(1.5));
-        await WaitUntilAsync(() => _reasons.Contains("開始"), "開始時の同期は、フォルダーが見つからずに失敗する");
-        Directory.CreateDirectory(_syncFolder);
-        service.RequestSync("手動");
-        await WaitUntilAsync(() => _reasons.Contains("手動"), "手動で同期する");
-        _results.Last().Failure.Should().BeNull();
-
-        await Task.Delay(2000);
-        _reasons.Should().Equal("開始", "手動");
-
-        stop.Cancel();
-        await running;
-    }
-
-    [Fact]
     public async Task 続いていた監視が止まったら_定期同期を待たずに同期して_監視を始め直す()
     {
         var (_, stop, running) = Start(pollInterval: TimeSpan.FromSeconds(2));

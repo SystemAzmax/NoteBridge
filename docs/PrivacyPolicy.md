@@ -5,7 +5,7 @@
 ## 日本語
 
 制定日: 2026 年 12 月 8 日  
-改定日: 2026 年 12 月 31 日
+改定日: 2027 年 1 月 1 日
 
 SystemAzmax（以下「開発者」）は、Windows 用アプリ「メモブリッジ」（英語名: NoteBridge、以下「本アプリ」）における
 利用者の情報の取り扱いについて、次のとおり定めます。
@@ -80,7 +80,7 @@ Windows など、Microsoft の製品やサービスが扱う情報は、
 ## English
 
 Effective date: December 8, 2026  
-Last updated: December 31, 2026
+Last updated: January 1, 2027
 
 This privacy policy describes how SystemAzmax (the "developer") handles user information
 in NoteBridge (Japanese name: メモブリッジ; the "app"), an app for Windows.

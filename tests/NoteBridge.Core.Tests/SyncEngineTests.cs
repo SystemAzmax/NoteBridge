@@ -654,33 +654,43 @@ public sealed class SyncEngineTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ファイルを読んでいる途中でフォルダーが見えなくなっても_削除とみなさず_戻ったら続きから同期する(bool propagateLocalDeletes)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task ファイルを読んでいる途中でフォルダーが見えなくなっても_削除とみなさず_戻ったら続きから同期する(bool propagateLocalDeletes, bool isJunction)
     {
+        // ジャンクションでは、行き先が見えなくなってもジャンクションは残る
+        var folder = _syncFolder;
+        if (isJunction)
+        {
+            folder = Path.Combine(_root.Path, "行き先");
+            Directory.Move(_syncFolder, folder);
+            TempFolder.CreateJunction(_syncFolder, folder);
+        }
         foreach (var name in new[] { "b", "c", "d" })
         {
             WriteLocal(name + ".txt", name);
         }
         await SyncAsync();
-        var away = _syncFolder + " (外した)";
+        var away = folder + " (外した)";
         // 一覧の最初のファイルを読んだところで、フォルダーが見えなくなる
         File.WriteAllBytes(LocalPath("a.txt"), Encoding.GetEncoding(1252).GetBytes("café au lait\r\n"));
         var engine = CreateEngine(propagateLocalDeletes, logger: new ActionLogger(message =>
         {
-            if (message.Contains("a.txt") && Directory.Exists(_syncFolder))
+            if (message.Contains("a.txt") && Directory.Exists(folder))
             {
-                Directory.Move(_syncFolder, away);
+                Directory.Move(folder, away);
             }
         }));
 
         var sync = () => engine.SyncOnceAsync(dryRun: false);
 
         (await sync.Should().ThrowAsync<DirectoryNotFoundException>()).WithMessage($"*{_syncFolder}*");
-        Directory.Exists(_syncFolder).Should().BeFalse("見えない間に、空のフォルダーを作らない");
+        Directory.Exists(folder).Should().BeFalse("見えない間に、空のフォルダーを作らない");
         _state.GetAll().Should().HaveCount(3).And.OnlyContain(e => !e.IsDeleted);
 
-        Directory.Move(away, _syncFolder);
+        Directory.Move(away, folder);
         File.Delete(LocalPath("a.txt"));
         (await SyncAsync(propagateLocalDeletes: propagateLocalDeletes)).Actions.Should().BeEmpty();
         _remote.CreateCount.Should().Be(3, "メモを重ねて作らない");

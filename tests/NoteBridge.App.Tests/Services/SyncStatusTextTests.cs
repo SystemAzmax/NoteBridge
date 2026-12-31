@@ -67,8 +67,8 @@ public class SyncStatusTextTests
     }
 
     /// <summary>
-    /// 同期できないフォルダーと、対応していない文字コードのファイルの両方があるときに、件数がトレイのメニュー (60 文字まで) で見え、
-    /// 理由がツールチップ (アプリの名前を入れて 120 文字まで) で見えることを検証します。長いパスは、後ろの方を残して短くします。
+    /// 同期できないフォルダーと、対応していない文字コードのファイルの両方があるときに、件数がトレイのメニューで見え、
+    /// 理由が最後までツールチップで見えることを検証します。長いパスは、後ろの方を残して短くします。
     /// </summary>
     [Theory]
     [InlineData("ja-JP", "メモブリッジ", "Z:\\存在しない\\Notes",
@@ -100,13 +100,69 @@ public class SyncStatusTextTests
 
             // Assert
             Assert.Equal((true, expected), result);
-            Assert.InRange(expected.LastIndexOf("123", StringComparison.Ordinal), 0, 50);
-            Assert.InRange($"{productName} - {expected}".Length, 0, 120);
+            Assert.Contains("123", SyncStatusText.ForMenu(expected));
+            Assert.Equal($"{productName} - {expected}", SyncStatusText.ForTooltip(productName, expected));
         }
         finally
         {
             CultureInfo.CurrentUICulture = original;
         }
+    }
+
+    /// <summary>
+    /// 件数が無ければ、上の名前が長いフォルダーでも、トレイのメニューに最後の名前まで出ることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("ja-JP", "同期できないフォルダーがあります (10:00)。同期フォルダーがありません: …ntoso Corporation\\Notes")]
+    [InlineData("en-US", "Folder not synced (10:00). Folder not found: …ntoso Corporation\\Notes")]
+    public void ForMenu_件数が無ければ_フォルダーの最後の名前まで出す(string culture, string expected)
+    {
+        // Arrange
+        var original = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        try
+        {
+            var local = new LocalFolderStore("Z:\\sample\\OneDrive - Contoso Corporation\\Notes", [".txt"], TextFileFormat.ForNewFile("utf-8", "CRLF"), historyGenerations: 0);
+            var failure = Assert.Throws<DirectoryNotFoundException>(local.EnsureRootExists);
+
+            // Act
+            var message = Text(FolderSyncState.From(new SyncReport(dryRun: false), failure, local.Root)).Message;
+
+            // Assert
+            Assert.Equal(expected, SyncStatusText.ForMenu(message));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = original;
+        }
+    }
+
+    /// <summary>
+    /// メニューは 72 文字、ツールチップはアプリの名前を入れて 120 文字を超えたら、後ろを「…」にすることを検証します。
+    /// </summary>
+    [Fact]
+    public void ForMenuとForTooltip_長い文は後ろを切る()
+    {
+        Assert.Equal(new string('a', 72), SyncStatusText.ForMenu(new string('a', 72)));
+        Assert.Equal(new string('a', 72) + "…", SyncStatusText.ForMenu(new string('a', 73)));
+        Assert.Equal("App - " + new string('a', 114), SyncStatusText.ForTooltip("App", new string('a', 114)));
+        Assert.Equal("App - " + new string('a', 114) + "…", SyncStatusText.ForTooltip("App", new string('a', 115)));
+    }
+
+    /// <summary>
+    /// 残せる長さより長い、つないだ絵文字で終わるパスでも、サロゲート ペアの半分を残さないことを検証します。
+    /// </summary>
+    [Fact]
+    public void From_つないだ絵文字が長すぎるパスでも_文字の半分を残さない()
+    {
+        // Arrange
+        var root = "C:\\" + string.Join('\u200D', Enumerable.Repeat("😄", 12)) + "\uFE0F";
+
+        // Act
+        var state = FolderSyncState.From(new SyncReport(dryRun: false), new IOException(root), root);
+
+        // Assert
+        Assert.Equal("…" + string.Concat(Enumerable.Repeat("\u200D😄", 7)) + "\uFE0F", state.Failure);
     }
 
     /// <summary>
@@ -134,7 +190,7 @@ public class SyncStatusTextTests
     }
 
     /// <summary>
-    /// 対応していない文字コードのファイルと、初回の同期がまだの組の両方があるときに、トレイのメニュー (60 文字まで) でも件数が見えることを検証します。
+    /// 対応していない文字コードのファイルと、初回の同期がまだの組の両方があるときに、トレイのメニューでも件数が見えることを検証します。
     /// </summary>
     [Theory]
     [InlineData("ja-JP", "同期しました (10:00)。文字コードに対応していないファイル 12 件は同期していません。初回の同期がまだのフォルダーは同期していません")]
@@ -151,7 +207,7 @@ public class SyncStatusTextTests
 
             // Assert
             Assert.Equal((false, expected), result);
-            Assert.InRange(expected.LastIndexOf("12", StringComparison.Ordinal), 0, 50);
+            Assert.Contains("12", SyncStatusText.ForMenu(expected));
         }
         finally
         {

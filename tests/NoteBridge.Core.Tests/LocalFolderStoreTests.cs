@@ -1,3 +1,6 @@
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using NoteBridge.Core.Conversion;
 using NoteBridge.Core.Local;
@@ -355,6 +358,54 @@ public sealed class LocalFolderStoreTests : IDisposable
     }
 
     [Fact]
+    public void 空のフォルダーは_見えるものとして扱う()
+    {
+        _store.RootExists.Should().BeTrue();
+        _store.Invoking(s => s.EnsureRootExists()).Should().NotThrow();
+        _store.ListFiles().Should().BeEmpty();
+    }
+
+    [Fact]
+    public void 行き先の無いジャンクションは_見えないものとして扱う()
+    {
+        var (link, target) = (_folder.File("Notes"), _folder.File("行き先"));
+        Directory.CreateDirectory(target);
+        TempFolder.CreateJunction(link, target);
+        Directory.Delete(target);
+        var store = new LocalFolderStore(link, [".txt"], TextFileFormat.ForNewFile("utf-8", "CRLF"), historyGenerations: 2);
+
+        Directory.Exists(link).Should().BeTrue("ジャンクションは残っている");
+        store.RootExists.Should().BeFalse();
+        store.Invoking(s => s.EnsureRootExists()).Should().Throw<DirectoryNotFoundException>().WithMessage($"*{link}*");
+        store.Invoking(s => s.ListFiles()).Should().Throw<DirectoryNotFoundException>().WithMessage($"*{link}*");
+
+        Directory.CreateDirectory(target);
+        store.RootExists.Should().BeTrue();
+    }
+
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public void 中身を見る権限の無いフォルダーは_見つからないとはせず_権限が無いことを伝える()
+    {
+        var folder = new DirectoryInfo(_folder.Path);
+        var deny = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.ListDirectory, AccessControlType.Deny);
+        var security = folder.GetAccessControl();
+        security.AddAccessRule(deny);
+        folder.SetAccessControl(security);
+        try
+        {
+            _store.RootExists.Should().BeFalse();
+            _store.Invoking(s => s.EnsureRootExists()).Should().Throw<UnauthorizedAccessException>();
+        }
+        finally
+        {
+            security.RemoveAccessRule(deny);
+            folder.SetAccessControl(security);
+        }
+        _store.RootExists.Should().BeTrue();
+    }
+
+    [Fact]
     public void 書く前と移す前に_書く内容のハッシュを知らせる()
     {
         // 知らせるときのファイルの内容も残す (書いたあとに知らせると、その間に来た監視のイベントを、利用者の保存とみなしてしまう)
@@ -390,14 +441,74 @@ public sealed class LocalFolderStoreTests : IDisposable
     }
 }
 
-/// <summary>テスト用の時計</summary>
+/// <summary>テスト用の時計。タイマーは、時計を進めたときに、進めたスレッドで動く</summary>
 internal sealed class ManualTimeProvider(DateTimeOffset now) : TimeProvider
 {
+    private readonly Lock _gate = new();
+    private readonly List<ManualTimer> _timers = [];
     private DateTimeOffset _now = now;
+    private int _timerStarts;
+
+    /// <summary>タイマーを作った回数と、時間を測り直した回数の合計</summary>
+    public int TimerStarts => Volatile.Read(ref _timerStarts);
 
     public override DateTimeOffset GetUtcNow() => _now.ToUniversalTime();
 
     public override TimeZoneInfo LocalTimeZone { get; } = TimeZoneInfo.CreateCustomTimeZone("JST", TimeSpan.FromHours(9), "JST", "JST");
 
-    public void Advance(TimeSpan by) => _now += by;
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        var timer = new ManualTimer(this, () => callback(state));
+        timer.Change(dueTime, period);
+        return timer;
+    }
+
+    public void Advance(TimeSpan by)
+    {
+        List<ManualTimer> due;
+        lock (_gate)
+        {
+            _now += by;
+            due = _timers.Where(t => t.Due <= _now).ToList();
+            _timers.RemoveAll(due.Contains);
+        }
+        due.ForEach(t => t.Callback());
+    }
+
+    /// <summary>1 回だけ動くタイマー</summary>
+    private sealed class ManualTimer(ManualTimeProvider time, Action callback) : ITimer
+    {
+        public Action Callback { get; } = callback;
+
+        public DateTimeOffset Due { get; private set; }
+
+        public bool Change(TimeSpan dueTime, TimeSpan period)
+        {
+            period.Should().Be(Timeout.InfiniteTimeSpan, "くり返すタイマーには対応していない");
+            lock (time._gate)
+            {
+                Due = time._now + dueTime;
+                if (!time._timers.Contains(this))
+                {
+                    time._timers.Add(this);
+                }
+                time._timerStarts++;
+            }
+            return true;
+        }
+
+        public void Dispose()
+        {
+            lock (time._gate)
+            {
+                time._timers.Remove(this);
+            }
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Dispose();
+            return ValueTask.CompletedTask;
+        }
+    }
 }

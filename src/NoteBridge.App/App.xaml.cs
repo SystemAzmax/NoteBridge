@@ -223,9 +223,8 @@ public partial class App : Application
             return;
         }
         _trayIcon.IconSource = StatusIcon(status);
-        var tooltip = $"{AppInfoProvider.GetProductName()} - {message}";
-        _trayIcon.ToolTipText = tooltip.Length > 120 ? tooltip[..120] + "…" : tooltip;
-        _statusItem.Text = message.Length > 60 ? message[..60] + "…" : message;
+        _trayIcon.ToolTipText = SyncStatusText.ForTooltip(AppInfoProvider.GetProductName(), message);
+        _statusItem.Text = SyncStatusText.ForMenu(message);
         _pauseItem.Text = status == SyncStatus.Paused ? Strings.TrayMenuResume : Strings.TrayMenuPause;
         _pauseItem.IsEnabled = _controller.IsRunning;
         _syncNowItem.IsEnabled = status != SyncStatus.Paused;

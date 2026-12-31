@@ -11,14 +11,17 @@ public sealed class FolderWatcher : IDisposable
     private readonly FileSystemWatcher _watcher;
     private readonly Func<string, bool> _isTarget;
     private readonly TimeSpan _debounce;
-    private readonly Dictionary<string, Timer> _pending = new(StringComparer.OrdinalIgnoreCase);
+    private readonly TimeProvider _time;
+    private readonly Dictionary<string, ITimer> _pending = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _gate = new();
     private bool _disposed;
 
     /// <param name="folder">監視するフォルダー (サブフォルダーは見ない)</param>
     /// <param name="isTarget">同期の対象にするファイル名か (拡張子・除外の規則)</param>
-    public FolderWatcher(string folder, Func<string, bool> isTarget, TimeSpan debounce)
+    /// <param name="time">デバウンスの時間を測る時計 (テストで差し替える)</param>
+    public FolderWatcher(string folder, Func<string, bool> isTarget, TimeSpan debounce, TimeProvider? time = null)
     {
+        _time = time ?? TimeProvider.System;
         _isTarget = isTarget ?? throw new ArgumentNullException(nameof(isTarget));
         _debounce = debounce < TimeSpan.Zero ? TimeSpan.Zero : debounce;
         _watcher = new FileSystemWatcher(folder)
@@ -67,7 +70,7 @@ public sealed class FolderWatcher : IDisposable
             }
             else
             {
-                _pending[name] = new Timer(Settle, name, _debounce, Timeout.InfiniteTimeSpan);
+                _pending[name] = _time.CreateTimer(Settle, name, _debounce, Timeout.InfiniteTimeSpan);
             }
         }
     }

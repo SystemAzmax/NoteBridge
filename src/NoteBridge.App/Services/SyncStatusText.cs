@@ -31,6 +31,11 @@ public sealed record FolderSyncState(bool HasErrors, string? Failure, int Unsupp
         }
         var earliest = path.Length - MaxPathLength + 1;
         var start = StringInfo.ParseCombiningCharacters(path).FirstOrDefault(i => i >= earliest, earliest);
+        if (char.IsLowSurrogate(path[start]))
+        {
+            // 残せる長さより長い、つないだ絵文字で終わる。文字の途中で切るしかないが、サロゲート ペアの半分は残さない
+            start++;
+        }
         return "…" + path[start..];
     }
 }
@@ -38,6 +43,20 @@ public sealed record FolderSyncState(bool HasErrors, string? Failure, int Unsupp
 /// <summary>同期が終わったあとに、トレイの状態に出す文を決める</summary>
 public static class SyncStatusText
 {
+    /// <summary>メニューに出す文の長さの上限 (件数が無ければ、同期できない理由の、短くしたパスの最後まで入る)</summary>
+    private const int MaxMenuLength = 72;
+
+    /// <summary>ツールチップに出す文の長さの上限 (Windows の上限は 127 文字)</summary>
+    private const int MaxTooltipLength = 120;
+
+    /// <summary>トレイのメニューに出す文</summary>
+    public static string ForMenu(string message) => Truncate(message, MaxMenuLength);
+
+    /// <summary>トレイのアイコンのツールチップに出す文</summary>
+    public static string ForTooltip(string productName, string message) => Truncate($"{productName} - {message}", MaxTooltipLength);
+
+    private static string Truncate(string text, int maxLength) => text.Length > maxLength ? text[..maxLength] + "…" : text;
+
     /// <param name="folders">組ごとの、最後の同期の結果 (今回同期しなかった組も含む)</param>
     /// <param name="time">同期が終わった時刻</param>
     /// <param name="hasSkippedFolder">初回の同期を取りやめて、同期していない組がある</param>

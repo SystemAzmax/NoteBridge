@@ -61,18 +61,43 @@ public sealed class LocalFolderStore
     /// </summary>
     public event Action<string, string?>? Writing;
 
-    /// <summary>フォルダーが今見えるか (ネットワーク ドライブや USB メモリは、同期の途中でも見えなくなる)</summary>
-    public bool RootExists => Directory.Exists(Root);
-
-    /// <summary>フォルダーが見えなければ例外にする。見えないフォルダーのファイルを「削除された」とみなさないために、削除とみなす前にも呼ぶ</summary>
-    /// <exception cref="DirectoryNotFoundException">フォルダーが見つからない</exception>
-    public void EnsureRootExists()
+    /// <summary>フォルダーの中身が今見えるか (ネットワーク ドライブや USB メモリは、同期の途中でも見えなくなる)</summary>
+    public bool RootExists
     {
-        if (!RootExists)
+        get
         {
-            throw RootMissing();
+            try
+            {
+                ReadRoot();
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
         }
     }
+
+    /// <summary>フォルダーの中身が見えなければ例外にする。見えないフォルダーのファイルを「削除された」とみなさないために、削除とみなす前にも呼ぶ</summary>
+    /// <exception cref="DirectoryNotFoundException">フォルダーが見つからない</exception>
+    /// <exception cref="UnauthorizedAccessException">フォルダーの中身を見る権限が無い</exception>
+    public void EnsureRootExists()
+    {
+        try
+        {
+            ReadRoot();
+        }
+        catch (IOException ex)
+        {
+            throw RootMissing(ex);
+        }
+    }
+
+    /// <summary>
+    /// 一覧の最初の 1 件を読む (空のフォルダーでもよい)。Directory.Exists では、行き先の無いジャンクションなどのリンクも「ある」ことになり、
+    /// 行き先のドライブが外れたことが分からない
+    /// </summary>
+    private void ReadRoot() => _ = Directory.EnumerateFileSystemEntries(Root).Any();
 
     internal DirectoryNotFoundException RootMissing(Exception? innerException = null) =>
         new(string.Format(Strings.LocalFolderMissing, Root), innerException);
