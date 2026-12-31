@@ -128,6 +128,7 @@ public sealed class LocalFolderStoreTests : IDisposable
     [InlineData("señor")]
     [InlineData("Größe\r\n")]
     [InlineData("10 €")]
+    [InlineData("El límite\r\ndîner\r\n")] // Shift_JIS の「匇」と「絜」としても読めるが、書き戻すと別の符号に変わる
     public void 欧文のANSIのファイルは_ShiftJISと読み違えずに断る(string text)
     {
         File.WriteAllBytes(_folder.File("ansi.txt"), Encoding.GetEncoding(1252).GetBytes(text));
@@ -154,8 +155,7 @@ public sealed class LocalFolderStoreTests : IDisposable
 
     [Theory]
     [InlineData(new byte[] { 0xFB, 0xFC }, "髙")] // IBM 拡張文字
-    [InlineData(new byte[] { 0xEE, 0xE0 }, "髙")] // NEC 選定 IBM 拡張文字 (同じ文字のもう 1 つの符号)
-    [InlineData(new byte[] { 0x87, 0x9A }, "∵")]
+    [InlineData(new byte[] { 0x81, 0xE6 }, "∵")]
     [InlineData(new byte[] { 0x87, 0x40, 0xB1, 0x81, 0x45 }, "①ｱ・")]
     public void ShiftJISの機種依存文字と半角カナを読める(byte[] bytes, string expected)
     {
@@ -163,6 +163,83 @@ public sealed class LocalFolderStoreTests : IDisposable
 
         text.Should().Be(expected);
         format.Encoding.CodePage.Should().Be(932);
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0xEE, 0xE0 })] // 「髙」の NEC 選定 IBM 拡張文字の符号。書くと FB FC になる
+    [InlineData(new byte[] { 0x87, 0x9A })] // 「∵」の NEC 特殊文字の符号。書くと 81 E6 になる
+    [InlineData(new byte[] { 0xFA, 0x4A })] // 「Ⅰ」の IBM 拡張文字の符号。書くと 87 54 になる
+    public void 書き戻すと別の符号に変わるShiftJISの文字があれば断る(byte[] bytes)
+    {
+        var decode = () => TextFileFormat.Decode([0x93, 0xFA, .. bytes]);
+
+        decode.Should().Throw<TextEncodingException>();
+    }
+
+    [Fact]
+    public void UTF8でないファイルを読むのは_書き戻すと元のバイト列に戻るときだけ()
+    {
+        var changed = new List<string>();
+        for (var lead = 0x80; lead <= 0xFF; lead++)
+        {
+            for (var trail = 0x20; trail <= 0xFF; trail++)
+            {
+                byte[] bytes = [(byte)lead, (byte)trail];
+                try
+                {
+                    var (text, format) = TextFileFormat.Decode(bytes);
+                    if (!format.Encode(text).SequenceEqual(bytes))
+                    {
+                        changed.Add(Convert.ToHexString(bytes));
+                    }
+                }
+                catch (TextEncodingException)
+                {
+                    // 同期しないので、書き戻さない
+                }
+            }
+        }
+
+        changed.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ShiftJISで書ける文字は_外字を除いてすべて読める()
+    {
+        var readable = 0;
+        var unreadable = new List<string>();
+        for (var c = '\u00A1'; c < '\uFFFF'; c++)
+        {
+            var bytes = TextFileFormat.ShiftJis.GetBytes([c]);
+            if (c is >= '\uE000' and <= '\uF8FF' || TextFileFormat.ShiftJis.GetString(bytes) != c.ToString())
+            {
+                continue; // 外字か、Shift_JIS で書けない文字
+            }
+            try
+            {
+                TextFileFormat.Decode(bytes).Text.Should().Be(c.ToString());
+                readable++;
+            }
+            catch (TextEncodingException)
+            {
+                unreadable.Add($"U+{(int)c:X4}");
+            }
+        }
+
+        unreadable.Should().BeEmpty();
+        readable.Should().BeGreaterThan(7000);
+    }
+
+    [Fact]
+    public void ShiftJISと読み違えた欧文のファイルに書き足しても_元の部分は壊れない()
+    {
+        // 「’s」は Shift_JIS の「痴」と同じバイト列なので、見分けられない
+        var original = Encoding.GetEncoding(1252).GetBytes("It’s fine\r\n");
+        File.WriteAllBytes(_folder.File("ansi.txt"), original);
+
+        _store.Overwrite("ansi.txt", _store.Read("ansi.txt")!.Text + "\nadded");
+
+        File.ReadAllBytes(_folder.File("ansi.txt")).Should().Equal([.. original, .. "added\r\n"u8]);
     }
 
     [Fact]

@@ -82,12 +82,12 @@ public sealed record TextFileFormat(Encoding Encoding, bool HasBom, string NewLi
             }
             catch (DecoderFallbackException)
             {
-                if (!IsShiftJis(bytes))
+                encoding = ShiftJis;
+                raw = encoding.GetString(bytes);
+                if (!IsShiftJis(raw, bytes))
                 {
                     throw new TextEncodingException();
                 }
-                encoding = ShiftJis;
-                raw = encoding.GetString(bytes);
             }
         }
 
@@ -150,36 +150,14 @@ public sealed record TextFileFormat(Encoding Encoding, bool HasBom, string NewLi
     }
 
     /// <summary>
-    /// Shift_JIS (CP932) の文字だけでできているか。欧文の ANSI などのファイルを Shift_JIS と読み違えて壊さないように、符号を 1 つずつ確かめる。
-    /// .NET の厳密な読み取り (例外を投げる設定) は、「髙」など 2 つの符号を持つ文字の片方まで不正とみなすので使わない。
-    /// 外字は、欧文の「ñ」や「ß」の符号と重なるので、Shift_JIS とみなさない。
+    /// Shift_JIS (CP932) のファイルとみなせるか。書き戻すと元のバイト列に戻るときだけ、Shift_JIS とみなす。
+    /// 欧文の ANSI などのファイルを読み違えても、メモで編集していない部分が壊れないようにするため。
+    /// 割り当ての無い符号 (「・」に置き換わる) と、「髙」など 2 つの符号を持つ文字の、書くときに使わないほうの符号は、元に戻らないので断る。
+    /// 外字などは元に戻るが、欧文の「ñ」や「€」の符号と重なるので、これも断る。
     /// </summary>
-    private static bool IsShiftJis(byte[] bytes)
-    {
-        var encoding = ShiftJis;
-        for (var i = 0; i < bytes.Length; i++)
-        {
-            var lead = bytes[i];
-            if (lead is < 0x80 or (>= 0xA1 and <= 0xDF))
-            {
-                continue; // ASCII と半角カナ
-            }
-            if (lead is 0x80 or 0xA0 or > 0xFC || i + 1 == bytes.Length)
-            {
-                return false;
-            }
-            i++;
-            // 割り当ての無い符号は「・」(81 45) に置き換わって読まれる
-            var character = encoding.GetString(bytes, i - 1, 2);
-            if (character.Length != 1
-                || character[0] is >= '\uE000' and <= '\uF8FF'
-                || (character[0] == '・' && (lead != 0x81 || bytes[i] != 0x45)))
-            {
-                return false;
-            }
-        }
-        return true;
-    }
+    private static bool IsShiftJis(string text, byte[] bytes) =>
+        ShiftJis.GetBytes(text).AsSpan().SequenceEqual(bytes)
+        && !text.Any(c => c is '\u0080' or '\u00A0' or (>= '\uE000' and <= '\uF8FF'));
 
     private static byte[] BomOf(Encoding encoding) => encoding switch
     {

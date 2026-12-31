@@ -162,7 +162,7 @@ Logs are always written in Japanese.
 - When you move a note on your iPhone to the folder of another pair: In the pair it was moved from, the file is moved to `.notebridge\trash` as if the note were deleted; in the pair it was moved to, a new file is created.
 - When you sync only the selected files: If you uncheck a file, it stops syncing, but the app remembers which note it matches; if you check it again, syncing continues from where it stopped. If a note has the same contents as a selected file, the app matches them instead of creating a new note.
 - Notes with images, checklists, or tables: NoteBridge handles only text, so such notes are treated as read-only. Their files are created as read-only; changes on your iPhone are applied to the files, but changes to the files are not applied to the notes. A notification appears when such a note is found.
-- File encodings: Files in UTF-8, UTF-16 with a BOM, and Shift_JIS can be synced. When a file is found to be in another encoding (such as a Western ANSI encoding), it is not synced, so that its contents are not damaged, and a notification appears.
+- File encodings: Files in UTF-8, UTF-16 with a BOM, and Shift_JIS can be synced. When a file is found to be in another encoding (such as a Western ANSI encoding), or is a Shift_JIS file that contains user-defined characters or characters stored with nonstandard codes, it is not synced, so that its contents are not damaged, and a notification appears.
 - When NoteBridge updates a note, the old version is moved to the Gmail trash. Nothing is permanently deleted.
 
 ## 3. Troubleshooting

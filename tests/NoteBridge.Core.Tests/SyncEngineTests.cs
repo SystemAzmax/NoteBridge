@@ -341,6 +341,27 @@ public sealed class SyncEngineTests : IDisposable
         ReadLocal("a.txt").Should().Be("cafe\r\niPhone");
     }
 
+    [Fact]
+    public async Task 対応していない文字コードの間にメモが削除されても_対応付けを残し_保存し直されてから数える()
+    {
+        WriteLocal("a.txt", "a");
+        WriteLocal("b.txt", "b");
+        await SyncAsync();
+        File.WriteAllBytes(LocalPath("a.txt"), Encoding.GetEncoding(1252).GetBytes("résumé"));
+        _remote.SimulateDelete(UuidOf("a.txt"));
+
+        for (var i = 0; i < 3; i++)
+        {
+            (await SyncAsync()).Actions.Should().OnlyContain(a => a.Kind == SyncActionKind.UnsupportedEncoding);
+        }
+
+        LocalFiles().Should().Equal("a.txt", "b.txt");
+        WriteLocal("a.txt", "a");
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.RemoteMissing && a.RelativePath == "a.txt");
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.DeletedLocal && a.RelativePath == "a.txt");
+        LocalFiles().Should().Equal("b.txt");
+    }
+
     // ---- 同期の対象から外れる名前と拡張子 (6.1) ----
 
     [Theory]
@@ -402,6 +423,25 @@ public sealed class SyncEngineTests : IDisposable
         restored.Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.UpdatedLocal && a.RelativePath == "a.md");
         ReadLocal("a.md").Should().Be("a\r\niPhone");
         _remote.CreateCount.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task 拡張子を外している間にメモが削除されても_対応付けを残し_戻してから数える()
+    {
+        WriteLocal("a.md", "a");
+        WriteLocal("b.txt", "b");
+        await SyncAsync();
+        _remote.SimulateDelete(UuidOf("a.md"));
+
+        for (var i = 0; i < 3; i++)
+        {
+            (await SyncAsync(extensions: [".txt"])).Actions.Should().BeEmpty();
+        }
+
+        LocalFiles().Should().Equal("a.md", "b.txt");
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.RemoteMissing && a.RelativePath == "a.md");
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.DeletedLocal && a.RelativePath == "a.md");
+        LocalFiles().Should().Equal("b.txt");
     }
 
     [Theory]
