@@ -10,21 +10,21 @@ New features
 
 Improvements
 
-- Buttons under App information are no longer cut off in a small window.
+- Buttons under App information are no longer cut off in small windows.
 - About this app shows the version more simply.
-- The Settings and first sync check windows open at a size that fits the display scale and screen.
+- The Settings and first sync check windows open at a size that fits your screen.
 - You now choose the encoding of new files from a list.
 
 Fixes
 
-- Fixed a problem where characters that Shift_JIS cannot store (such as emoji), added on your iPhone to a Shift_JIS file, could turn into "?". Such files are now saved as UTF-8 with BOM, and you are notified.
-- Fixed a problem where files in an unsupported encoding, such as Western ANSI, could be damaged. These files, and Shift_JIS files with user-defined characters, are no longer synced, and you are notified. Save them as UTF-8 to sync them.
-- Fixed a problem where some notes, such as those with a title starting with "~", could stop syncing.
-- Fixed a problem where removing an extension from "Extensions to sync" made its files look deleted. Add it back to sync them again.
+- Fixed a problem where characters added on your iPhone that Shift_JIS cannot store, such as emoji, could turn into "?". Such files are now saved as UTF-8 with BOM, and you are notified.
+- Fixed a problem where files in an unsupported encoding, such as Western ANSI, could be damaged. These files, and Shift_JIS files with user-defined characters, are now skipped with a notification. Save them as UTF-8 to sync them.
+- Fixed a problem where some notes, such as those with titles starting with "~", could stop syncing.
+- Fixed a problem where removing an extension from "Extensions to sync" made its files look deleted. Add it back to sync them.
 - Fixed a problem where files could look deleted if their folder, such as one on a network drive, became unavailable during a sync.
-- Fixed a problem where one unreadable folder or file could stop other syncing.
+- Fixed problems where one unreadable folder or file could stop other syncing, and files in use by another app, or their notes, could be duplicated.
 - Fixed a problem where the first sync did not start after a connection failure.
-- Fixed a problem where the first sync check window stayed open after you selected Exit or Save.
+- Fixed a problem where the first sync check window stayed open after Exit or Save.
 
 ## 1.1.0
 

@@ -19,6 +19,12 @@ public sealed record SyncOptions(string NewFileExtension = ".txt", bool Propagat
     /// </summary>
     public TimeSpan MultipleVersionsGrace { get; init; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// 対応付けの無いファイルが使用中などで読めないとき、読めるようになるのを待つ時間。
+    /// 開いたままにするアプリもあるので、過ぎたら待たずに同期を続ける
+    /// </summary>
+    public TimeSpan UnknownFileGrace { get; init; } = TimeSpan.FromMinutes(2);
+
     public static SyncOptions From(NoteBridgeSettings settings) =>
         new(settings.NewFileExtension, settings.PropagateLocalDeletes);
 }
@@ -41,6 +47,9 @@ public sealed class SyncEngine
     /// 同期のたびに知らせないためと、改名を見分けるために覚える
     /// </summary>
     private Dictionary<string, string?> _unsupported = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>前回の同期で、使用中などで読めなかった、対応付けの無いファイルと、続けて読めなくなった最初の時刻</summary>
+    private Dictionary<string, DateTimeOffset> _unknownSince = new(StringComparer.OrdinalIgnoreCase);
 
     public SyncEngine(IMailNoteStore remote, LocalFolderStore local, SyncStateRepository state, SyncOptions options, ILogger logger, TimeProvider? time = null)
     {
@@ -78,6 +87,15 @@ public sealed class SyncEngine
         /// <summary>そのうち、対応していない文字コードのファイルと、その内容のハッシュ</summary>
         private readonly Dictionary<string, string?> _unsupported = new(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>そのうち、使用中などで、待てば読めるようになるはずのファイル</summary>
+        private readonly HashSet<string> _busyPaths = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// 対応付けの無い <see cref="_busyPaths"/> の 1 つ。無いか、待つ時間を過ぎていれば null。
+        /// 名前を変えたファイルや、メモと同じ内容のファイルかもしれないので、ある間は、無いファイルを削除とみなさず、メモからファイルを作らない
+        /// </summary>
+        private string? _unknownFile;
+
         /// <summary>この同期で作る予定のファイル名 (ドライランで同じ名前を 2 回選ばないため)</summary>
         private readonly HashSet<string> _plannedNames = new(StringComparer.OrdinalIgnoreCase);
 
@@ -111,6 +129,7 @@ public sealed class SyncEngine
             var trackedPaths = active.Select(e => e.RelativePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
             _untracked = _files.Keys.Where(p => !trackedPaths.Contains(p)).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
 
+            _unknownFile = FindUnknownFile(trackedPaths);
             DetectRenames(active, trackedPaths);
 
             _holdDeletes = active.Count >= 2 && active.All(e => !remoteByUuid.ContainsKey(e.NoteUuid));
@@ -171,6 +190,11 @@ public sealed class SyncEngine
                         _files[path] = file;
                         _hashes[path] = TextNormalizer.Hash(file.Text);
                     }
+                    else
+                    {
+                        // 一覧のあとに消えた。ほんとうに無くなったかは、次の同期の一覧で分かる
+                        AddBusy(path, Strings.SyncDetailFileDisappeared);
+                    }
                 }
                 catch (TextEncodingException)
                 {
@@ -186,8 +210,7 @@ public sealed class SyncEngine
                 catch (IOException ex)
                 {
                     // エディターが保存中などで読めない。次の同期で読む
-                    _unreadablePaths.Add(path);
-                    Add(SyncActionKind.Deferred, path, null, null, ex.Message);
+                    AddBusy(path, ex.Message);
                 }
                 catch (UnauthorizedAccessException ex)
                 {
@@ -202,6 +225,27 @@ public sealed class SyncEngine
             }
             // 読んでいる途中でフォルダーが見えなくなると、残りのファイルは「無い」ことになる。削除とみなさず、この組の同期を打ち切る
             Local.EnsureRootExists();
+        }
+
+        /// <summary>今は読めないが、待てば読めるようになるはずのファイル。次の同期に回す</summary>
+        private void AddBusy(string path, string detail)
+        {
+            _unreadablePaths.Add(path);
+            _busyPaths.Add(path);
+            Add(SyncActionKind.Deferred, path, null, null, detail);
+        }
+
+        /// <summary><see cref="_unknownFile"/> を決め、読めなくなった時刻を次の同期のために覚える</summary>
+        private string? FindUnknownFile(HashSet<string> trackedPaths)
+        {
+            var now = engine._time.GetUtcNow();
+            var since = _busyPaths.Where(p => !trackedPaths.Contains(p))
+                .ToDictionary(p => p, p => engine._unknownSince.GetValueOrDefault(p, now), StringComparer.OrdinalIgnoreCase);
+            if (!dryRun)
+            {
+                engine._unknownSince = since;
+            }
+            return since.Where(p => now - p.Value < Options.UnknownFileGrace).Select(p => p.Key).Order(StringComparer.OrdinalIgnoreCase).FirstOrDefault();
         }
 
         /// <summary>待っても読めるようにならないファイル。そのファイルだけのエラーにして、ほかのファイルの同期は続ける</summary>
@@ -263,6 +307,12 @@ public sealed class SyncEngine
                 }
                 // ドライブが外れるなどでフォルダーごと見えなくなったときも、ここに来る。削除とはみなさない
                 Local.EnsureRootExists();
+                if (_unknownFile is not null)
+                {
+                    // 名前を変えたファイルが、使用中で読めないだけかもしれない
+                    Add(SyncActionKind.Deferred, path, entry.NoteUuid, null, string.Format(Strings.SyncDetailWaitingForFile, _unknownFile));
+                    return;
+                }
             }
             if (note is null)
             {
@@ -525,6 +575,12 @@ public sealed class SyncEngine
         /// <param name="createFile">false なら、同じ内容のファイルが無くてもファイルを作らない (同期するファイルを選んでいるとき)</param>
         private async Task CreateLocalAsync(RemoteNoteInfo note, bool createFile, CancellationToken cancellationToken)
         {
+            if (createFile && _unknownFile is not null && _untracked.Count == 0 && !dryRun)
+            {
+                // 比べるファイルが無いので、本文は読まない (読めるようになるまで、同期のたびに読み直すことになるため)
+                Add(SyncActionKind.Deferred, null, note.Uuid, null, string.Format(Strings.SyncDetailWaitingForFile, _unknownFile));
+                return;
+            }
             var content = await Remote.GetAsync(note, cancellationToken);
             if (content.Text.Length == 0)
             {
@@ -553,6 +609,12 @@ public sealed class SyncEngine
             }
             if (!createFile)
             {
+                return;
+            }
+            if (_unknownFile is not null)
+            {
+                // 使用中で読めないファイルが、このメモと同じ内容かもしれない
+                Add(SyncActionKind.Deferred, null, note.Uuid, content.Title, string.Format(Strings.SyncDetailWaitingForFile, _unknownFile));
                 return;
             }
 

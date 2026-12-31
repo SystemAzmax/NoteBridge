@@ -776,6 +776,162 @@ public sealed class SyncEngineTests : IDisposable
         LocalFiles().Should().Equal("a.txt", "b.txt");
     }
 
+    // ---- 使用中のファイル ----
+
+    /// <summary>ほかのアプリが開いていて、読めないようにする</summary>
+    private FileStream Lock(string name) => new(LocalPath(name), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+    [Fact]
+    public async Task 初回の同期で使用中のファイルがあれば_同じ内容かもしれないメモからファイルを作らず_読めたら対応付ける()
+    {
+        foreach (var name in new[] { "a", "b", "c" })
+        {
+            WriteLocal(name + ".txt", name);
+            _remote.SimulateNewNote(name);
+        }
+        var engine = CreateEngine();
+
+        using (Lock("b.txt"))
+        {
+            var plan = await engine.SyncOnceAsync(dryRun: true);
+            plan.Of(SyncActionKind.Linked).Should().HaveCount(2);
+            plan.Of(SyncActionKind.CreatedLocal).Should().BeEmpty();
+            plan.Of(SyncActionKind.Deferred).Should().HaveCount(2).And.Contain(a => a.RelativePath == "b.txt")
+                .And.Contain(a => a.RelativePath == null && a.Title == "b" && a.Detail!.Contains("b.txt"), "確認の画面で、どのメモを待つか分かるようにする");
+
+            (await engine.SyncOnceAsync(dryRun: false)).Of(SyncActionKind.Linked).Should().HaveCount(2);
+            var gets = _remote.GetCount;
+            (await engine.SyncOnceAsync(dryRun: false)).Actions.Should().HaveCount(2).And.OnlyContain(a => a.Kind == SyncActionKind.Deferred);
+            _remote.GetCount.Should().Be(gets, "比べるファイルが無ければ、待っている間に本文を読み直さない");
+        }
+
+        (await engine.SyncOnceAsync(dryRun: false)).Actions.Should().ContainSingle().Which.Should()
+            .Match<SyncAction>(a => a.Kind == SyncActionKind.Linked && a.RelativePath == "b.txt");
+        LocalFiles().Should().Equal("a.txt", "b.txt", "c.txt");
+        _remote.Uuids.Should().HaveCount(3);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task 改名したファイルが使用中なら_削除とみなさず_読めたら改名とiPhoneの編集を反映する(bool propagateLocalDeletes)
+    {
+        WriteLocal("a.txt", "a");
+        WriteLocal("b.txt", "b");
+        await SyncAsync();
+        var uuid = UuidOf("a.txt");
+        File.Move(LocalPath("a.txt"), LocalPath("a2.txt"));
+        _remote.SimulateEdit(uuid, "a\niPhone");
+        var engine = CreateEngine(propagateLocalDeletes);
+
+        using (Lock("a2.txt"))
+        {
+            var waiting = await engine.SyncOnceAsync(dryRun: false);
+            waiting.Actions.Should().HaveCount(2).And.OnlyContain(a => a.Kind == SyncActionKind.Deferred);
+            waiting.Actions.Should().Contain(a => a.RelativePath == "a.txt" && a.Detail!.Contains("a2.txt"));
+        }
+
+        (await engine.SyncOnceAsync(dryRun: false)).Actions.Select(a => a.Kind).Should().Equal(SyncActionKind.Renamed, SyncActionKind.UpdatedLocal);
+        ReadLocal("a2.txt").Should().Be("a\r\niPhone");
+        UuidOf("a2.txt").Should().Be(uuid);
+        _remote.Uuids.Should().HaveCount(2);
+        _remote.Trash.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task 対応付けの無いファイルが使用中のままなら_2分たったら_待たずに削除と新しいメモを反映する()
+    {
+        WriteLocal("a.txt", "a");
+        await SyncAsync();
+        WriteLocal("log.txt", "開いたまま");
+        File.Delete(LocalPath("a.txt"));
+        _remote.SimulateNewNote("新しいメモ");
+        var engine = CreateEngine();
+
+        using (Lock("log.txt"))
+        {
+            // 調べるだけの同期では、待つ時間を測り始めない (初回の同期の確認の画面を開いている時間を含めないため)
+            await engine.SyncOnceAsync(dryRun: true);
+            _time.Advance(TimeSpan.FromMinutes(5));
+            (await engine.SyncOnceAsync(dryRun: false)).Actions.Should().HaveCount(3).And.OnlyContain(a => a.Kind == SyncActionKind.Deferred);
+            _time.Advance(TimeSpan.FromSeconds(119));
+            (await engine.SyncOnceAsync(dryRun: false)).Actions.Should().HaveCount(3).And.OnlyContain(a => a.Kind == SyncActionKind.Deferred);
+            _time.Advance(TimeSpan.FromSeconds(1));
+
+            var report = await engine.SyncOnceAsync(dryRun: false);
+
+            report.Of(SyncActionKind.LocalDeleteNotPropagated).Should().ContainSingle(a => a.RelativePath == "a.txt");
+            report.Of(SyncActionKind.CreatedLocal).Should().ContainSingle(a => a.RelativePath == "新しいメモ.txt");
+            report.Of(SyncActionKind.Deferred).Should().ContainSingle(a => a.RelativePath == "log.txt");
+        }
+
+        // 一度使用中でなくなったら、次に同じ名前のファイルが使用中になったときは、また待つ
+        File.Delete(LocalPath("log.txt"));
+        await engine.SyncOnceAsync(dryRun: false);
+        WriteLocal("log.txt", "また開いた");
+        _remote.SimulateNewNote("次のメモ");
+        using (Lock("log.txt"))
+        {
+            (await engine.SyncOnceAsync(dryRun: false)).Actions.Should().HaveCount(2).And.OnlyContain(a => a.Kind == SyncActionKind.Deferred);
+        }
+    }
+
+    [Fact]
+    public async Task 対応付けのあるファイルが使用中でも_ほかの削除と新しいメモは待たずに反映する()
+    {
+        WriteLocal("a.txt", "a");
+        WriteLocal("b.txt", "b");
+        await SyncAsync();
+        File.Delete(LocalPath("b.txt"));
+        _remote.SimulateNewNote("新しいメモ");
+
+        using (Lock("a.txt"))
+        {
+            var report = await SyncAsync();
+
+            report.Of(SyncActionKind.Deferred).Should().ContainSingle(a => a.RelativePath == "a.txt");
+            report.Of(SyncActionKind.LocalDeleteNotPropagated).Should().ContainSingle(a => a.RelativePath == "b.txt");
+            report.Of(SyncActionKind.CreatedLocal).Should().ContainSingle(a => a.RelativePath == "新しいメモ.txt");
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task 一覧に出たファイルが_読む前に一時的に見えなくなっても_削除とみなさず_メモからファイルも作らない(bool isLinked)
+    {
+        WriteLocal("b.txt", "b");
+        if (isLinked)
+        {
+            await SyncAsync(propagateLocalDeletes: true);
+        }
+        else
+        {
+            _remote.SimulateNewNote("b");
+        }
+        // 一覧の最初のファイルを読んだところで、b.txt が見えなくなる (ネットワーク ドライブが一瞬だけ切れたときと同じ)
+        File.WriteAllBytes(LocalPath("a.txt"), Encoding.GetEncoding(1252).GetBytes("café au lait\r\n"));
+        var away = Path.Combine(_root.Path, "b (外した)");
+        var engine = CreateEngine(propagateLocalDeletes: true, logger: new ActionLogger(message =>
+        {
+            if (message.Contains("a.txt") && File.Exists(LocalPath("b.txt")))
+            {
+                File.Move(LocalPath("b.txt"), away);
+            }
+        }));
+
+        var report = await engine.SyncOnceAsync(dryRun: false);
+
+        report.Of(SyncActionKind.Deferred).Should().Contain(a => a.RelativePath == "b.txt");
+        report.Actions.Should().OnlyContain(a => a.Kind == SyncActionKind.Deferred || a.Kind == SyncActionKind.UnsupportedEncoding);
+        File.Move(away, LocalPath("b.txt"));
+        (await SyncAsync(propagateLocalDeletes: true)).Actions.Where(a => a.Kind != SyncActionKind.UnsupportedEncoding).Select(a => a.Kind)
+            .Should().Equal(isLinked ? [] : [SyncActionKind.Linked]);
+        LocalFiles().Should().Equal("a.txt", "b.txt");
+        _remote.Uuids.Should().ContainSingle();
+        _remote.Trash.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task 隠しファイルと同じ内容のファイルがあっても_改名とみなさない()
     {
