@@ -114,7 +114,7 @@ The same folder cannot be used in two pairs.
 
 | Item | Description |
 | --- | --- |
-| Sync interval (seconds, 15 or more) | How often the app checks for changes on your iPhone. The default is 60 seconds |
+| Sync interval (seconds, 15 or more) | How often the app checks for changes on your iPhone. The default is 60 seconds, and the longest is 86400 seconds (1 day) |
 | Wait after saving before syncing (milliseconds) | How long the app waits after you save a file before syncing, so that repeated saves are synced together. The default is 2000 milliseconds (2 seconds). The app also waits this long after it is told about changes on your iPhone |
 | Reflect changes made on iPhone right away (IMAP IDLE) | When on, Gmail tells the app about changes on your iPhone right away, and they usually reach your files on Windows in about 10 seconds. This uses one more connection to Gmail for each pair of folders. When off, changes are still reflected at every **Sync interval**. On by default |
 | Start when you sign in to Windows | When on, NoteBridge starts when you sign in to Windows |
@@ -188,11 +188,11 @@ To find the files that are not synced, select **Open logs** on the menu and chec
 If a file looks right on Windows but its note is garbled on your iPhone, you can fix it in the same way. Fix it before you edit the note on your iPhone.
 If you add characters such as emoji to the garbled note, the file on Windows also changes to the garbled text. The contents before the change are kept in `.notebridge\history` in the sync folder.
 
-### "A folder could not be synced" or "Some files could not be synced" appears
+### "Folder not synced" or "Some files could not be synced" appears
 
 The icon turns red, and the message appears when you point to it. The other folders and files keep syncing.
 
-- A folder could not be synced: Check that the **Local folder** can be found. A folder on a network drive or a USB drive is synced automatically from the next sync after it is connected.
+- Folder not synced: Check that the **Local folder** can be found. A folder on a network drive or a USB drive is synced automatically from the next sync after it is connected.
 - Some files could not be synced: You do not have permission to read the file, or it contains a character that the app cannot handle. Select **Open logs** on the menu to see the file name and the reason.
 
 ### Test connection says the notes folder is not found

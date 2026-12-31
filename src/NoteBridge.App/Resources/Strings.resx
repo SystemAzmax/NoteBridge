@@ -152,7 +152,7 @@
     <comment>{0} は時刻 (HH:mm)</comment>
   </data>
   <data name="StatusFolderFailed" xml:space="preserve">
-    <value>A folder could not be synced ({0})</value>
+    <value>Folder not synced ({0})</value>
   </data>
   <data name="StatusWithReason" xml:space="preserve">
     <value>{0}. {1}</value>

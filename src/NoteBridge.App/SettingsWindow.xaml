@@ -104,6 +104,7 @@
                 <NumberBox
                     x:Name="PollIntervalBox"
                     Header="{x:Bind res:Strings.SettingsPollInterval}"
+                    Maximum="86400"
                     Minimum="15"
                     SpinButtonPlacementMode="Inline" />
                 <NumberBox

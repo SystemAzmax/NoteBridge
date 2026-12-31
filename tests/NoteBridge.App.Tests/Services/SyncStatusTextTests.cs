@@ -1,5 +1,7 @@
 using System.Globalization;
 using NoteBridge.App.Services;
+using NoteBridge.Core.Local;
+using NoteBridge.Core.Sync;
 
 namespace NoteBridge.App.Tests.Services;
 
@@ -19,7 +21,7 @@ public class SyncStatusTextTests
     [InlineData("ja-JP", "同期しました (10:00)", "同期しました (10:00)。文字コードに対応していないファイル 3 件は同期していません",
         "一部のファイルを同期できませんでした (10:00)", "同期できないフォルダーがあります (10:00)。見つかりません")]
     [InlineData("en-US", "Synced (10:00)", "Synced (10:00). 3 file(s) not synced (encoding)",
-        "Some files could not be synced (10:00)", "A folder could not be synced (10:00). 見つかりません")]
+        "Some files could not be synced (10:00)", "Folder not synced (10:00). 見つかりません")]
     public void AfterSync_組の結果に合わせた文にする(string culture, string synced, string unsupported, string partial, string folderFailed)
     {
         // Arrange
@@ -66,32 +68,61 @@ public class SyncStatusTextTests
 
     /// <summary>
     /// 同期できないフォルダーと、対応していない文字コードのファイルの両方があるときに、件数がトレイのメニュー (60 文字まで) で見え、
-    /// 理由がツールチップ (アプリの名前を入れて 120 文字まで) で見えることを検証します。
+    /// 理由がツールチップ (アプリの名前を入れて 120 文字まで) で見えることを検証します。長いパスは、後ろの方を残して短くします。
     /// </summary>
     [Theory]
-    [InlineData("ja-JP", "メモブリッジ", "同期フォルダーがありません: Z:\\Notes",
-        "同期できないフォルダーがあります (10:00)。文字コードに対応していないファイル 12 件は同期していません。同期フォルダーがありません: Z:\\Notes")]
-    [InlineData("en-US", "NoteBridge", "Sync folder not found: Z:\\Notes",
-        "A folder could not be synced (10:00). 12 file(s) not synced (encoding). Sync folder not found: Z:\\Notes")]
-    public void AfterSync_件数を先に出し_同期できない理由を続ける(string culture, string productName, string failure, string expected)
+    [InlineData("ja-JP", "メモブリッジ", "Z:\\存在しない\\Notes",
+        "同期できないフォルダーがあります (10:00)。文字コードに対応していないファイル 123 件は同期していません。同期フォルダーがありません: Z:\\存在しない\\Notes")]
+    [InlineData("ja-JP", "メモブリッジ", "Z:\\存在しない\\sample\\Documents\\Notes",
+        "同期できないフォルダーがあります (10:00)。文字コードに対応していないファイル 123 件は同期していません。同期フォルダーがありません: …\\sample\\Documents\\Notes")]
+    [InlineData("en-US", "NoteBridge", "Z:\\missing\\Notes",
+        "Folder not synced (10:00). 123 file(s) not synced (encoding). Folder not found: Z:\\missing\\Notes")]
+    [InlineData("en-US", "NoteBridge", "Z:\\missing\\sample\\Documents\\Notes\\",
+        "Folder not synced (10:00). 123 file(s) not synced (encoding). Folder not found: …\\sample\\Documents\\Notes\\")]
+    [InlineData("en-US", "NoteBridge", "Z:\\missing\\Notes from my iPhone and iPad",
+        "Folder not synced (10:00). 123 file(s) not synced (encoding). Folder not found: …from my iPhone and iPad")]
+    public void AfterSync_件数を先に出し_同期できない理由を続ける(string culture, string productName, string folder, string expected)
     {
         // Arrange
         var original = CultureInfo.CurrentUICulture;
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
         try
         {
+            // 理由の文は、フォルダーが見つからないときに実際に出るものを使う
+            var local = new LocalFolderStore(folder, [".txt"], TextFileFormat.ForNewFile("utf-8", "CRLF"), historyGenerations: 0);
+            var failure = Assert.Throws<DirectoryNotFoundException>(local.EnsureRootExists);
+            var report = new SyncReport(dryRun: false);
+            report.Actions.Add(new SyncAction(SyncActionKind.Error, null, null, null, failure.Message));
+
             // Act
-            var result = SyncStatusText.AfterSync([new(HasErrors: true, failure, UnsupportedFiles: 5), Ok with { UnsupportedFiles = 7 }], "10:00", dryRun: false, hasSkippedFolder: true);
+            var failed = FolderSyncState.From(report, failure, local.Root);
+            var result = SyncStatusText.AfterSync([failed, Ok with { UnsupportedFiles = 123 }], "10:00", dryRun: false, hasSkippedFolder: true);
 
             // Assert
             Assert.Equal((true, expected), result);
-            Assert.InRange(expected.LastIndexOf("12", StringComparison.Ordinal), 0, 50);
+            Assert.InRange(expected.LastIndexOf("123", StringComparison.Ordinal), 0, 50);
             Assert.InRange($"{productName} - {expected}".Length, 0, 120);
         }
         finally
         {
             CultureInfo.CurrentUICulture = original;
         }
+    }
+
+    /// <summary>
+    /// 理由の文にあるのが、組のフォルダーの中のファイルやフォルダーのパスのときも、フォルダーの部分だけを短くすることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("C:\\Notes\\", "'C:\\Notes\\sub'", "'C:\\Notes\\sub'")]
+    [InlineData("C:\\Users\\sample\\Documents\\Notes", "'c:\\users\\sample\\documents\\notes\\sub'", "'…\\sample\\Documents\\Notes\\sub'")]
+    [InlineData("C:\\Users\\sample\\Documents\\Notes", "ほかの理由", "ほかの理由")]
+    public void From_理由の中のフォルダーのパスを短くする(string root, string failure, string expected)
+    {
+        // Act
+        var state = FolderSyncState.From(new SyncReport(dryRun: false), new IOException(failure), root);
+
+        // Assert
+        Assert.Equal(expected, state.Failure);
     }
 
     /// <summary>

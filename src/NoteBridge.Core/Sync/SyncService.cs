@@ -24,6 +24,12 @@ public sealed record SyncServiceOptions(TimeSpan PollInterval, TimeSpan Debounce
 
     public TimeSpan MaxBackoff { get; init; } = TimeSpan.FromMinutes(5);
 
+    /// <summary>
+    /// フォルダーの監視が、始めてからこれより早くエラーで止まったら、すぐには同期しない (作り直しては止まるのを、待たずに繰り返さないため)。
+    /// 定期同期の間隔のほうが短ければ、その間隔にする
+    /// </summary>
+    public TimeSpan WatcherRestartInterval { get; init; } = TimeSpan.FromSeconds(60);
+
     /// <summary>同期に失敗したあと、もう一度試すまでの待ち時間 (認証の失敗は、すぐに試しても直らないので上限まで待つ)</summary>
     /// <param name="failures">続けて失敗した回数 (1 から)</param>
     public TimeSpan WaitAfter(Exception exception, int failures)
@@ -76,6 +82,7 @@ public sealed class SyncService
 {
     private readonly IReadOnlyList<FolderRuntime> _folders;
     private readonly SyncServiceOptions _options;
+    private readonly TimeSpan _watcherRestartInterval;
     private readonly Action _resetConnection;
     private readonly ILogger _logger;
     private readonly Channel<Trigger> _triggers = Channel.CreateUnbounded<Trigger>();
@@ -89,6 +96,7 @@ public sealed class SyncService
             throw new ArgumentException("同期するフォルダーがありません。", nameof(folders));
         }
         _options = options ?? throw new ArgumentNullException(nameof(options));
+        _watcherRestartInterval = Min(options.PollInterval, options.WatcherRestartInterval);
         _folders = folders.Select(f => new FolderRuntime(f, options.Debounce)).ToList();
         _resetConnection = resetConnection ?? throw new ArgumentNullException(nameof(resetConnection));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -176,7 +184,7 @@ public sealed class SyncService
             }
             // あふれのほかのエラー (ネットワークの切断など) では、監視そのものが止まる。次の同期の前に作り直す
             folder.WatcherStopped = true;
-            if (Stopwatch.GetElapsedTime(started) < _options.PollInterval)
+            if (Stopwatch.GetElapsedTime(started) < _watcherRestartInterval)
             {
                 // 始めてすぐに止まった (変更の通知に対応していない場所など)。
                 // ここで同期を求めると、作り直しては止まるのを待たずに繰り返すので、次の定期同期などに任せる
@@ -375,7 +383,7 @@ public sealed class SyncService
                 folder.StopWatcher();
                 StartFolderWatcher(folder);
             }
-            else if (Stopwatch.GetElapsedTime(folder.WatcherStartedAt) >= _options.PollInterval)
+            else if (Stopwatch.GetElapsedTime(folder.WatcherStartedAt) >= _watcherRestartInterval)
             {
                 // 監視が続いている。次に監視できなくなったら、またログに残す
                 folder.WatchFailureLogged = false;

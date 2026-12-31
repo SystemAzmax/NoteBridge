@@ -13,6 +13,9 @@ public sealed class NoteBridgeSettings
     /// <summary>定期同期の間隔の下限 (秒)</summary>
     public const int MinPollIntervalSeconds = 15;
 
+    /// <summary>定期同期の間隔の上限 (秒。1 日)。約 49.7 日を超えると、待つ時間としてタイマーに渡せない</summary>
+    public const int MaxPollIntervalSeconds = 86_400;
+
     /// <summary>
     /// 同期するフォルダーの組の上限。組ごとに IMAP IDLE の接続を 1 本使い、
     /// Gmail は 1 つのアカウントで同時に 15 本までなので、iPhone などの分を残す
@@ -85,8 +88,8 @@ public sealed class NoteBridgeSettings
     /// </summary>
     public string Theme { get; set; } = "";
 
-    /// <summary>定期同期の間隔 (下限の 15 秒を下回らない)</summary>
-    public TimeSpan PollInterval => TimeSpan.FromSeconds(Math.Max(MinPollIntervalSeconds, PollIntervalSeconds));
+    /// <summary>定期同期の間隔 (下限の 15 秒を下回らず、上限の 1 日を超えない)</summary>
+    public TimeSpan PollInterval => TimeSpan.FromSeconds(Math.Clamp(PollIntervalSeconds, MinPollIntervalSeconds, MaxPollIntervalSeconds));
 
     /// <summary>
     /// 古い形式の設定 (LocalFolder と Imap.Folder の 1 組) を、<see cref="Folders"/> の 1 組目に移す。

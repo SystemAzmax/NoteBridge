@@ -152,10 +152,11 @@ public sealed class NoteBridgeSettingsTests : IDisposable
     }
 
     [Fact]
-    public void 定期同期の間隔は15秒を下回らない()
+    public void 定期同期の間隔は15秒を下回らず_1日を超えない()
     {
         new NoteBridgeSettings { PollIntervalSeconds = 5 }.PollInterval.Should().Be(TimeSpan.FromSeconds(15));
         new NoteBridgeSettings { PollIntervalSeconds = 90 }.PollInterval.Should().Be(TimeSpan.FromSeconds(90));
+        new NoteBridgeSettings { PollIntervalSeconds = int.MaxValue }.PollInterval.Should().Be(TimeSpan.FromDays(1));
     }
 
     [Fact]

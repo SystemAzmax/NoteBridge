@@ -9,8 +9,33 @@ namespace NoteBridge.App.Services;
 /// <param name="UnsupportedFiles">対応していない文字コードなので、同期していないファイルの数</param>
 public sealed record FolderSyncState(bool HasErrors, string? Failure, int UnsupportedFiles)
 {
-    public static FolderSyncState From(SyncFolderResult result) =>
-        new(result.Report.HasErrors, result.Failure?.Message, result.Report.UnsupportedFiles.Count);
+    /// <summary>状態の文に出すパスの長さの上限 (件数と理由が、ツールチップの 120 文字に収まるようにする)</summary>
+    private const int MaxPathLength = 24;
+
+    public static FolderSyncState From(SyncFolderResult result) => From(result.Report, result.Failure, result.Folder.Local.Root);
+
+    /// <param name="root">組のフォルダー。理由の文にあれば、どの組か分かるように後ろの方を残して短くする (全部はログに出る)</param>
+    public static FolderSyncState From(SyncReport report, Exception? failure, string root)
+    {
+        root = Path.TrimEndingDirectorySeparator(root);
+        return new(report.HasErrors, failure?.Message.Replace(root, ShortenPath(root), StringComparison.OrdinalIgnoreCase), report.UnsupportedFiles.Count);
+    }
+
+    /// <summary>長いパスの前の方を「…」にする。区切りで切り、最後の名前だけでも長ければ、その途中で切る</summary>
+    private static string ShortenPath(string path)
+    {
+        if (path.Length <= MaxPathLength)
+        {
+            return path;
+        }
+        var earliest = path.Length - MaxPathLength + 1;
+        var start = path.IndexOf(Path.DirectorySeparatorChar, earliest);
+        if (start < 0)
+        {
+            start = char.IsLowSurrogate(path[earliest]) ? earliest + 1 : earliest;
+        }
+        return "…" + path[start..];
+    }
 }
 
 /// <summary>同期が終わったあとに、トレイの状態に出す文を決める</summary>
