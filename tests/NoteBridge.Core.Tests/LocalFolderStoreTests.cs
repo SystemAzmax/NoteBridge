@@ -357,14 +357,18 @@ public sealed class LocalFolderStoreTests : IDisposable
     [Fact]
     public void 書く前と移す前に_書く内容のハッシュを知らせる()
     {
-        var writes = new List<(string Path, string? Hash)>();
-        _store.Writing += (path, hash) => writes.Add((path, hash));
+        // 知らせるときのファイルの内容も残す (書いたあとに知らせると、その間に来た監視のイベントを、利用者の保存とみなしてしまう)
+        var writes = new List<(string Path, string? Hash, string? Before)>();
+        _store.Writing += (path, hash) => writes.Add((path, hash, _store.Read(path)?.Text));
 
         var name = _store.CreateNew("a", ".txt", "版1");
         _store.Overwrite(name, "版2");
         _store.MoveToTrash(name);
 
-        writes.Should().Equal((name, TextNormalizer.Hash("版1")), (name, TextNormalizer.Hash("版2")), (name, null));
+        writes.Should().HaveCount(3);
+        writes[0].Should().Be((name, TextNormalizer.Hash("版1"), null));
+        writes[1].Should().Match<(string Path, string? Hash, string? Before)>(w => w.Path == name && w.Hash == TextNormalizer.Hash("版2") && w.Before!.StartsWith("版1"));
+        writes[2].Should().Match<(string Path, string? Hash, string? Before)>(w => w.Path == name && w.Hash == null && w.Before!.StartsWith("版2"));
     }
 
     [Fact]

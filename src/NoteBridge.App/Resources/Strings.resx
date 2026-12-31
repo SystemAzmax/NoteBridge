@@ -152,10 +152,13 @@
     <comment>{0} は時刻 (HH:mm)</comment>
   </data>
   <data name="StatusFolderFailed" xml:space="preserve">
-    <value>A folder could not be synced ({0}). {1}</value>
+    <value>A folder could not be synced ({0})</value>
+  </data>
+  <data name="StatusWithReason" xml:space="preserve">
+    <value>{0}. {1}</value>
   </data>
   <data name="StatusWithUnsupportedFiles" xml:space="preserve">
-    <value>{0}. {1} file(s) not synced (unsupported encoding)</value>
+    <value>{0}. {1} file(s) not synced (encoding)</value>
   </data>
   <data name="StatusSynced" xml:space="preserve">
     <value>Synced ({0})</value>
@@ -169,7 +172,7 @@
     <comment>{0} は時刻 (HH:mm)</comment>
   </data>
   <data name="StatusRetrying" xml:space="preserve">
-    <value>{0} (retrying in {1})</value>
+    <value>Retrying in {1}. {0}</value>
     <comment>{0} はエラーの内容、{1} は WaitMinutes か WaitSeconds</comment>
   </data>
   <data name="WaitMinutes" xml:space="preserve">

@@ -687,6 +687,33 @@ public sealed class SyncEngineTests : IDisposable
         _remote.Trash.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task ファイルを読んでいる途中でフォルダーが見えなくなったら_同じ内容のファイルがあっても_改名とみなさない()
+    {
+        WriteLocal("b.txt", "同じ内容");
+        await SyncAsync();
+        // 対応付けの無い 0.txt と a.txt を読んだところで、フォルダーが見えなくなる (b.txt は「無い」ことになる)
+        WriteLocal("0.txt", "同じ内容");
+        File.WriteAllBytes(LocalPath("a.txt"), Encoding.GetEncoding(1252).GetBytes("café au lait\r\n"));
+        var away = _syncFolder + " (外した)";
+        var engine = CreateEngine(logger: new ActionLogger(message =>
+        {
+            if (message.Contains("a.txt") && Directory.Exists(_syncFolder))
+            {
+                Directory.Move(_syncFolder, away);
+            }
+        }));
+
+        var sync = () => engine.SyncOnceAsync(dryRun: false);
+
+        await sync.Should().ThrowAsync<DirectoryNotFoundException>();
+        _state.GetAll().Should().ContainSingle().Which.RelativePath.Should().Be("b.txt");
+
+        Directory.Move(away, _syncFolder);
+        File.Delete(LocalPath("a.txt"));
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.CreatedRemote && a.RelativePath == "0.txt");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -1231,16 +1258,5 @@ public sealed class SyncEngineTests : IDisposable
         await SyncAsync();
 
         ReadLocal("往復.txt").Should().Be(text + "\r\n追記");
-    }
-
-    /// <summary>ログを書くときに処理を呼ぶ (同期の途中の決まった所で、フォルダーを動かすため)</summary>
-    private sealed class ActionLogger(Action<string> onLog) : ILogger
-    {
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            onLog(formatter(state, exception));
     }
 }

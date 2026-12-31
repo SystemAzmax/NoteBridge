@@ -149,7 +149,10 @@
     <value>一部のファイルを同期できませんでした ({0})</value>
   </data>
   <data name="StatusFolderFailed" xml:space="preserve">
-    <value>同期できないフォルダーがあります ({0})。{1}</value>
+    <value>同期できないフォルダーがあります ({0})</value>
+  </data>
+  <data name="StatusWithReason" xml:space="preserve">
+    <value>{0}。{1}</value>
   </data>
   <data name="StatusWithUnsupportedFiles" xml:space="preserve">
     <value>{0}。文字コードに対応していないファイル {1} 件は同期していません</value>
@@ -164,7 +167,7 @@
     <value>ドライランで同期しました ({0})</value>
   </data>
   <data name="StatusRetrying" xml:space="preserve">
-    <value>{0} ({1}後にもう一度試します)</value>
+    <value>{1}後にもう一度試します。{0}</value>
   </data>
   <data name="WaitMinutes" xml:space="preserve">
     <value>{0} 分</value>

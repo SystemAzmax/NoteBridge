@@ -24,23 +24,24 @@ public static class SyncStatusText
     {
         var failure = folders.Select(f => f.Failure).FirstOrDefault(f => f is not null);
         var isError = failure is not null || folders.Any(f => f.HasErrors);
-        var message = failure is not null ? string.Format(Strings.StatusFolderFailed, time, failure)
-            : isError ? string.Format(Strings.StatusPartialFailure, time)
-            : dryRun ? string.Format(Strings.StatusSyncedDryRun, time)
-            : string.Format(Strings.StatusSynced, time);
+        var message = string.Format(failure is not null ? Strings.StatusFolderFailed
+            : isError ? Strings.StatusPartialFailure
+            : dryRun ? Strings.StatusSyncedDryRun
+            : Strings.StatusSynced, time);
 
-        // メニューでは長い文の後ろが切れるので、件数を先に出す
+        // メニューとツールチップでは長い文の後ろが切れるので、件数を先に出し、長さの決まらない理由 (フォルダーのパスなど) は最後に出す
         if (folders.Sum(f => f.UnsupportedFiles) is > 0 and var unsupported)
         {
-            message = string.Format(Strings.StatusWithUnsupportedFiles, WithoutPeriod(message), unsupported);
+            message = string.Format(Strings.StatusWithUnsupportedFiles, message, unsupported);
         }
-        if (hasSkippedFolder && !isError && !dryRun)
+        if (failure is not null)
         {
-            message = string.Format(Strings.StatusWithFirstSyncSkipped, WithoutPeriod(message));
+            message = string.Format(Strings.StatusWithReason, message, failure);
+        }
+        else if (hasSkippedFolder && !isError && !dryRun)
+        {
+            message = string.Format(Strings.StatusWithFirstSyncSkipped, message);
         }
         return (isError, message);
     }
-
-    /// <summary>後ろに文を続けるときに、句点が重ならないようにする (理由の文は、句点で終わるものと終わらないものがある)</summary>
-    private static string WithoutPeriod(string message) => message.TrimEnd('。', '.');
 }

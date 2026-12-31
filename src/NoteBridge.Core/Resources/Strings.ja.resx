@@ -236,6 +236,9 @@
   <data name="SyncReasonWatcherOverflow" xml:space="preserve">
     <value>監視のあふれ</value>
   </data>
+  <data name="SyncReasonWatcherStopped" xml:space="preserve">
+    <value>監視のやり直し</value>
+  </data>
   <data name="SyncReasonStart" xml:space="preserve">
     <value>開始</value>
   </data>

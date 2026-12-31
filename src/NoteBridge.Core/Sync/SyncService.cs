@@ -165,17 +165,29 @@ public sealed class SyncService
             }
             RequestSync(string.Format(Strings.SyncReasonSaved, name), folder);
         };
+        var started = Stopwatch.GetTimestamp();
         watcher.OverflowDetected += ex =>
         {
-            _logger.LogWarning(ex, "フォルダー監視のイベントを取りこぼした可能性があります。フル照合します: {Folder}", folder.Folder.Name);
-            if (ex is not InternalBufferOverflowException)
+            if (ex is InternalBufferOverflowException)
             {
-                // あふれのほかのエラー (ネットワークの切断など) では、監視そのものが止まる。次の同期の前に作り直す
-                folder.WatcherStopped = true;
+                _logger.LogWarning(ex, "フォルダー監視のイベントを取りこぼした可能性があります。フル照合します: {Folder}", folder.Folder.Name);
+                RequestSync(Strings.SyncReasonWatcherOverflow, folder);
+                return;
             }
-            RequestSync(Strings.SyncReasonWatcherOverflow, folder);
+            // あふれのほかのエラー (ネットワークの切断など) では、監視そのものが止まる。次の同期の前に作り直す
+            folder.WatcherStopped = true;
+            if (Stopwatch.GetElapsedTime(started) < _options.PollInterval)
+            {
+                // 始めてすぐに止まった (変更の通知に対応していない場所など)。
+                // ここで同期を求めると、作り直しては止まるのを待たずに繰り返すので、次の定期同期などに任せる
+                LogWatchFailure(folder, ex);
+                return;
+            }
+            _logger.LogWarning(ex, "フォルダーの監視が止まりました。フル照合して、監視を始め直します: {Folder}", folder.Folder.Name);
+            RequestSync(Strings.SyncReasonWatcherStopped, folder);
         };
         folder.WatcherStopped = false;
+        folder.WatcherStartedAt = started;
         try
         {
             watcher.Start();
@@ -187,7 +199,6 @@ public sealed class SyncService
             return;
         }
         folder.Watcher = watcher;
-        folder.WatchFailureLogged = false;
     }
 
     /// <summary>監視できないことを、続けて失敗している間は 1 回だけログに残す (同期のたびにやり直すため)</summary>
@@ -364,6 +375,11 @@ public sealed class SyncService
                 folder.StopWatcher();
                 StartFolderWatcher(folder);
             }
+            else if (Stopwatch.GetElapsedTime(folder.WatcherStartedAt) >= _options.PollInterval)
+            {
+                // 監視が続いている。次に監視できなくなったら、またログに残す
+                folder.WatchFailureLogged = false;
+            }
             var report = await folder.Folder.Engine.SyncOnceAsync(_options.DryRun, cancellationToken);
             folder.RememberSyncedFiles(report);
             return new SyncFolderResult(folder.Folder, report);
@@ -448,6 +464,9 @@ public sealed class SyncService
         public SyncServiceFolder Folder { get; }
 
         public FolderWatcher? Watcher { get; set; }
+
+        /// <summary>監視を始めた時刻 (<see cref="Stopwatch.GetTimestamp"/>)</summary>
+        public long WatcherStartedAt { get; set; }
 
         /// <summary>監視がエラーで止まった (監視のスレッドが書く)</summary>
         public bool WatcherStopped

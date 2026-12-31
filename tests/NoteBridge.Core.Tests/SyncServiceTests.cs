@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NoteBridge.Core.Local;
 using NoteBridge.Core.Notes;
@@ -49,8 +50,9 @@ public sealed class SyncServiceTests : IDisposable
 
     /// <param name="debounce">保存の検知とリモートの変化の知らせが止んでから同期するまでの時間 (既定 200 ミリ秒)</param>
     /// <param name="withFolderB">2 組目 (Work ⇔ 別のメモのフォルダー) も同期する</param>
+    /// <param name="pollInterval">定期同期の間隔 (既定 1 時間。テストの間は起きない)</param>
     private (SyncService Service, CancellationTokenSource Stop, Task Running) Start(IRemoteChangeWatcher? remoteWatcher = null, TimeSpan? debounce = null,
-        bool withFolderB = false)
+        bool withFolderB = false, TimeSpan? pollInterval = null, ILogger? logger = null)
     {
         var folders = new List<SyncServiceFolder>
         {
@@ -61,12 +63,12 @@ public sealed class SyncServiceTests : IDisposable
             var localB = new LocalFolderStore(_syncFolderB, [".txt"], TextFileFormat.ForNewFile("utf-8", "CRLF"), 10, retireHistoryFile: File.Delete);
             folders.Add(new SyncServiceFolder("B", new SyncEngine(_remoteB, localB, _stateB, new SyncOptions(), NullLogger.Instance), localB));
         }
-        var options = new SyncServiceOptions(TimeSpan.FromHours(1), debounce ?? TimeSpan.FromMilliseconds(200), DryRun: false)
+        var options = new SyncServiceOptions(pollInterval ?? TimeSpan.FromHours(1), debounce ?? TimeSpan.FromMilliseconds(200), DryRun: false)
         {
             InitialBackoff = TimeSpan.FromMilliseconds(100),
             DeferredRetryInterval = TimeSpan.FromMilliseconds(100),
         };
-        var service = new SyncService(folders, options, () => Interlocked.Increment(ref _resets), NullLogger.Instance);
+        var service = new SyncService(folders, options, () => Interlocked.Increment(ref _resets), logger ?? NullLogger.Instance);
         service.FolderSynced += result => _results.Enqueue(result);
         service.SyncCompleted += (reason, results) =>
         {
@@ -317,7 +319,14 @@ public sealed class SyncServiceTests : IDisposable
     public async Task 監視がエラーで止まっても_次の同期の前に作り直して_保存を検知する()
     {
         var uuid = _inner.SimulateNewNote("a");
-        var (service, stop, running) = Start(withFolderB: true);
+        var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (service, stop, running) = Start(withFolderB: true, logger: new ActionLogger(message =>
+        {
+            if (message.Contains("保存を検知できません"))
+            {
+                stopped.TrySetResult();
+            }
+        }));
         await WaitUntilAsync(() => _rounds.Count == 1, "開始時に同期する");
 
         // 1 組目を同期している間に、2 組目のフォルダーが消えて戻る。2 組目の同期は成功するので、監視が止まったことは同期の結果では分からない
@@ -331,8 +340,8 @@ public sealed class SyncServiceTests : IDisposable
         };
         service.RequestSync("手動");
         await syncing.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Directory.Delete(_syncFolderB);
-        await WaitUntilAsync(() => TryCreateDirectory(_syncFolderB), "フォルダーが戻る");
+        await RecreateAsync(_syncFolderB);
+        await stopped.Task.WaitAsync(TimeSpan.FromSeconds(5));
         resume.SetResult();
         await WaitUntilAsync(() => _rounds.Any(r => r.Reason == "手動"), "手動で同期する");
         _results.Should().OnlyContain(r => r.Failure == null);
@@ -342,6 +351,91 @@ public sealed class SyncServiceTests : IDisposable
 
         stop.Cancel();
         await running;
+    }
+
+    [Fact]
+    public async Task 監視が始めてすぐに止まり続けても_待たずに同期を繰り返さない()
+    {
+        // 監視を始めたあと、同期のたびに、フォルダーが消えて戻る。変更の通知に対応していない場所で、監視を始めるたびに止まるのと同じ
+        _remote.BeforeList = () => RecreateAsync(_syncFolder);
+
+        var (service, stop, running) = Start();
+        await WaitUntilAsync(() => _reasons.Contains("開始"), "開始時に同期する");
+        await Task.Delay(1500);
+        _reasons.Should().Equal("開始");
+
+        // 止まらなくなれば、次の同期で作り直した監視が、保存を検知する
+        _remote.BeforeList = null;
+        service.RequestSync("手動");
+        await WaitUntilAsync(() => _reasons.Contains("手動"), "手動で同期する");
+        await File.WriteAllTextAsync(Path.Combine(_syncFolder, "a.txt"), "a");
+        await WaitUntilAsync(() => _inner.Uuids.Count == 1, "保存を検知する");
+
+        stop.Cancel();
+        await running;
+    }
+
+    [Fact]
+    public async Task 続いていた監視が止まったら_定期同期を待たずに同期して_監視を始め直す()
+    {
+        var (_, stop, running) = Start(pollInterval: TimeSpan.FromSeconds(2));
+        await WaitUntilAsync(() => _reasons.Contains("定期同期"), "定期同期の間隔より長く、監視が続く");
+
+        await RecreateAsync(_syncFolder);
+
+        await WaitUntilAsync(() => _reasons.Contains("監視のやり直し"), "監視が止まったことに気付く");
+        _failures.Should().BeEmpty();
+
+        stop.Cancel();
+        await running;
+    }
+
+    [Fact]
+    public async Task フォルダーが見えるようになった同期の途中の保存も_検知する()
+    {
+        var away = _syncFolder + " (外した)";
+        Directory.Move(_syncFolder, away);
+        _inner.SimulateNewNote("a");
+        var (service, stop, running) = Start();
+        await WaitUntilAsync(() => _reasons.Contains("開始"), "開始時の同期は、フォルダーが見つからずに失敗する");
+
+        // メモを読むのは、ファイルの一覧を取ったあと。ここで保存したファイルは、この同期では見つからない
+        Directory.Move(away, _syncFolder);
+        _remote.BeforeGet = () => File.WriteAllTextAsync(Path.Combine(_syncFolder, "途中.txt"), "途中");
+        service.RequestSync("手動");
+        await WaitUntilAsync(() => _reasons.Contains("手動"), "手動で同期する");
+
+        await WaitUntilAsync(() => _inner.Uuids.Count == 2, "保存を検知してメモを作る");
+
+        stop.Cancel();
+        await running;
+    }
+
+    [Fact]
+    public async Task 保存の検知を待つ間にほかの同期で済んだファイルは_検知しても同期し直さない()
+    {
+        // 保存を検知してから同期するまでの時間 (1.5 秒) より前に、手動の同期が済む
+        var (service, stop, running) = Start(debounce: TimeSpan.FromSeconds(1.5));
+        await WaitUntilAsync(() => _reasons.Contains("開始"), "開始時に同期する");
+        _inner.SimulateNewNote("対応付ける");
+        await File.WriteAllTextAsync(Path.Combine(_syncFolder, "対応付ける.txt"), "対応付ける");
+        await File.WriteAllTextAsync(Path.Combine(_syncFolder, "メモを作る.txt"), "メモを作る");
+        service.RequestSync("手動");
+        await WaitUntilAsync(() => _reasons.Contains("手動"), "手動で同期する");
+        _results.Last().Report.Actions.Select(a => a.Kind).Should().BeEquivalentTo([SyncActionKind.Linked, SyncActionKind.CreatedRemote]);
+
+        await Task.Delay(TimeSpan.FromSeconds(2.5));
+        _reasons.Should().Equal("開始", "手動");
+
+        stop.Cancel();
+        await running;
+    }
+
+    /// <summary>フォルダーを消して、同じ名前で作り直す (監視はエラーで止まる)</summary>
+    private static async Task RecreateAsync(string path)
+    {
+        Directory.Delete(path, recursive: true);
+        await WaitUntilAsync(() => TryCreateDirectory(path), "フォルダーが戻る");
     }
 
     /// <summary>フォルダーを作る。監視が前のフォルダーを手放す前で作れなければ false (まだ待つ)</summary>
@@ -391,17 +485,24 @@ public sealed class SyncServiceTests : IDisposable
     {
         public int FailuresLeft { get; set; }
 
+        /// <summary>一覧を取る前に待つ (ファイルの一覧を取るより前)</summary>
+        public Func<Task>? BeforeList { get; set; }
+
         /// <summary>本文を読む前に待つ (時間のかかる同期を作るため)</summary>
         public Func<Task>? BeforeGet { get; set; }
 
-        public Task<IReadOnlyList<RemoteNoteInfo>> ListAsync(CancellationToken cancellationToken = default)
+        public async Task<IReadOnlyList<RemoteNoteInfo>> ListAsync(CancellationToken cancellationToken = default)
         {
+            if (BeforeList is { } wait)
+            {
+                await wait();
+            }
             if (FailuresLeft > 0)
             {
                 FailuresLeft--;
                 throw new NoteStoreConnectionException("IMAP の接続が切れました。", new IOException("切断"), isAuthenticationFailure: false);
             }
-            return inner.ListAsync(cancellationToken);
+            return await inner.ListAsync(cancellationToken);
         }
 
         public async Task<NoteContent> GetAsync(RemoteNoteInfo note, CancellationToken cancellationToken = default)

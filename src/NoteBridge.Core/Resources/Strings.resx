@@ -71,7 +71,7 @@
     <value>Specify the encoding of new files as utf-8, utf-8-bom, or shift_jis: {0}</value>
   </data>
   <data name="LocalFolderMissing" xml:space="preserve">
-    <value>The sync folder does not exist: {0}</value>
+    <value>Sync folder not found: {0}</value>
   </data>
   <data name="LocalFolderFileNameRequired" xml:space="preserve">
     <value>Specify a file name directly under the sync folder: {0}</value>
@@ -238,6 +238,9 @@
   </data>
   <data name="SyncReasonWatcherOverflow" xml:space="preserve">
     <value>too many file changes</value>
+  </data>
+  <data name="SyncReasonWatcherStopped" xml:space="preserve">
+    <value>restarting the folder watch</value>
   </data>
   <data name="SyncReasonStart" xml:space="preserve">
     <value>start</value>

@@ -28,6 +28,8 @@ internal sealed class SyncCommand(ILogger logger)
         using var context = await OpenSessionAsync(logger, cancellationToken);
         var dryRun = args.Has("--dry-run") || context.Settings.DryRun;
 
+        // 初回の組のうち、フォルダーが見つからず、することを見せられなかったもの。確認していないので同期しない
+        var notShown = new HashSet<SyncFolderSession>();
         if (context.IsFirstSync && !dryRun)
         {
             // 初回の同期は、ドライランの結果を見せて確認を取る (開発指示書 7 章)。初回の組だけを見せ、まとめて確認する
@@ -36,21 +38,28 @@ internal sealed class SyncCommand(ILogger logger)
                 throw new CommandLineException("初回の同期は確認が必要です。コンソールから実行してください。");
             }
             Console.WriteLine("初回の同期です。まず、することを表示します (まだ何も書き込みません)。");
-            foreach (var folder in context.Folders.Where(f => f.IsFirstSync))
+            var first = context.Folders.Where(f => f.IsFirstSync).ToList();
+            foreach (var folder in first)
             {
                 Console.WriteLine(folder.Name);
-                await SyncFolderAsync(folder, dryRun: true, cancellationToken);
+                if (await SyncFolderAsync(folder, dryRun: true, cancellationToken) is null)
+                {
+                    notShown.Add(folder);
+                }
             }
-            Console.Write("この内容で同期しますか？ [y/N]: ");
-            if (!string.Equals(Console.ReadLine()?.Trim(), "y", StringComparison.OrdinalIgnoreCase))
+            if (notShown.Count < first.Count)
             {
-                Console.WriteLine("同期しませんでした。");
-                return 1;
+                Console.Write("この内容で同期しますか？ [y/N]: ");
+                if (!string.Equals(Console.ReadLine()?.Trim(), "y", StringComparison.OrdinalIgnoreCase))
+                {
+                    Console.WriteLine("同期しませんでした。");
+                    return 1;
+                }
             }
         }
 
-        var hasErrors = false;
-        foreach (var folder in context.Folders)
+        var hasErrors = notShown.Count > 0;
+        foreach (var folder in context.Folders.Where(f => !notShown.Contains(f)))
         {
             Console.WriteLine(folder.Name);
             var report = await SyncFolderAsync(folder, dryRun, cancellationToken);

@@ -124,6 +124,7 @@ The same folder cannot be used in two pairs.
 
 When you add a pair, or change **Local folder** or **Notes folder (IMAP)** of a pair, and save, that pair starts over from the first sync (you check what it will do before it syncs). Files and notes are not deleted.
 If you cancel the first sync of a pair, that pair is not synced and the other pairs keep syncing. Select **Sync now** to show the check again.
+A pair whose first sync is not done is also not synced while its **Local folder** cannot be found. When the folder is available again, select **Sync now**. If all of your pairs are in this state, the check appears automatically when a folder becomes available.
 
 #### App information
 
