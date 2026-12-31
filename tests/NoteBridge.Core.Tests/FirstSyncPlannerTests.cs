@@ -41,8 +41,14 @@ public sealed class FirstSyncPlannerTests : IDisposable
         return session;
     }
 
-    private Task<IReadOnlyList<FirstSyncPlan>> PlanAsync(CancellationToken cancellationToken = default) =>
-        FirstSyncPlanner.PlanAsync(_sessions, Options, () => _resets++, NullLogger.Instance, () => _starts++, (_, wait) => _waits.Add(wait), cancellationToken);
+    /// <param name="hasOtherFolders">ほかに、初回の同期が済んだ組がある</param>
+    /// <param name="failed">失敗して待つ前に呼ぶ</param>
+    private Task<IReadOnlyList<FirstSyncPlan>> PlanAsync(CancellationToken cancellationToken = default, bool hasOtherFolders = false, Action<Exception>? failed = null) =>
+        FirstSyncPlanner.PlanAsync(_sessions, hasOtherFolders, Options, () => _resets++, NullLogger.Instance, () => _starts++, (ex, wait) =>
+        {
+            _waits.Add(wait);
+            failed?.Invoke(ex);
+        }, cancellationToken);
 
     [Fact]
     public async Task 接続できなければ_待ってからやり直し_つながったら結果を返す()
@@ -80,6 +86,40 @@ public sealed class FirstSyncPlannerTests : IDisposable
         plans[1].Failure.Should().BeNull();
         plans[1].Plan.Of(SyncActionKind.CreatedLocal).Should().ContainSingle();
         _waits.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task 同期できる組が1つも無ければ_理由を知らせて待ち_見えるようになったら結果を返す()
+    {
+        Session("a", new InMemoryNoteStore(), createFolder: false);
+        Session("b", new InMemoryNoteStore(), createFolder: false);
+        var failures = new List<Exception>();
+
+        var plans = await PlanAsync(failed: ex =>
+        {
+            failures.Add(ex);
+            if (failures.Count == 2)
+            {
+                Directory.CreateDirectory(_root.File("b"));
+            }
+        });
+
+        failures.Should().HaveCount(2).And.AllBeOfType<DirectoryNotFoundException>();
+        failures[0].Message.Should().Contain(_root.File("a"));
+        _waits.Select(w => w.TotalMilliseconds).Should().Equal(20, 40);
+        _resets.Should().Be(0, "接続の失敗ではない");
+        plans.Select(p => p.Failure is null).Should().Equal(false, true);
+    }
+
+    [Fact]
+    public async Task 初回の同期が済んだ組がほかにあれば_すべて失敗しても待たずに返す()
+    {
+        Session("a", new InMemoryNoteStore(), createFolder: false);
+
+        var plans = await PlanAsync(hasOtherFolders: true);
+
+        plans.Should().ContainSingle().Which.Failure.Should().BeOfType<DirectoryNotFoundException>();
+        _waits.Should().BeEmpty("済んだ組の同期を止めない");
     }
 
     [Fact]

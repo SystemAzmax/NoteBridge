@@ -2,6 +2,7 @@ using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NoteBridge.Core.Local;
 using NoteBridge.Core.State;
@@ -33,11 +34,11 @@ public sealed class SyncEngineTests : IDisposable
     /// <param name="selectedFiles">同期するファイルとして選んだもの。null ならすべて同期する</param>
     /// <param name="extensions">同期する拡張子。null なら .txt と .md</param>
     private SyncEngine CreateEngine(bool propagateLocalDeletes = false, IEnumerable<string>? selectedFiles = null,
-        IEnumerable<string>? extensions = null, string newFileEncoding = "utf-8")
+        IEnumerable<string>? extensions = null, string newFileEncoding = "utf-8", ILogger? logger = null)
     {
         var local = new LocalFolderStore(_syncFolder, extensions ?? [".txt", ".md"], TextFileFormat.ForNewFile(newFileEncoding, "CRLF"), 10, _time,
             path => File.Delete(path), selectedFiles);
-        return new SyncEngine(_remote, local, _state, new SyncOptions(".txt", propagateLocalDeletes), NullLogger.Instance, _time);
+        return new SyncEngine(_remote, local, _state, new SyncOptions(".txt", propagateLocalDeletes), logger ?? NullLogger.Instance, _time);
     }
 
     private async Task<SyncReport> SyncAsync(bool dryRun = false, bool propagateLocalDeletes = false, IEnumerable<string>? selectedFiles = null,
@@ -652,6 +653,92 @@ public sealed class SyncEngineTests : IDisposable
         _state.GetAll().Single().IsDeleted.Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ファイルを読んでいる途中でフォルダーが見えなくなっても_削除とみなさず_戻ったら続きから同期する(bool propagateLocalDeletes)
+    {
+        foreach (var name in new[] { "b", "c", "d" })
+        {
+            WriteLocal(name + ".txt", name);
+        }
+        await SyncAsync();
+        var away = _syncFolder + " (外した)";
+        // 一覧の最初のファイルを読んだところで、フォルダーが見えなくなる
+        File.WriteAllBytes(LocalPath("a.txt"), Encoding.GetEncoding(1252).GetBytes("café au lait\r\n"));
+        var engine = CreateEngine(propagateLocalDeletes, logger: new ActionLogger(message =>
+        {
+            if (message.Contains("a.txt") && Directory.Exists(_syncFolder))
+            {
+                Directory.Move(_syncFolder, away);
+            }
+        }));
+
+        var sync = () => engine.SyncOnceAsync(dryRun: false);
+
+        (await sync.Should().ThrowAsync<DirectoryNotFoundException>()).WithMessage($"*{_syncFolder}*");
+        Directory.Exists(_syncFolder).Should().BeFalse("見えない間に、空のフォルダーを作らない");
+        _state.GetAll().Should().HaveCount(3).And.OnlyContain(e => !e.IsDeleted);
+
+        Directory.Move(away, _syncFolder);
+        File.Delete(LocalPath("a.txt"));
+        (await SyncAsync(propagateLocalDeletes: propagateLocalDeletes)).Actions.Should().BeEmpty();
+        _remote.CreateCount.Should().Be(3, "メモを重ねて作らない");
+        _remote.Trash.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ファイルを読み終わったあとでフォルダーが見えなくなっても_削除を記録せずに打ち切る(bool propagateLocalDeletes)
+    {
+        WriteLocal("a.txt", "a");
+        WriteLocal("b.txt", "b");
+        await SyncAsync();
+        var (a, b) = (UuidOf("a.txt"), UuidOf("b.txt"));
+        // a.txt は両方で同じ内容に変わっていて、ファイルには書かない。b.txt は消してある
+        WriteLocal("a.txt", "a\r\n2");
+        _remote.SimulateEdit(a, "a\n2");
+        File.Delete(LocalPath("b.txt"));
+        var away = _syncFolder + " (外した)";
+        _remote.BeforeGet = () => Directory.Move(_syncFolder, away);
+        var engine = CreateEngine(propagateLocalDeletes);
+
+        var sync = () => engine.SyncOnceAsync(dryRun: false);
+
+        await sync.Should().ThrowAsync<DirectoryNotFoundException>();
+        _state.GetAll().Should().HaveCount(2).And.OnlyContain(e => !e.IsDeleted);
+        _remote.TextOf(b).Should().Be("b");
+
+        // 戻ったら、ほんとうに消えているファイルだけを削除とみなす
+        _remote.BeforeGet = null;
+        Directory.Move(away, _syncFolder);
+        (await SyncAsync(propagateLocalDeletes: propagateLocalDeletes)).Actions.Should().ContainSingle(x => x.RelativePath == "b.txt")
+            .Which.Kind.Should().Be(propagateLocalDeletes ? SyncActionKind.DeletedRemote : SyncActionKind.LocalDeleteNotPropagated);
+    }
+
+    [Fact]
+    public async Task メモの変更を書く直前にフォルダーが見えなくなったら_組の同期を打ち切り_戻ったら書く()
+    {
+        WriteLocal("a.txt", "a");
+        WriteLocal("b.txt", "b");
+        await SyncAsync();
+        _remote.SimulateEdit(UuidOf("a.txt"), "a\niPhone");
+        var away = _syncFolder + " (外した)";
+        _remote.BeforeGet = () => Directory.Move(_syncFolder, away);
+
+        var sync = () => CreateEngine().SyncOnceAsync(dryRun: false);
+
+        await sync.Should().ThrowAsync<DirectoryNotFoundException>("ファイルごとの保留にすると、見つからないことが伝わらない");
+        Directory.Exists(_syncFolder).Should().BeFalse();
+
+        _remote.BeforeGet = null;
+        Directory.Move(away, _syncFolder);
+        await SyncAsync();
+        ReadLocal("a.txt").Should().Be("a\r\niPhone");
+        LocalFiles().Should().Equal("a.txt", "b.txt");
+    }
+
     [Fact]
     public async Task 隠しファイルと同じ内容のファイルがあっても_改名とみなさない()
     {
@@ -1144,5 +1231,16 @@ public sealed class SyncEngineTests : IDisposable
         await SyncAsync();
 
         ReadLocal("往復.txt").Should().Be(text + "\r\n追記");
+    }
+
+    /// <summary>ログを書くときに処理を呼ぶ (同期の途中の決まった所で、フォルダーを動かすため)</summary>
+    private sealed class ActionLogger(Action<string> onLog) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            onLog(formatter(state, exception));
     }
 }

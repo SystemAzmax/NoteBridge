@@ -136,9 +136,6 @@
   <data name="StatusFirstSyncRunning" xml:space="preserve">
     <value>初回の同期をしています</value>
   </data>
-  <data name="StatusFirstSyncFailed" xml:space="preserve">
-    <value>初回の同期に失敗しました</value>
-  </data>
   <data name="StatusSyncing" xml:space="preserve">
     <value>同期しています ({0})</value>
   </data>
@@ -155,13 +152,13 @@
     <value>同期できないフォルダーがあります ({0})。{1}</value>
   </data>
   <data name="StatusWithUnsupportedFiles" xml:space="preserve">
-    <value>{0}。文字コードに対応していない {1} 件は同期していません</value>
+    <value>{0}。文字コードに対応していないファイル {1} 件は同期していません</value>
   </data>
   <data name="StatusSynced" xml:space="preserve">
     <value>同期しました ({0})</value>
   </data>
-  <data name="StatusSyncedFirstSyncSkipped" xml:space="preserve">
-    <value>同期しました ({0})。初回の同期がまだのフォルダーは同期していません</value>
+  <data name="StatusWithFirstSyncSkipped" xml:space="preserve">
+    <value>{0}。初回の同期がまだのフォルダーは同期していません</value>
   </data>
   <data name="StatusSyncedDryRun" xml:space="preserve">
     <value>ドライランで同期しました ({0})</value>

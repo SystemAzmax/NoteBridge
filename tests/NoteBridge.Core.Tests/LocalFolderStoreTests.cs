@@ -1,4 +1,5 @@
 using System.Text;
+using NoteBridge.Core.Conversion;
 using NoteBridge.Core.Local;
 
 namespace NoteBridge.Core.Tests;
@@ -339,6 +340,31 @@ public sealed class LocalFolderStoreTests : IDisposable
         File.Exists(_folder.File("a.txt")).Should().BeFalse();
         File.ReadAllText(moved).Should().Be("内容");
         moved.Should().StartWith(Path.Combine(_folder.Path, ".notebridge", "trash"));
+    }
+
+    [Fact]
+    public void フォルダーが見えないときは_trashへ移さず_空のフォルダーも作らない()
+    {
+        var root = _folder.File("外した");
+        var store = new LocalFolderStore(root, [".txt"], TextFileFormat.ForNewFile("utf-8", "CRLF"), historyGenerations: 2);
+
+        var move = () => store.MoveToTrash("a.txt");
+
+        move.Should().Throw<DirectoryNotFoundException>().WithMessage($"*{root}*");
+        Directory.Exists(root).Should().BeFalse();
+    }
+
+    [Fact]
+    public void 書く前と移す前に_書く内容のハッシュを知らせる()
+    {
+        var writes = new List<(string Path, string? Hash)>();
+        _store.Writing += (path, hash) => writes.Add((path, hash));
+
+        var name = _store.CreateNew("a", ".txt", "版1");
+        _store.Overwrite(name, "版2");
+        _store.MoveToTrash(name);
+
+        writes.Should().Equal((name, TextNormalizer.Hash("版1")), (name, TextNormalizer.Hash("版2")), (name, null));
     }
 
     [Fact]

@@ -73,6 +73,13 @@ public sealed class SettingsStoreTests : IDisposable
 
         File.WriteAllText(path, """{ "Folders": null, "Imap": null }""");
         SettingsStore.Load(path).Should().BeEquivalentTo(new NoteBridgeSettings());
+
+        // 配列の中の null は除く
+        File.WriteAllText(path, """{ "Extensions": [ null, ".txt" ], "Folders": [ { "LocalFolder": "C:\\無い", "Files": [ null, "a.txt" ] } ] }""");
+        var arrays = SettingsStore.Load(path);
+        arrays.Extensions.Should().Equal(".txt");
+        arrays.Folders.Single().Files.Should().Equal("a.txt");
+        arrays.Validate().Should().NotBeEmpty();
     }
 
     [Fact]

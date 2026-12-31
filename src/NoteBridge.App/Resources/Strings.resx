@@ -137,9 +137,6 @@
   <data name="StatusFirstSyncRunning" xml:space="preserve">
     <value>Running the first sync</value>
   </data>
-  <data name="StatusFirstSyncFailed" xml:space="preserve">
-    <value>The first sync failed</value>
-  </data>
   <data name="StatusSyncing" xml:space="preserve">
     <value>Syncing ({0})</value>
     <comment>{0} は同期のきっかけ (Core の SyncReason*)</comment>
@@ -164,8 +161,8 @@
     <value>Synced ({0})</value>
     <comment>{0} は時刻 (HH:mm)</comment>
   </data>
-  <data name="StatusSyncedFirstSyncSkipped" xml:space="preserve">
-    <value>Synced ({0}). Folders whose first sync is not done are not synced</value>
+  <data name="StatusWithFirstSyncSkipped" xml:space="preserve">
+    <value>{0}. Folders whose first sync is not done are not synced</value>
   </data>
   <data name="StatusSyncedDryRun" xml:space="preserve">
     <value>Synced in dry run mode ({0})</value>

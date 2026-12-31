@@ -135,7 +135,7 @@ internal sealed class SyncController(ILogger logger)
             session.Dispose();
             if (ex is not OperationCanceledException)
             {
-                SetStatus(SyncStatus.Error, Strings.StatusFirstSyncFailed);
+                SetStatus(SyncStatus.Error, string.Format(Strings.StatusCannotStart, ex.Message));
             }
             throw;
         }
@@ -158,20 +158,16 @@ internal sealed class SyncController(ILogger logger)
 
     /// <summary>
     /// 初回の同期がまだの組の、することを見せて確認を取り、同期する。同期を続ける組を返す (取りやめたら空)。
-    /// 接続できなければ、つながるまで待ってやり直す
+    /// 接続できないときと、同期できる組が 1 つも無いときは、待ってやり直す
     /// </summary>
     private async Task<IReadOnlyList<SyncFolderSession>> RunFirstSyncAsync(SyncSession session, IReadOnlyList<SyncFolderSession> first,
         Func<IReadOnlyList<FirstSyncPlan>, CancellationToken, Task<bool>> confirmFirstSync, CancellationToken cancellationToken)
     {
-        var plans = await Task.Run(() => FirstSyncPlanner.PlanAsync(first, SyncServiceOptions.From(session.Settings, dryRun: false),
+        var plans = await Task.Run(() => FirstSyncPlanner.PlanAsync(first, first.Count < session.Folders.Count, SyncServiceOptions.From(session.Settings, dryRun: false),
             session.Provider.Reset, logger, () => SetStatus(SyncStatus.Syncing, Strings.StatusCheckingFirstSync), OnSyncFailed, cancellationToken), cancellationToken);
         var ready = plans.Where(p => p.Failure is null).Select(p => p.Folder).ToList();
-        if (ready.Count == 0 && first.Count == session.Folders.Count)
-        {
-            // 同期できる組が 1 つも無い
-            throw plans[0].Failure!;
-        }
-
+        // 調べ終わってから、ここに戻るまでの間に取りやめていたら、確認画面を開かない
+        cancellationToken.ThrowIfCancellationRequested();
         if (ready.Count > 0)
         {
             SetStatus(SyncStatus.Syncing, Strings.StatusCheckingFirstSync);

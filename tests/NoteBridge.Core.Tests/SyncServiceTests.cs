@@ -260,6 +260,104 @@ public sealed class SyncServiceTests : IDisposable
         await running;
     }
 
+    [Fact]
+    public async Task 時間のかかる同期の途中でも_同期で書いたファイルを保存とみなさない()
+    {
+        for (var i = 1; i <= 4; i++)
+        {
+            _inner.SimulateNewNote($"メモ{i}");
+        }
+        // 1 件ずつの処理に、保存を検知してから同期するまでの時間 (100 ミリ秒) より長くかかる
+        _remote.BeforeGet = () => Task.Delay(300);
+
+        var (service, stop, running) = Start(debounce: TimeSpan.FromMilliseconds(100));
+        await WaitUntilAsync(() => _reasons.Contains("開始"), "ファイルを作る");
+        foreach (var uuid in _inner.Uuids.ToList())
+        {
+            _inner.SimulateEdit(uuid, _inner.TextOf(uuid) + "\n編集");
+        }
+        service.RequestSync("手動");
+        await WaitUntilAsync(() => _reasons.Contains("手動"), "ファイルを書き換える");
+
+        await Task.Delay(1000);
+        _reasons.Should().Equal("開始", "手動");
+        Directory.GetFiles(_syncFolder).Should().HaveCount(4).And.OnlyContain(p => File.ReadAllText(p).Contains("\r\n編集"));
+
+        stop.Cancel();
+        await running;
+    }
+
+    [Theory]
+    [InlineData("対応付ける")]
+    [InlineData("作る")]
+    public async Task 同期の途中で利用者が保存したファイルは_同期で書いたり対応付けたりしたあとでも_保存を検知する(string saved)
+    {
+        var uuids = new[] { "対応付ける", "作る", "最後" }.ToDictionary(title => title, title => _inner.SimulateNewNote(title));
+        await File.WriteAllTextAsync(Path.Combine(_syncFolder, "対応付ける.txt"), "対応付ける");
+        var reads = 0;
+        _inner.BeforeGet = () =>
+        {
+            if (++reads == 3)
+            {
+                File.WriteAllText(Path.Combine(_syncFolder, saved + ".txt"), saved + "\r\n保存");
+            }
+        };
+
+        var (_, stop, running) = Start();
+        await WaitUntilAsync(() => _inner.TextOf(uuids[saved]) == saved + "\n保存", "保存を検知してメモに反映する");
+
+        _results.First().Report.Of(SyncActionKind.Linked).Should().ContainSingle();
+        _reasons.Should().Contain(r => r.StartsWith("保存を検知"));
+
+        stop.Cancel();
+        await running;
+    }
+
+    [Fact]
+    public async Task 監視がエラーで止まっても_次の同期の前に作り直して_保存を検知する()
+    {
+        var uuid = _inner.SimulateNewNote("a");
+        var (service, stop, running) = Start(withFolderB: true);
+        await WaitUntilAsync(() => _rounds.Count == 1, "開始時に同期する");
+
+        // 1 組目を同期している間に、2 組目のフォルダーが消えて戻る。2 組目の同期は成功するので、監視が止まったことは同期の結果では分からない
+        var syncing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _inner.SimulateEdit(uuid, "a\n編集");
+        _remote.BeforeGet = () =>
+        {
+            syncing.TrySetResult();
+            return resume.Task;
+        };
+        service.RequestSync("手動");
+        await syncing.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Directory.Delete(_syncFolderB);
+        await WaitUntilAsync(() => TryCreateDirectory(_syncFolderB), "フォルダーが戻る");
+        resume.SetResult();
+        await WaitUntilAsync(() => _rounds.Any(r => r.Reason == "手動"), "手動で同期する");
+        _results.Should().OnlyContain(r => r.Failure == null);
+
+        await File.WriteAllTextAsync(Path.Combine(_syncFolderB, "b.txt"), "b");
+        await WaitUntilAsync(() => _remoteB.Uuids.Count == 1, "監視し直して、保存を検知する");
+
+        stop.Cancel();
+        await running;
+    }
+
+    /// <summary>フォルダーを作る。監視が前のフォルダーを手放す前で作れなければ false (まだ待つ)</summary>
+    private static bool TryCreateDirectory(string path)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            return Directory.Exists(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>リモートの変化の知らせを、テストから起こす</summary>
     private sealed class FakeRemoteChangeWatcher : IRemoteChangeWatcher
     {
@@ -293,6 +391,9 @@ public sealed class SyncServiceTests : IDisposable
     {
         public int FailuresLeft { get; set; }
 
+        /// <summary>本文を読む前に待つ (時間のかかる同期を作るため)</summary>
+        public Func<Task>? BeforeGet { get; set; }
+
         public Task<IReadOnlyList<RemoteNoteInfo>> ListAsync(CancellationToken cancellationToken = default)
         {
             if (FailuresLeft > 0)
@@ -303,7 +404,14 @@ public sealed class SyncServiceTests : IDisposable
             return inner.ListAsync(cancellationToken);
         }
 
-        public Task<NoteContent> GetAsync(RemoteNoteInfo note, CancellationToken cancellationToken = default) => inner.GetAsync(note, cancellationToken);
+        public async Task<NoteContent> GetAsync(RemoteNoteInfo note, CancellationToken cancellationToken = default)
+        {
+            if (BeforeGet is { } wait)
+            {
+                await wait();
+            }
+            return await inner.GetAsync(note, cancellationToken);
+        }
 
         public Task<RemoteNoteInfo> CreateAsync(string text, CancellationToken cancellationToken = default) => inner.CreateAsync(text, cancellationToken);
 

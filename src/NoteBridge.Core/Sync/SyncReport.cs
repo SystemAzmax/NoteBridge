@@ -84,6 +84,12 @@ public sealed class SyncReport
     /// </summary>
     public List<string> UnsupportedFiles { get; } = [];
 
+    /// <summary>
+    /// メモを作った・対応付けたファイルと、そのとき読んだ内容のハッシュ。
+    /// そのファイルの保存のイベントが同期のあとに来たとき、同期し直さなくてよいかを見分けるのに使う
+    /// </summary>
+    internal Dictionary<string, string> LinkedHashes { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     public IEnumerable<SyncAction> Of(SyncActionKind kind) => Actions.Where(a => a.Kind == kind);
 
     public bool HasErrors => Actions.Any(a => a.Kind == SyncActionKind.Error);

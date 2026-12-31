@@ -22,18 +22,25 @@ public static class SyncStatusText
     /// <returns>エラーとして出すかと、状態の文</returns>
     public static (bool IsError, string Message) AfterSync(IReadOnlyCollection<FolderSyncState> folders, string time, bool dryRun, bool hasSkippedFolder)
     {
-        if (folders.Select(f => f.Failure).FirstOrDefault(failure => failure is not null) is { } reason)
-        {
-            return (true, string.Format(Strings.StatusFolderFailed, time, reason));
-        }
-        if (folders.Any(f => f.HasErrors))
-        {
-            return (true, string.Format(Strings.StatusPartialFailure, time));
-        }
+        var failure = folders.Select(f => f.Failure).FirstOrDefault(f => f is not null);
+        var isError = failure is not null || folders.Any(f => f.HasErrors);
+        var message = failure is not null ? string.Format(Strings.StatusFolderFailed, time, failure)
+            : isError ? string.Format(Strings.StatusPartialFailure, time)
+            : dryRun ? string.Format(Strings.StatusSyncedDryRun, time)
+            : string.Format(Strings.StatusSynced, time);
 
-        var status = string.Format(
-            dryRun ? Strings.StatusSyncedDryRun : hasSkippedFolder ? Strings.StatusSyncedFirstSyncSkipped : Strings.StatusSynced, time);
-        var unsupported = folders.Sum(f => f.UnsupportedFiles);
-        return (false, unsupported == 0 ? status : string.Format(Strings.StatusWithUnsupportedFiles, status, unsupported));
+        // メニューでは長い文の後ろが切れるので、件数を先に出す
+        if (folders.Sum(f => f.UnsupportedFiles) is > 0 and var unsupported)
+        {
+            message = string.Format(Strings.StatusWithUnsupportedFiles, WithoutPeriod(message), unsupported);
+        }
+        if (hasSkippedFolder && !isError && !dryRun)
+        {
+            message = string.Format(Strings.StatusWithFirstSyncSkipped, WithoutPeriod(message));
+        }
+        return (isError, message);
     }
+
+    /// <summary>後ろに文を続けるときに、句点が重ならないようにする (理由の文は、句点で終わるものと終わらないものがある)</summary>
+    private static string WithoutPeriod(string message) => message.TrimEnd('。', '.');
 }

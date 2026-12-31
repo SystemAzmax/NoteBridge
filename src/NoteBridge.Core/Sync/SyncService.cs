@@ -88,8 +88,8 @@ public sealed class SyncService
         {
             throw new ArgumentException("同期するフォルダーがありません。", nameof(folders));
         }
-        _folders = folders.Select(f => new FolderRuntime(f)).ToList();
         _options = options ?? throw new ArgumentNullException(nameof(options));
+        _folders = folders.Select(f => new FolderRuntime(f, options.Debounce)).ToList();
         _resetConnection = resetConnection ?? throw new ArgumentNullException(nameof(resetConnection));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
@@ -168,8 +168,14 @@ public sealed class SyncService
         watcher.OverflowDetected += ex =>
         {
             _logger.LogWarning(ex, "フォルダー監視のイベントを取りこぼした可能性があります。フル照合します: {Folder}", folder.Folder.Name);
+            if (ex is not InternalBufferOverflowException)
+            {
+                // あふれのほかのエラー (ネットワークの切断など) では、監視そのものが止まる。次の同期の前に作り直す
+                folder.WatcherStopped = true;
+            }
             RequestSync(Strings.SyncReasonWatcherOverflow, folder);
         };
+        folder.WatcherStopped = false;
         try
         {
             watcher.Start();
@@ -351,13 +357,15 @@ public sealed class SyncService
     {
         try
         {
-            var report = await folder.Folder.Engine.SyncOnceAsync(_options.DryRun, cancellationToken);
-            folder.RememberOwnWrites(report, _options.Debounce);
-            if (folder.Watcher is null)
+            if (folder.Watcher is null || folder.WatcherStopped)
             {
-                // 始めたときに無かったフォルダー (つながっていなかったネットワーク ドライブなど) が見えるようになった
+                // 始めたときに無かったフォルダー (つながっていなかったネットワーク ドライブなど) が見えるようになったか、監視が止まった。
+                // 同期の途中の保存を取りこぼさないよう、同期の前に始める
+                folder.StopWatcher();
                 StartFolderWatcher(folder);
             }
+            var report = await folder.Folder.Engine.SyncOnceAsync(_options.DryRun, cancellationToken);
+            folder.RememberSyncedFiles(report);
             return new SyncFolderResult(folder.Folder, report);
         }
         catch (Exception ex) when (ex is not (OperationCanceledException or NoteStoreConnectionException))
@@ -419,14 +427,34 @@ public sealed class SyncService
     private sealed record Trigger(string Reason, FolderRuntime? Folder);
 
     /// <summary>組 1 つの、同期を続けている間の状態 (保存の検知、自分が書いたファイル)</summary>
-    private sealed class FolderRuntime(SyncServiceFolder folder)
+    private sealed class FolderRuntime
     {
         private readonly Dictionary<string, OwnWrite> _ownWrites = new(StringComparer.OrdinalIgnoreCase);
         private readonly Lock _ownWritesGate = new();
 
-        public SyncServiceFolder Folder { get; } = folder;
+        /// <summary>自分の書き込みを覚えておく時間 (監視のイベントは、最後の書き込みから待ち時間のあとに来る)</summary>
+        private readonly TimeSpan _ownWriteLifetime;
+
+        private volatile bool _watcherStopped;
+
+        public FolderRuntime(SyncServiceFolder folder, TimeSpan debounce)
+        {
+            Folder = folder;
+            _ownWriteLifetime = debounce + TimeSpan.FromSeconds(30);
+            // 書くたびに覚える (時間のかかる同期では、同期が終わる前にイベントが来るため)
+            folder.Local.Writing += RememberOwnWrite;
+        }
+
+        public SyncServiceFolder Folder { get; }
 
         public FolderWatcher? Watcher { get; set; }
+
+        /// <summary>監視がエラーで止まった (監視のスレッドが書く)</summary>
+        public bool WatcherStopped
+        {
+            get => _watcherStopped;
+            set => _watcherStopped = value;
+        }
 
         /// <summary>監視できないことを、もうログに残した</summary>
         public bool WatchFailureLogged { get; set; }
@@ -447,52 +475,30 @@ public sealed class SyncService
             StopRemote = null;
         }
 
-        /// <summary>同期で書いた・移したファイルを覚えておく (直後の監視イベントを無視するため)</summary>
-        public void RememberOwnWrites(SyncReport report, TimeSpan debounce)
+        /// <summary>同期で書く・移すファイルを覚えておく (直後の監視イベントを無視するため)</summary>
+        private void RememberOwnWrite(string path, string? hash)
+        {
+            var now = DateTimeOffset.UtcNow;
+            lock (_ownWritesGate)
+            {
+                foreach (var key in _ownWrites.Where(kv => kv.Value.Expires < now).Select(kv => kv.Key).ToList())
+                {
+                    _ownWrites.Remove(key);
+                }
+                _ownWrites[path] = new OwnWrite(hash, now + _ownWriteLifetime);
+            }
+        }
+
+        /// <summary>メモを作った・対応付けたファイルも覚えておく (その保存のイベントが続けて来ても、同期し直さないため)</summary>
+        public void RememberSyncedFiles(SyncReport report)
         {
             if (report.DryRun)
             {
                 return;
             }
-            var expires = DateTimeOffset.UtcNow + debounce + TimeSpan.FromSeconds(30);
-            lock (_ownWritesGate)
+            foreach (var (path, hash) in report.LinkedHashes)
             {
-                foreach (var key in _ownWrites.Where(kv => kv.Value.Expires < DateTimeOffset.UtcNow).Select(kv => kv.Key).ToList())
-                {
-                    _ownWrites.Remove(key);
-                }
-                foreach (var action in report.Actions)
-                {
-                    switch (action.Kind)
-                    {
-                        case SyncActionKind.UpdatedLocal or SyncActionKind.CreatedLocal or SyncActionKind.CreatedRemote or SyncActionKind.Linked:
-                            Remember(action.RelativePath, expires);
-                            break;
-                        case SyncActionKind.Conflict:
-                            Remember(action.Detail, expires);
-                            break;
-                        case SyncActionKind.DeletedLocal when action.RelativePath is not null:
-                            _ownWrites[action.RelativePath] = new OwnWrite(null, expires);
-                            break;
-                    }
-                }
-            }
-        }
-
-        private void Remember(string? path, DateTimeOffset expires)
-        {
-            if (path is null)
-            {
-                return;
-            }
-            try
-            {
-                var file = Folder.Local.Read(path);
-                _ownWrites[path] = new OwnWrite(file is null ? null : TextNormalizer.Hash(file.Text), expires);
-            }
-            catch (Exception ex) when (IsReadFailure(ex))
-            {
-                // 読めなければ覚えない (イベントが来たら同期する)
+                RememberOwnWrite(path, hash);
             }
         }
 

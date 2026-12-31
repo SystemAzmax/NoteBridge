@@ -13,9 +13,10 @@ public class SyncStatusTextTests
 
     /// <summary>
     /// 問題が無いとき、対応していない文字コードのファイルがあるとき、組やファイルを同期できなかったときの文を検証します。
+    /// 同期できなかったときも、対応していない文字コードのファイルがあれば、件数を続けます。
     /// </summary>
     [Theory]
-    [InlineData("ja-JP", "同期しました (10:00)", "同期しました (10:00)。文字コードに対応していない 3 件は同期していません",
+    [InlineData("ja-JP", "同期しました (10:00)", "同期しました (10:00)。文字コードに対応していないファイル 3 件は同期していません",
         "一部のファイルを同期できませんでした (10:00)", "同期できないフォルダーがあります (10:00)。見つかりません")]
     [InlineData("en-US", "Synced (10:00)", "Synced (10:00). 3 file(s) not synced (unsupported encoding)",
         "Some files could not be synced (10:00)", "A folder could not be synced (10:00). 見つかりません")]
@@ -34,8 +35,10 @@ public class SyncStatusTextTests
             // Act / Assert
             Assert.Equal((false, synced), Text(Ok, Ok));
             Assert.Equal((false, unsupported), Text(some, Ok, more));
-            Assert.Equal((true, partial), Text(errors, some));
-            Assert.Equal((true, folderFailed), Text(errors, failed, some));
+            Assert.Equal((true, partial), Text(errors, Ok));
+            Assert.Equal((true, folderFailed), Text(errors, failed, Ok));
+            Assert.Equal((true, unsupported.Replace(synced, partial)), Text(errors, some, more));
+            Assert.Equal((true, unsupported.Replace(synced, folderFailed)), Text(failed with { Failure = "見つかりません。" }, some, more));
         }
         finally
         {
@@ -60,6 +63,32 @@ public class SyncStatusTextTests
         // Assert
         Assert.Equal(3, messages.Distinct().Count());
         Assert.All(messages, m => Assert.Contains("10:00", m));
+    }
+
+    /// <summary>
+    /// 対応していない文字コードのファイルと、初回の同期がまだの組の両方があるときに、トレイのメニュー (60 文字まで) でも件数が見えることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("ja-JP", "同期しました (10:00)。文字コードに対応していないファイル 12 件は同期していません。初回の同期がまだのフォルダーは同期していません")]
+    [InlineData("en-US", "Synced (10:00). 12 file(s) not synced (unsupported encoding). Folders whose first sync is not done are not synced")]
+    public void AfterSync_件数を先に出し_初回の同期がまだの組のことを続ける(string culture, string expected)
+    {
+        // Arrange
+        var original = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        try
+        {
+            // Act
+            var result = SyncStatusText.AfterSync([Ok with { UnsupportedFiles = 12 }], "10:00", dryRun: false, hasSkippedFolder: true);
+
+            // Assert
+            Assert.Equal((false, expected), result);
+            Assert.InRange(expected.LastIndexOf("12", StringComparison.Ordinal), 0, 50);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = original;
+        }
     }
 
     private static (bool IsError, string Message) Text(params FolderSyncState[] folders) =>

@@ -62,7 +62,7 @@
     <comment>競合ファイルの名前 (拡張子を除く)。{0} は元のファイル名、{1} は yyyy-MM-dd HHmm。FileNameGenerator の ConflictPattern で見分けられる形にする</comment>
   </data>
   <data name="LocalFileEncodingUnsupported" xml:space="preserve">
-    <value>The encoding of the file is not supported (UTF-8, UTF-16 with a BOM, and Shift_JIS without user-defined characters are supported).</value>
+    <value>The encoding of the file is not supported (UTF-8, UTF-16 with a BOM, and Shift_JIS without user-defined characters or nonstandard codes are supported).</value>
   </data>
   <data name="LocalFileInvalidCharacters" xml:space="preserve">
     <value>The file contains a character that cannot be handled (U+FFFE).</value>

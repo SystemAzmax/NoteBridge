@@ -116,11 +116,13 @@ public sealed class NoteBridgeSettings
         Folders ??= [];
         Folders.RemoveAll(f => f is null);
         Extensions ??= defaults.Extensions;
+        Extensions.RemoveAll(e => e is null);
         foreach (var folder in Folders)
         {
             folder.LocalFolder ??= "";
             folder.ImapFolder ??= "";
             folder.Files ??= [];
+            folder.Files.RemoveAll(f => f is null);
         }
         Imap ??= defaults.Imap;
         Imap.Host ??= defaults.Imap.Host;

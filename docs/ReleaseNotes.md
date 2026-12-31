@@ -10,20 +10,21 @@ New features
 
 Improvements
 
-- The text of the buttons under App information is no longer cut off in a small window.
-- The version in About this app is now shown more simply.
-- The Settings window and the first sync check window now open at a size that fits the screen.
+- Buttons under App information are no longer cut off in a small window.
+- About this app shows the version more simply.
+- The Settings and first sync check windows open at a size that fits the display scale and screen.
 - You now choose the encoding of new files from a list.
 
 Fixes
 
-- Fixed a problem where, if you added characters that Shift_JIS cannot store (such as emoji) on your iPhone to the note of a Shift_JIS file, they could turn into "?" in the file and the note. Such files are now saved as UTF-8 with BOM, and a notification appears.
-- Fixed a problem where files in an unsupported encoding, such as a Western ANSI encoding, could be damaged. These files, and Shift_JIS files with user-defined characters, are no longer synced, and a notification appears. Save them as UTF-8 to sync them.
+- Fixed a problem where characters that Shift_JIS cannot store (such as emoji), added on your iPhone to a Shift_JIS file, could turn into "?". Such files are now saved as UTF-8 with BOM, and you are notified.
+- Fixed a problem where files in an unsupported encoding, such as Western ANSI, could be damaged. These files, and Shift_JIS files with user-defined characters, are no longer synced, and you are notified. Save them as UTF-8 to sync them.
 - Fixed a problem where some notes, such as those with a title starting with "~", could stop syncing.
-- Fixed a problem where removing an extension from "Extensions to sync" made the app treat files with that extension as deleted. If you add the extension back, syncing continues.
+- Fixed a problem where removing an extension from "Extensions to sync" made its files look deleted. Add it back to sync them again.
+- Fixed a problem where files could look deleted if their folder, such as one on a network drive, became unavailable during a sync.
 - Fixed a problem where one unreadable folder or file could stop other syncing.
 - Fixed a problem where the first sync did not start after a connection failure.
-- Fixed a problem where Exit and Save did not work while the first sync check window was open.
+- Fixed a problem where the first sync check window stayed open after you selected Exit or Save.
 
 ## 1.1.0
 

@@ -69,6 +69,24 @@ public partial class ReleaseFilesTests
         Assert.Equal(ItemCounts("ReleaseNotes.md"), ItemCounts("ReleaseNotes_ja.md"));
     }
 
+    /// <summary>
+    /// リリースノートの一番上の節が、ストアの「このバージョンの新機能」の上限 (1,500 文字) に収まることを検証します。
+    /// 貼り付けると改行が 2 文字になることがあるので、改行は 2 文字と数えます。
+    /// </summary>
+    /// <param name="fileName">リリースノートのファイル名。</param>
+    [Theory]
+    [InlineData("ReleaseNotes.md")]
+    [InlineData("ReleaseNotes_ja.md")]
+    public void リリースノート_最新のバージョンの節はストアの上限に収まる(string fileName)
+    {
+        // Act
+        // 0 番目は見出しの前、1 番目は最新のバージョンの番号、2 番目がその節
+        var latest = VersionHeading().Split(ReadDocument(fileName))[2].Trim();
+
+        // Assert
+        Assert.InRange(latest.Replace("\n", "\r\n", StringComparison.Ordinal).Length, 1, 1500);
+    }
+
     private static string[] ReleaseVersions(string fileName) =>
         VersionHeading().Matches(ReadDocument(fileName)).Select(match => match.Groups[1].Value).ToArray();
 

@@ -39,7 +39,7 @@ internal sealed class SyncCommand(ILogger logger)
             foreach (var folder in context.Folders.Where(f => f.IsFirstSync))
             {
                 Console.WriteLine(folder.Name);
-                ReportPrinter.Print(await folder.Engine.SyncOnceAsync(dryRun: true, cancellationToken));
+                await SyncFolderAsync(folder, dryRun: true, cancellationToken);
             }
             Console.Write("この内容で同期しますか？ [y/N]: ");
             if (!string.Equals(Console.ReadLine()?.Trim(), "y", StringComparison.OrdinalIgnoreCase))
@@ -53,16 +53,32 @@ internal sealed class SyncCommand(ILogger logger)
         foreach (var folder in context.Folders)
         {
             Console.WriteLine(folder.Name);
-            var report = await folder.Engine.SyncOnceAsync(dryRun, cancellationToken);
-            ReportPrinter.Print(report);
-            hasErrors |= report.HasErrors;
-            if (!dryRun)
+            var report = await SyncFolderAsync(folder, dryRun, cancellationToken);
+            hasErrors |= report is null || report.HasErrors;
+            if (!dryRun && report is not null)
             {
                 folder.MarkSynced();
             }
         }
         await context.Provider.DisconnectAsync(CancellationToken.None);
         return hasErrors ? 2 : 0;
+    }
+
+    /// <summary>組 1 つを同期して、結果を表示する。フォルダーが見つからなければ、そのことを表示して null を返す (ほかの組は続ける)</summary>
+    private async Task<SyncReport?> SyncFolderAsync(SyncFolderSession folder, bool dryRun, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var report = await folder.Engine.SyncOnceAsync(dryRun, cancellationToken);
+            ReportPrinter.Print(report);
+            return report;
+        }
+        catch (DirectoryNotFoundException ex)
+        {
+            logger.LogError(ex, "同期に失敗しました: {Folder}", folder.Name);
+            Console.Error.WriteLine($"  同期できませんでした: {ex.Message}");
+            return null;
+        }
     }
 
     public async Task<int> WatchAsync(IEnumerable<string> rawArgs, CancellationToken cancellationToken)

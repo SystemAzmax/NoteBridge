@@ -55,13 +55,32 @@ public sealed class LocalFolderStore
     /// <summary>同期の対象にする拡張子か</summary>
     public bool IsTargetExtension(string extension) => _extensions.Contains(NormalizeExtension(extension));
 
+    /// <summary>
+    /// ファイルを書く・移す直前に知らせる (相対パスと、書いたあとの内容のハッシュ。移すときは null)。
+    /// 自分の書き込みを、利用者の保存と見分けるため
+    /// </summary>
+    public event Action<string, string?>? Writing;
+
+    /// <summary>フォルダーが今見えるか (ネットワーク ドライブや USB メモリは、同期の途中でも見えなくなる)</summary>
+    public bool RootExists => Directory.Exists(Root);
+
+    /// <summary>フォルダーが見えなければ例外にする。見えないフォルダーのファイルを「削除された」とみなさないために、削除とみなす前にも呼ぶ</summary>
+    /// <exception cref="DirectoryNotFoundException">フォルダーが見つからない</exception>
+    public void EnsureRootExists()
+    {
+        if (!RootExists)
+        {
+            throw RootMissing();
+        }
+    }
+
+    internal DirectoryNotFoundException RootMissing(Exception? innerException = null) =>
+        new(string.Format(Strings.LocalFolderMissing, Root), innerException);
+
     /// <summary>同期の対象にするファイル (相対パス) の一覧</summary>
     public IReadOnlyList<string> ListFiles()
     {
-        if (!Directory.Exists(Root))
-        {
-            throw new DirectoryNotFoundException(string.Format(Strings.LocalFolderMissing, Root));
-        }
+        EnsureRootExists();
 
         return new DirectoryInfo(Root)
             .EnumerateFiles("*", System.IO.SearchOption.TopDirectoryOnly)
@@ -142,6 +161,7 @@ public sealed class LocalFolderStore
         }
         try
         {
+            Writing?.Invoke(relativePath, TextNormalizer.Hash(text));
             WriteAtomically(path, format.ForText(text).Encode(text));
         }
         finally
@@ -163,6 +183,7 @@ public sealed class LocalFolderStore
         var name = FileNameGenerator.MakeUnique(baseName, ext,
             candidate => File.Exists(FullPath(candidate)) || (reservedNames?.Contains(candidate) ?? false));
         var path = FullPath(name);
+        Writing?.Invoke(name, TextNormalizer.Hash(text));
         using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
         {
             stream.Write((format ?? NewFileFormat).ForText(text).Encode(text));
@@ -174,9 +195,7 @@ public sealed class LocalFolderStore
     public string MoveToTrash(string relativePath)
     {
         var source = FullPath(relativePath);
-        var trash = Path.Combine(Root, AppPaths.TrashFolderName);
-        Directory.CreateDirectory(trash);
-        HideWorkFolder();
+        var trash = CreateWorkFolder(AppPaths.TrashFolderName);
 
         var name = Path.GetFileName(relativePath);
         var destination = Path.Combine(trash, name);
@@ -185,6 +204,7 @@ public sealed class LocalFolderStore
             destination = Path.Combine(trash,
                 $"{Path.GetFileNameWithoutExtension(name)}.{Timestamp()}{Path.GetExtension(name)}");
         }
+        Writing?.Invoke(relativePath, null);
         File.Move(source, destination);
         return destination;
     }
@@ -219,9 +239,7 @@ public sealed class LocalFolderStore
         {
             return;
         }
-        var history = Path.Combine(Root, AppPaths.HistoryFolderName);
-        Directory.CreateDirectory(history);
-        HideWorkFolder();
+        var history = CreateWorkFolder(AppPaths.HistoryFolderName);
 
         var baseName = Path.GetFileNameWithoutExtension(relativePath);
         var ext = Path.GetExtension(relativePath);
@@ -253,6 +271,19 @@ public sealed class LocalFolderStore
     }
 
     private string Timestamp() => _time.GetLocalNow().ToString("yyyyMMdd-HHmmssfff", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// 履歴やゴミ箱のフォルダーを作り、パスを返す。同期フォルダーが見えないときは作らない
+    /// (同期フォルダーまで空で作ってしまうと、次の同期で、すべてのファイルが削除されたように見えるため)
+    /// </summary>
+    private string CreateWorkFolder(string relativePath)
+    {
+        EnsureRootExists();
+        var folder = Path.Combine(Root, relativePath);
+        Directory.CreateDirectory(folder);
+        HideWorkFolder();
+        return folder;
+    }
 
     private void HideWorkFolder()
     {

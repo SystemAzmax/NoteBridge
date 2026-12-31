@@ -200,6 +200,8 @@ public sealed class SyncEngine
                     AddUnreadable(path, ex, Strings.LocalFileInvalidCharacters);
                 }
             }
+            // 読んでいる途中でフォルダーが見えなくなると、残りのファイルは「無い」ことになる。削除とみなさず、この組の同期を打ち切る
+            Local.EnsureRootExists();
         }
 
         /// <summary>待っても読めるようにならないファイル。そのファイルだけのエラーにして、ほかのファイルの同期は続ける</summary>
@@ -251,11 +253,16 @@ public sealed class SyncEngine
             var path = entry.RelativePath;
             var wasReadOnly = entry.IsReadOnly;
 
-            if (file is null && Local.Exists(path))
+            if (file is null)
             {
-                // 一覧に出なかっただけで、ファイルはある (隠しファイルにした、一覧のあとに戻したなど)。
-                // 削除とはみなさず、メモが見当たらなくても数えない (一覧に出るようになったら、続きから同期する)
-                return;
+                if (Local.Exists(path))
+                {
+                    // 一覧に出なかっただけで、ファイルはある (隠しファイルにした、一覧のあとに戻したなど)。
+                    // 削除とはみなさず、メモが見当たらなくても数えない (一覧に出るようになったら、続きから同期する)
+                    return;
+                }
+                // ドライブが外れるなどでフォルダーごと見えなくなったときも、ここに来る。削除とはみなさない
+                Local.EnsureRootExists();
             }
             if (note is null)
             {
@@ -539,6 +546,7 @@ public sealed class SyncEngine
                 }
                 var linked = NewEntry(note, match, hash, content.IsReadOnly);
                 Add(SyncActionKind.Linked, match, note.Uuid, content.Title);
+                Report.LinkedHashes[match] = hash;
                 WarnIfReadOnly(match, content);
                 Save(linked);
                 return;
@@ -600,6 +608,7 @@ public sealed class SyncEngine
                 note = await Remote.CreateAsync(text, cancellationToken);
             }
             Add(SyncActionKind.CreatedRemote, path, note?.Uuid, NoteMessage.TitleOf(text));
+            Report.LinkedHashes[path] = hash;
             if (addsTitle)
             {
                 WarnIfEncodingChanged(path, file.Format, text, note?.Uuid, NoteMessage.TitleOf(text));
@@ -641,8 +650,15 @@ public sealed class SyncEngine
         }
 
         /// <summary>ファイルが、この同期で読んだときのままか (読んだあとに保存・削除されていないか)</summary>
-        private bool IsUnchanged(string path, string hash) =>
-            Local.Read(path) is { } current && TextNormalizer.Hash(current.Text) == hash;
+        private bool IsUnchanged(string path, string hash)
+        {
+            if (Local.Read(path) is { } current)
+            {
+                return TextNormalizer.Hash(current.Text) == hash;
+            }
+            Local.EnsureRootExists();
+            return false;
+        }
 
         private string WriteConflictFile(string path, TextFileFormat format, string remoteText)
         {
@@ -736,6 +752,11 @@ public sealed class SyncEngine
             {
                 // 接続が切れたら、その回の同期を打ち切る (呼び出し側で接続し直す)
                 throw;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException && !Local.RootExists)
+            {
+                // 同期の途中でフォルダーが見えなくなった。ファイルごとの失敗にせず、この組の同期を打ち切る
+                throw Local.RootMissing(ex);
             }
             catch (RemoteNoteChangedException ex)
             {
