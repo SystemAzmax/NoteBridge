@@ -25,7 +25,14 @@
             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
             BorderThickness="1"
             CornerRadius="4"
-            SelectionMode="None" />
+            SelectionMode="None">
+            <ListView.ItemTemplate>
+                <!-- 理由の長い項目も、最後まで読めるように折り返す。余白は、折り返した項目どうしの境のため -->
+                <DataTemplate x:DataType="x:String">
+                    <TextBlock Margin="0,6" Text="{x:Bind}" TextWrapping="Wrap" />
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
 
         <StackPanel
             Grid.Row="2"

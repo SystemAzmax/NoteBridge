@@ -281,8 +281,11 @@
   <data name="SyncDetailChangedDuringSync" xml:space="preserve">
     <value>The file was saved during sync, so it will be compared again in the next sync</value>
   </data>
-  <data name="SyncDetailWaitingForFile" xml:space="preserve">
-    <value>{0} cannot be read yet, so this waits until it can be read</value>
+  <data name="SyncDetailWaitingBeforeCreate" xml:space="preserve">
+    <value>After waiting up to {1} minutes to read {0}, a file is created unless {0} has the same content</value>
+  </data>
+  <data name="SyncDetailWaitingBeforeDelete" xml:space="preserve">
+    <value>After waiting up to {1} minutes to read {0}, this is treated as deleted unless it was renamed to {0}</value>
   </data>
   <data name="SyncDetailFileDisappeared" xml:space="preserve">
     <value>The file disappeared before it was read, so it will be checked in the next sync</value>

@@ -41,14 +41,12 @@ internal sealed class InMemoryNoteStore : IMailNoteStore
         return uuid;
     }
 
-    /// <summary>iPhone で編集したことにする (新しい版を追加し、古い版はラベルが外れてフォルダーから消える)</summary>
-    public void SimulateEdit(string uuid, string text, bool? readOnly = null)
-    {
-        var versions = _notes[uuid];
-        var latest = versions[^1];
-        versions.Clear();
-        versions.Add(new Version(_nextUid++, TextNormalizer.Normalize(text), readOnly ?? latest.ReadOnly));
-    }
+    /// <summary>
+    /// iPhone で編集したことにする (新しい版を追加し、古い版はラベルが外れてフォルダーから消える)。
+    /// ほかのスレッドが途中の状態を読まないように、版の一覧ごと入れ替える
+    /// </summary>
+    public void SimulateEdit(string uuid, string text, bool? readOnly = null) =>
+        _notes[uuid] = [new Version(_nextUid++, TextNormalizer.Normalize(text), readOnly ?? _notes[uuid][^1].ReadOnly)];
 
     /// <summary>iPhone の編集の途中 (新しい版を追加し、古い版がまだフォルダーに残っている)</summary>
     public void SimulateEditInProgress(string uuid, string text)
@@ -145,9 +143,9 @@ internal sealed class InMemoryNoteStore : IMailNoteStore
 
         UpdateCount++;
         Trash.AddRange(versions.Select(v => (note.Uuid, v.Text)));
-        versions.Clear();
+        // ほかのスレッドが途中の状態を読まないように、版の一覧ごと入れ替える
         var version = new Version(_nextUid++, RoundTrip(text), false);
-        versions.Add(version);
+        _notes[note.Uuid] = [version];
         return Task.FromResult(new RemoteNoteInfo(note.Uuid, version.Uid, UidValidity, [], null));
     }
 

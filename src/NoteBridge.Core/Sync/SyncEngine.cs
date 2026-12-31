@@ -25,6 +25,12 @@ public sealed record SyncOptions(string NewFileExtension = ".txt", bool Propagat
     /// </summary>
     public TimeSpan UnknownFileGrace { get; init; } = TimeSpan.FromMinutes(2);
 
+    /// <summary>
+    /// 待つファイルが入れ替わっても、続けて待つ時間の上限 (使用中の新しいファイルが次々にできると、<see cref="UnknownFileGrace"/> が始まり直し続けるため)。
+    /// 過ぎたら 1 回は待たずに同期する
+    /// </summary>
+    public TimeSpan UnknownFileMaxWait { get; init; } = TimeSpan.FromMinutes(10);
+
     public static SyncOptions From(NoteBridgeSettings settings) =>
         new(settings.NewFileExtension, settings.PropagateLocalDeletes);
 }
@@ -48,8 +54,14 @@ public sealed class SyncEngine
     /// </summary>
     private Dictionary<string, string?> _unsupported = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>前回の同期で、使用中などで読めなかった、対応付けの無いファイルと、続けて読めなくなった最初の時刻</summary>
-    private Dictionary<string, DateTimeOffset> _unknownSince = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// 前回の同期で、使用中などで読めなかった、対応付けの無いファイルと、続けて読めなくなった最初の時点
+    /// (<see cref="TimeProvider.GetTimestamp"/>。時計を合わせ直しても、待つ時間が変わらないようにする)
+    /// </summary>
+    private Dictionary<string, long> _unknownSince = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>そのようなファイルを続けて待ち始めた時点。前回の同期で待っていなければ null</summary>
+    private long? _waitingSince;
 
     public SyncEngine(IMailNoteStore remote, LocalFolderStore local, SyncStateRepository state, SyncOptions options, ILogger logger, TimeProvider? time = null)
     {
@@ -174,6 +186,7 @@ public sealed class SyncEngine
             Report.UnsupportedFiles.AddRange(_unsupported.Keys);
             if (!dryRun)
             {
+                KeepUnsupportedSeenBefore();
                 engine._unsupported = _unsupported;
             }
         }
@@ -235,18 +248,44 @@ public sealed class SyncEngine
             Add(SyncActionKind.Deferred, path, null, null, detail);
         }
 
-        /// <summary><see cref="_unknownFile"/> を決め、読めなくなった時刻を次の同期のために覚える</summary>
+        /// <summary><see cref="_unknownFile"/> を決め、待ち始めた時点を次の同期のために覚える</summary>
         private string? FindUnknownFile(HashSet<string> trackedPaths)
         {
-            var now = engine._time.GetUtcNow();
+            var now = engine._time.GetTimestamp();
             var since = _busyPaths.Where(p => !trackedPaths.Contains(p))
                 .ToDictionary(p => p, p => engine._unknownSince.GetValueOrDefault(p, now), StringComparer.OrdinalIgnoreCase);
+            var file = since.Where(p => engine._time.GetElapsedTime(p.Value, now) < Options.UnknownFileGrace)
+                .Select(p => p.Key).Order(StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+            var waitingSince = engine._waitingSince ?? now;
+            if (engine._time.GetElapsedTime(waitingSince, now) >= Options.UnknownFileMaxWait)
+            {
+                file = null;
+            }
             if (!dryRun)
             {
                 engine._unknownSince = since;
+                engine._waitingSince = file is null ? null : waitingSince;
             }
-            return since.Where(p => now - p.Value < Options.UnknownFileGrace).Select(p => p.Key).Order(StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+            return file;
         }
+
+        /// <summary>
+        /// 前回の同期で見つけた、対応していない文字コードのファイルのうち、今回は確かめられなかったものを、続けて覚えておく。
+        /// 使用中で読めないものと、待っている間は、無くなったもの (改名した先が使用中かもしれず、読めたときに見分けるのに使う)
+        /// </summary>
+        private void KeepUnsupportedSeenBefore()
+        {
+            foreach (var (path, hash) in engine._unsupported)
+            {
+                if (_busyPaths.Contains(path) || (_unknownFile is not null && !_files.ContainsKey(path)))
+                {
+                    _unsupported.TryAdd(path, hash);
+                }
+            }
+        }
+
+        /// <summary>待つ理由と、待ったあとにすることを、確認の画面とログに出す文にする</summary>
+        private string WaitingDetail(string format) => string.Format(format, _unknownFile, Options.UnknownFileGrace.TotalMinutes);
 
         /// <summary>待っても読めるようにならないファイル。そのファイルだけのエラーにして、ほかのファイルの同期は続ける</summary>
         private void AddUnreadable(string path, Exception exception, string detail)
@@ -310,7 +349,7 @@ public sealed class SyncEngine
                 if (_unknownFile is not null)
                 {
                     // 名前を変えたファイルが、使用中で読めないだけかもしれない
-                    Add(SyncActionKind.Deferred, path, entry.NoteUuid, null, string.Format(Strings.SyncDetailWaitingForFile, _unknownFile));
+                    Add(SyncActionKind.Deferred, path, entry.NoteUuid, null, WaitingDetail(Strings.SyncDetailWaitingBeforeDelete));
                     return;
                 }
             }
@@ -578,7 +617,7 @@ public sealed class SyncEngine
             if (createFile && _unknownFile is not null && _untracked.Count == 0 && !dryRun)
             {
                 // 比べるファイルが無いので、本文は読まない (読めるようになるまで、同期のたびに読み直すことになるため)
-                Add(SyncActionKind.Deferred, null, note.Uuid, null, string.Format(Strings.SyncDetailWaitingForFile, _unknownFile));
+                Add(SyncActionKind.Deferred, null, note.Uuid, null, WaitingDetail(Strings.SyncDetailWaitingBeforeCreate));
                 return;
             }
             var content = await Remote.GetAsync(note, cancellationToken);
@@ -614,7 +653,7 @@ public sealed class SyncEngine
             if (_unknownFile is not null)
             {
                 // 使用中で読めないファイルが、このメモと同じ内容かもしれない
-                Add(SyncActionKind.Deferred, null, note.Uuid, content.Title, string.Format(Strings.SyncDetailWaitingForFile, _unknownFile));
+                Add(SyncActionKind.Deferred, null, note.Uuid, content.Title, WaitingDetail(Strings.SyncDetailWaitingBeforeCreate));
                 return;
             }
 

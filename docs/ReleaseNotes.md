@@ -17,7 +17,7 @@ Improvements
 
 Fixes
 
-- Fixed a problem where characters added on your iPhone that Shift_JIS cannot store, such as emoji, could turn into "?". Such files are now saved as UTF-8 with BOM, and you are notified.
+- Fixed a problem where characters added on your iPhone to a Shift_JIS file, such as emoji, could turn into "?". Such files are now saved as UTF-8 with BOM, and you are notified.
 - Fixed a problem where files in an unsupported encoding, such as Western ANSI, could be damaged. These files, and Shift_JIS files with user-defined characters, are now skipped with a notification. Save them as UTF-8 to sync them.
 - Fixed a problem where some notes, such as those with titles starting with "~", could stop syncing.
 - Fixed a problem where removing an extension from "Extensions to sync" made its files look deleted. Add it back to sync them.

@@ -278,8 +278,11 @@
   <data name="SyncDetailChangedDuringSync" xml:space="preserve">
     <value>同期の途中でファイルが保存されたので、次の同期で比べ直します</value>
   </data>
-  <data name="SyncDetailWaitingForFile" xml:space="preserve">
-    <value>{0} をまだ読めないので、読めるようになるのを待ちます</value>
+  <data name="SyncDetailWaitingBeforeCreate" xml:space="preserve">
+    <value>{0} を読めるまで最大 {1} 分待ち、同じ内容でなければファイルを作ります</value>
+  </data>
+  <data name="SyncDetailWaitingBeforeDelete" xml:space="preserve">
+    <value>{0} を読めるまで最大 {1} 分待ち、改名したものでなければ削除として扱います</value>
   </data>
   <data name="SyncDetailFileDisappeared" xml:space="preserve">
     <value>ファイルを読む前に見えなくなったので、次の同期で確かめます</value>

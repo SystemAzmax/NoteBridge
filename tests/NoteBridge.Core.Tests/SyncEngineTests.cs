@@ -797,7 +797,8 @@ public sealed class SyncEngineTests : IDisposable
             plan.Of(SyncActionKind.Linked).Should().HaveCount(2);
             plan.Of(SyncActionKind.CreatedLocal).Should().BeEmpty();
             plan.Of(SyncActionKind.Deferred).Should().HaveCount(2).And.Contain(a => a.RelativePath == "b.txt")
-                .And.Contain(a => a.RelativePath == null && a.Title == "b" && a.Detail!.Contains("b.txt"), "確認の画面で、どのメモを待つか分かるようにする");
+                .And.Contain(a => a.RelativePath == null && a.Title == "b" && a.Detail == "b.txt を読めるまで最大 2 分待ち、同じ内容でなければファイルを作ります",
+                    "確認の画面で、どのメモを待ち、そのあとどうするか分かるようにする");
 
             (await engine.SyncOnceAsync(dryRun: false)).Of(SyncActionKind.Linked).Should().HaveCount(2);
             var gets = _remote.GetCount;
@@ -839,6 +840,131 @@ public sealed class SyncEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task 使用中のファイルのほかに比べるファイルが無くても_調べるだけの同期では_待つメモの題名を出す()
+    {
+        WriteLocal("a.txt", "a");
+        _remote.SimulateNewNote("メモの題名\n本文");
+
+        using (Lock("a.txt"))
+        {
+            (await CreateEngine().SyncOnceAsync(dryRun: true)).Of(SyncActionKind.Deferred).Should().Contain(a => a.Title == "メモの題名");
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task 対応していない文字コードのファイルを改名して使用中でも_読めたら改名とみなす(bool propagateLocalDeletes)
+    {
+        WriteLocal("a.txt", "a");
+        WriteLocal("b.txt", "b");
+        await SyncAsync();
+        var uuid = UuidOf("a.txt");
+        var engine = CreateEngine(propagateLocalDeletes);
+        File.WriteAllBytes(LocalPath("a.txt"), Encoding.GetEncoding(1252).GetBytes("café au lait\r\n"));
+        await engine.SyncOnceAsync(dryRun: false);
+        File.Move(LocalPath("a.txt"), LocalPath("a2.txt"));
+
+        using (Lock("a2.txt"))
+        {
+            // 待つ間に何回同期しても、改名を見分ける手がかりを忘れない
+            await engine.SyncOnceAsync(dryRun: false);
+            (await engine.SyncOnceAsync(dryRun: false)).Actions.Should().HaveCount(2).And.OnlyContain(a => a.Kind == SyncActionKind.Deferred);
+        }
+
+        (await engine.SyncOnceAsync(dryRun: false)).Actions.Select(a => a.Kind).Should().Equal(SyncActionKind.UnsupportedEncoding, SyncActionKind.Renamed);
+        UuidOf("a2.txt").Should().Be(uuid);
+        _remote.Trash.Should().BeEmpty();
+        // 改名し終わったら、元の名前は忘れる (同じ名前のファイルができたら、新しく見つけたとして知らせる)
+        await engine.SyncOnceAsync(dryRun: false);
+        File.WriteAllBytes(LocalPath("a.txt"), Encoding.GetEncoding(1252).GetBytes("thé\r\n"));
+        (await engine.SyncOnceAsync(dryRun: false)).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.UnsupportedEncoding && a.RelativePath == "a.txt");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task 対応していない文字コードのファイルが一時的に使用中になっても_もう一度は知らせない(bool isLinked)
+    {
+        if (isLinked)
+        {
+            WriteLocal("a.txt", "a");
+            await SyncAsync();
+        }
+        File.WriteAllBytes(LocalPath("a.txt"), Encoding.GetEncoding(1252).GetBytes("café au lait\r\n"));
+        var engine = CreateEngine();
+        (await engine.SyncOnceAsync(dryRun: false)).Of(SyncActionKind.UnsupportedEncoding).Should().ContainSingle();
+
+        using (Lock("a.txt"))
+        {
+            await engine.SyncOnceAsync(dryRun: false);
+        }
+
+        (await engine.SyncOnceAsync(dryRun: false)).Of(SyncActionKind.UnsupportedEncoding).Should().BeEmpty();
+        // UTF-8 で保存し直してから、また対応していない文字コードにしたら、知らせる
+        WriteLocal("a.txt", "a");
+        WriteLocal("b.txt", "b");
+        using (Lock("b.txt"))
+        {
+            await engine.SyncOnceAsync(dryRun: false);
+        }
+        File.WriteAllBytes(LocalPath("a.txt"), Encoding.GetEncoding(1252).GetBytes("café au lait\r\n"));
+        (await engine.SyncOnceAsync(dryRun: false)).Of(SyncActionKind.UnsupportedEncoding).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task 使用中のファイルが入れ替わり続けても_10分に1回は_待たずに削除と新しいメモを反映する()
+    {
+        WriteLocal("a.txt", "a");
+        await SyncAsync();
+        File.Delete(LocalPath("a.txt"));
+        var engine = CreateEngine();
+        var progressed = new List<int>();
+
+        // 1 分ごとに、別の新しいファイルが使用中になる
+        for (var minute = 0; minute <= 25; minute++)
+        {
+            var uuid = _remote.SimulateNewNote($"メモ{minute}");
+            WriteLocal($"log{minute}.txt", $"ログ{minute}");
+            using (Lock($"log{minute}.txt"))
+            {
+                await engine.SyncOnceAsync(dryRun: false);
+            }
+            if (_state.GetAll().Any(e => e.NoteUuid == uuid))
+            {
+                progressed.Add(minute);
+            }
+            _time.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        progressed.Should().Equal(10, 21);
+        _state.GetAll().Single(e => e.RelativePath == "a.txt").IsDeleted.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task 開いたままのファイルを待つのをやめたあとも_別のファイルが使用中になったら待つ()
+    {
+        WriteLocal("a.txt", "a");
+        await SyncAsync();
+        WriteLocal("log.txt", "開いたまま");
+        var engine = CreateEngine(propagateLocalDeletes: true);
+        using var log = Lock("log.txt");
+        for (var minute = 0; minute < 15; minute++)
+        {
+            await engine.SyncOnceAsync(dryRun: false);
+            _time.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        File.Move(LocalPath("a.txt"), LocalPath("a2.txt"));
+        using (Lock("a2.txt"))
+        {
+            (await engine.SyncOnceAsync(dryRun: false)).Actions.Should().HaveCount(3).And.OnlyContain(a => a.Kind == SyncActionKind.Deferred);
+        }
+        (await engine.SyncOnceAsync(dryRun: false)).Of(SyncActionKind.Renamed).Should().ContainSingle();
+        _remote.Trash.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task 対応付けの無いファイルが使用中のままなら_2分たったら_待たずに削除と新しいメモを反映する()
     {
         WriteLocal("a.txt", "a");
@@ -854,6 +980,8 @@ public sealed class SyncEngineTests : IDisposable
             await engine.SyncOnceAsync(dryRun: true);
             _time.Advance(TimeSpan.FromMinutes(5));
             (await engine.SyncOnceAsync(dryRun: false)).Actions.Should().HaveCount(3).And.OnlyContain(a => a.Kind == SyncActionKind.Deferred);
+            // 時計を合わせ直しても、待つ時間は変わらない
+            _time.AdjustClock(TimeSpan.FromHours(-1));
             _time.Advance(TimeSpan.FromSeconds(119));
             (await engine.SyncOnceAsync(dryRun: false)).Actions.Should().HaveCount(3).And.OnlyContain(a => a.Kind == SyncActionKind.Deferred);
             _time.Advance(TimeSpan.FromSeconds(1));

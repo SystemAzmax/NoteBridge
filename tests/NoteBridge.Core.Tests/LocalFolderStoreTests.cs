@@ -447,12 +447,20 @@ internal sealed class ManualTimeProvider(DateTimeOffset now) : TimeProvider
     private readonly Lock _gate = new();
     private readonly List<ManualTimer> _timers = [];
     private DateTimeOffset _now = now;
+    private TimeSpan _elapsed;
     private int _timerStarts;
 
     /// <summary>タイマーを作った回数と、時間を測り直した回数の合計</summary>
     public int TimerStarts => Volatile.Read(ref _timerStarts);
 
     public override DateTimeOffset GetUtcNow() => _now.ToUniversalTime();
+
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+    public override long GetTimestamp() => _elapsed.Ticks;
+
+    /// <summary>時計だけを合わせ直す (時間は進まない)</summary>
+    public void AdjustClock(TimeSpan by) => _now += by;
 
     public override TimeZoneInfo LocalTimeZone { get; } = TimeZoneInfo.CreateCustomTimeZone("JST", TimeSpan.FromHours(9), "JST", "JST");
 
@@ -469,6 +477,7 @@ internal sealed class ManualTimeProvider(DateTimeOffset now) : TimeProvider
         lock (_gate)
         {
             _now += by;
+            _elapsed += by;
             due = _timers.Where(t => t.Due <= _now).ToList();
             _timers.RemoveAll(due.Contains);
         }
