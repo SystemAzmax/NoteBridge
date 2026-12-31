@@ -5,13 +5,16 @@ namespace NoteBridge.Core.Tests;
 
 public sealed class FolderWatcherTests : IDisposable
 {
+    /// <summary>保存が止んでから知らせるまでの時間。続けざまの保存の間隔 (50 ミリ秒) が PC の負荷で延びても超えないよう、長めにする</summary>
+    private static readonly TimeSpan Debounce = TimeSpan.FromSeconds(1);
+
     private readonly TempFolder _folder = new();
     private readonly ConcurrentQueue<string> _settled = new();
     private readonly FolderWatcher _watcher;
 
     public FolderWatcherTests()
     {
-        _watcher = new FolderWatcher(_folder.Path, name => name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase), TimeSpan.FromMilliseconds(300));
+        _watcher = new FolderWatcher(_folder.Path, name => name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase), Debounce);
         _watcher.FileSettled += _settled.Enqueue;
         _watcher.Start();
     }
@@ -22,9 +25,10 @@ public sealed class FolderWatcherTests : IDisposable
         _folder.Dispose();
     }
 
-    private async Task<List<string>> SettledAfterAsync(TimeSpan wait)
+    /// <summary>知らせが来て、続けて来ないことも分かるまで待つ</summary>
+    private async Task<List<string>> SettledAsync()
     {
-        await Task.Delay(wait);
+        await Task.Delay(Debounce + TimeSpan.FromSeconds(1.2));
         return [.. _settled];
     }
 
@@ -37,20 +41,20 @@ public sealed class FolderWatcherTests : IDisposable
             await Task.Delay(50);
         }
 
-        (await SettledAfterAsync(TimeSpan.FromSeconds(1.5))).Should().Equal("a.txt");
+        (await SettledAsync()).Should().Equal("a.txt");
     }
 
     [Fact]
     public async Task 一時ファイルに書いてから改名する保存は_新しい名前で知らせる()
     {
         await File.WriteAllTextAsync(_folder.File("a.txt"), "元");
-        await Task.Delay(800);
+        await SettledAsync();
         _settled.Clear();
 
         await File.WriteAllTextAsync(_folder.File("a.txt.tmp~"), "新");
         File.Move(_folder.File("a.txt.tmp~"), _folder.File("a.txt"), overwrite: true);
 
-        (await SettledAfterAsync(TimeSpan.FromSeconds(1.5))).Should().Equal("a.txt");
+        (await SettledAsync()).Should().Equal("a.txt");
     }
 
     [Fact]
@@ -58,11 +62,11 @@ public sealed class FolderWatcherTests : IDisposable
     {
         await File.WriteAllTextAsync(_folder.File("b.docx"), "x");
         await File.WriteAllTextAsync(_folder.File("c.txt"), "x");
-        await Task.Delay(800);
+        await SettledAsync();
         _settled.Clear();
 
         File.Delete(_folder.File("c.txt"));
 
-        (await SettledAfterAsync(TimeSpan.FromSeconds(1.5))).Should().Equal("c.txt");
+        (await SettledAsync()).Should().Equal("c.txt");
     }
 }

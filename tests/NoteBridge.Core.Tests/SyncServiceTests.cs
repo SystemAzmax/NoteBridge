@@ -145,7 +145,8 @@ public sealed class SyncServiceTests : SyncServiceTestBase
 
         // 2 組目で保存 → 2 組目のメモの置き場所にだけメモができる
         await File.WriteAllTextAsync(Path.Combine(_syncFolderB, "b.txt"), "b");
-        await WaitUntilAsync(() => _remoteB.Uuids.Count == 1, "保存を検知して、その組のメモを作る");
+        await WaitUntilAsync(() => _rounds.Any(r => r.Reason.StartsWith("保存を検知")), "保存を検知して、その組を同期する");
+        _remoteB.Uuids.Should().ContainSingle();
         _inner.Uuids.Should().BeEmpty();
         _rounds.Single(r => r.Reason.StartsWith("保存を検知")).Folders.Should().Equal("B");
 
@@ -221,10 +222,9 @@ public sealed class SyncServiceTests : SyncServiceTestBase
         };
 
         var (_, stop, running) = Start();
-        await WaitUntilAsync(() => _inner.TextOf(uuids[saved]) == saved + "\n保存", "保存を検知してメモに反映する");
+        await WaitUntilAsync(() => _inner.TextOf(uuids[saved]) == saved + "\n保存" && _reasons.Any(r => r.StartsWith("保存を検知")), "保存を検知してメモに反映する");
 
         _results.First().Report.Of(SyncActionKind.Linked).Should().ContainSingle();
-        _reasons.Should().Contain(r => r.StartsWith("保存を検知"));
 
         stop.Cancel();
         await running;

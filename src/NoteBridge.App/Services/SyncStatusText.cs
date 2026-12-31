@@ -1,3 +1,4 @@
+using System.Globalization;
 using NoteBridge.App.Resources;
 using NoteBridge.Core.Sync;
 
@@ -21,7 +22,7 @@ public sealed record FolderSyncState(bool HasErrors, string? Failure, int Unsupp
         return new(report.HasErrors, failure?.Message.Replace(root, ShortenPath(root), StringComparison.OrdinalIgnoreCase), report.UnsupportedFiles.Count);
     }
 
-    /// <summary>長いパスの前の方を「…」にする。区切りで切り、最後の名前だけでも長ければ、その途中で切る</summary>
+    /// <summary>長いパスの前の方を「…」にする (絵文字や、結合文字の付いた文字の途中では切らない)</summary>
     private static string ShortenPath(string path)
     {
         if (path.Length <= MaxPathLength)
@@ -29,11 +30,7 @@ public sealed record FolderSyncState(bool HasErrors, string? Failure, int Unsupp
             return path;
         }
         var earliest = path.Length - MaxPathLength + 1;
-        var start = path.IndexOf(Path.DirectorySeparatorChar, earliest);
-        if (start < 0)
-        {
-            start = char.IsLowSurrogate(path[earliest]) ? earliest + 1 : earliest;
-        }
+        var start = StringInfo.ParseCombiningCharacters(path).FirstOrDefault(i => i >= earliest, earliest);
         return "…" + path[start..];
     }
 }

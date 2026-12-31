@@ -101,7 +101,7 @@ public abstract class SyncServiceTestBase : IDisposable
     }
 
     /// <summary>フォルダーを作る。監視が前のフォルダーを手放す前で作れなければ false (まだ待つ)</summary>
-    private static bool TryCreateDirectory(string path)
+    private protected static bool TryCreateDirectory(string path)
     {
         try
         {

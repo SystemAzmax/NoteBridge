@@ -192,7 +192,7 @@ If you add characters such as emoji to the garbled note, the file on Windows als
 
 The icon turns red, and the message appears when you point to it. The other folders and files keep syncing.
 
-- Folder not synced: Check that the **Local folder** can be found. A folder on a network drive or a USB drive is synced automatically from the next sync after it is connected.
+- Folder not synced: Check that the **Local folder** can be found. A folder on a network drive or a USB drive is synced automatically within about a minute after it is connected.
 - Some files could not be synced: You do not have permission to read the file, or it contains a character that the app cannot handle. Select **Open logs** on the menu to see the file name and the reason.
 
 ### Test connection says the notes folder is not found

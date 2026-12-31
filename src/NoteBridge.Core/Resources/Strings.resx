@@ -242,6 +242,9 @@
   <data name="SyncReasonWatcherStopped" xml:space="preserve">
     <value>restarting the folder watch</value>
   </data>
+  <data name="SyncReasonFolderFound" xml:space="preserve">
+    <value>folder found</value>
+  </data>
   <data name="SyncReasonStart" xml:space="preserve">
     <value>start</value>
   </data>

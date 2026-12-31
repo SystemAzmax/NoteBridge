@@ -26,7 +26,8 @@ public sealed record SyncServiceOptions(TimeSpan PollInterval, TimeSpan Debounce
 
     /// <summary>
     /// フォルダーの監視が、始めてからこれより早くエラーで止まったら、すぐには同期しない (作り直しては止まるのを、待たずに繰り返さないため)。
-    /// 定期同期の間隔のほうが短ければ、その間隔にする
+    /// 定期同期の間隔のほうが短ければ、その間隔にする。
+    /// 見つからなかったフォルダーが見えるようになったかも、この間隔で調べる
     /// </summary>
     public TimeSpan WatcherRestartInterval { get; init; } = TimeSpan.FromSeconds(60);
 
@@ -209,6 +210,38 @@ public sealed class SyncService
         folder.Watcher = watcher;
     }
 
+    /// <summary>
+    /// 見つからなかったフォルダーが見えるようになったら、定期同期を待たずに、その組の同期を求める。
+    /// 見えるようになるまでは同期しない (Gmail への問い合わせとエラーのログを増やさないため)。定期同期の間隔のほうが短ければ、定期同期に任せる
+    /// </summary>
+    private void WaitForFolder(FolderRuntime folder)
+    {
+        if (_options.PollInterval <= _options.WatcherRestartInterval)
+        {
+            return;
+        }
+        var cancellationToken = folder.StartWaiting();
+        // つながっていないネットワーク ドライブを調べると時間がかかることがあるので、ほかの組の同期を止めないように別に行う
+        _ = Task.Run(async () =>
+        {
+            using var timer = new PeriodicTimer(_options.WatcherRestartInterval);
+            try
+            {
+                while (await timer.WaitForNextTickAsync(cancellationToken))
+                {
+                    if (folder.Folder.Local.RootExists && !cancellationToken.IsCancellationRequested)
+                    {
+                        RequestSync(Strings.SyncReasonFolderFound, folder);
+                        return;
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }, CancellationToken.None);
+    }
+
     /// <summary>監視できないことを、続けて失敗している間は 1 回だけログに残す (同期のたびにやり直すため)</summary>
     private void LogWatchFailure(FolderRuntime folder, Exception exception)
     {
@@ -374,6 +407,7 @@ public sealed class SyncService
     /// </summary>
     private async Task<SyncFolderResult> SyncFolderAsync(FolderRuntime folder, CancellationToken cancellationToken)
     {
+        folder.StopWaiting();
         try
         {
             if (folder.Watcher is null || folder.WatcherStopped)
@@ -395,10 +429,11 @@ public sealed class SyncService
         catch (Exception ex) when (ex is not (OperationCanceledException or NoteStoreConnectionException))
         {
             _logger.LogError(ex, "同期に失敗しました: {Folder}", folder.Folder.Name);
-            if (ex is DirectoryNotFoundException)
+            if (ex is DirectoryNotFoundException || !folder.Folder.Local.RootExists)
             {
                 // 無くなったフォルダーの監視は、戻ってきても動かない。次に同期できたときに作り直す
                 folder.StopWatcher();
+                WaitForFolder(folder);
             }
             var report = new SyncReport(_options.DryRun);
             report.Actions.Add(new SyncAction(SyncActionKind.Error, null, null, null, ex.Message));
@@ -461,6 +496,9 @@ public sealed class SyncService
 
         private volatile bool _watcherStopped;
 
+        /// <summary>見つからなかったフォルダーが見えるようになるのを待っている (待っていなければ null)</summary>
+        private CancellationTokenSource? _waiting;
+
         public FolderRuntime(SyncServiceFolder folder, TimeSpan debounce)
         {
             Folder = folder;
@@ -495,9 +533,25 @@ public sealed class SyncService
             Watcher = null;
         }
 
+        /// <summary>フォルダーが見えるようになるのを待ち始める (<see cref="StopWaiting"/> で取り消す)</summary>
+        public CancellationToken StartWaiting()
+        {
+            StopWaiting();
+            _waiting = new CancellationTokenSource();
+            return _waiting.Token;
+        }
+
+        public void StopWaiting()
+        {
+            _waiting?.Cancel();
+            _waiting?.Dispose();
+            _waiting = null;
+        }
+
         public void Stop()
         {
             StopWatcher();
+            StopWaiting();
             StopRemote?.Invoke();
             StopRemote = null;
         }

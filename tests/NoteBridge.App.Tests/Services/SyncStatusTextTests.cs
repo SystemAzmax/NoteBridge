@@ -116,6 +116,14 @@ public class SyncStatusTextTests
     [InlineData("C:\\Notes\\", "'C:\\Notes\\sub'", "'C:\\Notes\\sub'")]
     [InlineData("C:\\Users\\sample\\Documents\\Notes", "'c:\\users\\sample\\documents\\notes\\sub'", "'…\\sample\\Documents\\Notes\\sub'")]
     [InlineData("C:\\Users\\sample\\Documents\\Notes", "ほかの理由", "ほかの理由")]
+    // 上の名前が長くても、どの組か分かるだけ残す
+    [InlineData("C:\\Users\\sample\\OneDrive - Contoso Corporation\\Notes", "C:\\Users\\sample\\OneDrive - Contoso Corporation\\Notes", "…ntoso Corporation\\Notes")]
+    // 24 文字まではそのまま
+    [InlineData("C:\\123456789012345678901", "C:\\123456789012345678901", "C:\\123456789012345678901")]
+    [InlineData("C:\\1234567890123456789012", "C:\\1234567890123456789012", "…\\1234567890123456789012")]
+    // 絵文字と、結合文字の付いた文字の途中では切らない
+    [InlineData("C:\\😄😄😄😄😄😄😄😄😄😄😄😄😄😄😄", "C:\\😄😄😄😄😄😄😄😄😄😄😄😄😄😄😄", "…😄😄😄😄😄😄😄😄😄😄😄")]
+    [InlineData("C:\\か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099", "C:\\か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099", "…か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099か\u3099")]
     public void From_理由の中のフォルダーのパスを短くする(string root, string failure, string expected)
     {
         // Act
