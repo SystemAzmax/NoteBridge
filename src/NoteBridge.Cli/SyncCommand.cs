@@ -110,7 +110,7 @@ internal sealed class SyncCommand(ILogger logger)
             throw new CommandLineException($"設定ファイルがありません: {AppPaths.SettingsFile}");
         }
         var settings = SettingsStore.Load(AppPaths.SettingsFile);
-        if (settings.Validate().Count == 0)
+        if (settings.Validate(requireLocalFolders: false).Count == 0)
         {
             await ImapLogin.EnsurePasswordStoredAsync(settings.Imap, cancellationToken);
         }

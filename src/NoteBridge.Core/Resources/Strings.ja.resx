@@ -60,7 +60,13 @@
     <value>{0} (iPhone 競合 {1})</value>
   </data>
   <data name="LocalFileEncodingUnsupported" xml:space="preserve">
-    <value>対応していない文字コードのファイルです (UTF-8、BOM 付きの UTF-16、Shift_JIS に対応しています)。</value>
+    <value>対応していない文字コードのファイルです (UTF-8、BOM 付きの UTF-16、外字などを含まない Shift_JIS に対応しています)。</value>
+  </data>
+  <data name="LocalFileInvalidCharacters" xml:space="preserve">
+    <value>ファイルに、扱えない文字 (U+FFFE) が含まれています。</value>
+  </data>
+  <data name="NewFileEncodingInvalid" xml:space="preserve">
+    <value>新しいファイルの文字コードは utf-8、utf-8-bom、shift_jis のどれかで指定してください: {0}</value>
   </data>
   <data name="LocalFolderMissing" xml:space="preserve">
     <value>同期フォルダーがありません: {0}</value>

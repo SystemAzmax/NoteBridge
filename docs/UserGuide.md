@@ -162,7 +162,8 @@ Logs are always written in Japanese.
 - When you move a note on your iPhone to the folder of another pair: In the pair it was moved from, the file is moved to `.notebridge\trash` as if the note were deleted; in the pair it was moved to, a new file is created.
 - When you sync only the selected files: If you uncheck a file, it stops syncing, but the app remembers which note it matches; if you check it again, syncing continues from where it stopped. If a note has the same contents as a selected file, the app matches them instead of creating a new note.
 - Notes with images, checklists, or tables: NoteBridge handles only text, so such notes are treated as read-only. Their files are created as read-only; changes on your iPhone are applied to the files, but changes to the files are not applied to the notes. A notification appears when such a note is found.
-- File encodings: Files in UTF-8, UTF-16 with a BOM, and Shift_JIS can be synced. When a file is found to be in another encoding (such as a Western ANSI encoding), or is a Shift_JIS file that contains user-defined characters or characters stored with nonstandard codes, it is not synced, so that its contents are not damaged, and a notification appears.
+- File encodings: Files in UTF-8, UTF-16 with a BOM, and Shift_JIS can be synced. When a file is found to be in another encoding (such as a Western ANSI encoding), or is a Shift_JIS file that contains user-defined characters or characters stored with nonstandard codes, it is not synced, so that its contents are not damaged, and a notification appears. While there are such files, point to the icon to see how many.
+  - If a file in another encoding, such as a Western ANSI encoding, can also be read as Shift_JIS by chance, the app cannot tell the difference. The file is synced, and its note is garbled on your iPhone. To fix it, see ["Some files are not synced" appears](#some-files-are-not-synced-appears).
 - When NoteBridge updates a note, the old version is moved to the Gmail trash. Nothing is permanently deleted.
 
 ## 3. Troubleshooting
@@ -180,8 +181,18 @@ Create a new app password, enter it in **App password** from **Settings...**, an
 
 ### "Some files are not synced" appears
 
-The encoding of the files is not supported. Open each file in Notepad or another editor, check that the text is shown correctly, and save it again with **UTF-8** as the encoding. The file is synced after you save it.
-If a file looks right on Windows but its note is garbled on your iPhone, you can fix it in the same way.
+The encoding of the files is not supported. Open each file in Notepad or another editor, check that the text is shown correctly, and save it again under the same name with **UTF-8** as the encoding. The file is synced after you save it.
+To find the files that are not synced, select **Open logs** on the menu and check the log.
+
+If a file looks right on Windows but its note is garbled on your iPhone, you can fix it in the same way. Fix it before you edit the note on your iPhone.
+If you add characters such as emoji to the garbled note, the file on Windows also changes to the garbled text. The contents before the change are kept in `.notebridge\history` in the sync folder.
+
+### "A folder could not be synced" or "Some files could not be synced" appears
+
+The icon turns red, and the message appears when you point to it. The other folders and files keep syncing.
+
+- A folder could not be synced: Check that the **Local folder** can be found. A folder on a network drive or a USB drive is synced automatically from the next sync after it is connected.
+- Some files could not be synced: You do not have permission to read the file, or it contains a character that the app cannot handle. Select **Open logs** on the menu to see the file name and the reason.
 
 ### Test connection says the notes folder is not found
 

@@ -82,6 +82,9 @@
 - 画面では、4 つ目の数字が 0 のときは省いて `1.1.0` のように表示します。
 - ストアに提出するパッケージは、4 つ目の数字（リビジョン）を 0 にする必要があります
   （パッケージを作るたびに増えないよう、wapproj の `AppxAutoIncrementPackageRevision` を `False` にしています）。
+- **バージョンを上げた変更をコミットしてから**パッケージを作り、ストアで公開したら、パッケージを作ったコミットにタグ（例: `1.2.0`）を付けます。
+  パッケージの DLL には、作ったときのコミットが記録されます（`InformationalVersion` の `+` のあと）。タグを付ける前に、同じコミットかを確かめます。
+  （タグ `1.1.0` は、バージョンの変更をコミットする前にパッケージを作ったので、指しているコミットのバージョンは 1.0.0 のままです。配布したコードとは合っているので、動かしません）
 
 ## リリースノート
 
@@ -231,9 +234,10 @@ msbuild src\NoteBridge.Package\NoteBridge.Package.wapproj -restore -p:Configurat
 1. 「Partner Center での名前の予約」の手順で、名前を予約し、ストアと関連付けます（済んでいるので、バージョンを上げるときは要りません）。
    `Package.appxmanifest` の `Identity` の `Name` と `Publisher` が Partner Center の値に書き換わり、`Package.StoreAssociation.xml` ができます。
    wapproj に `<None Include="Package.StoreAssociation.xml" />` が足されていることを確かめ、3 つともコミットします。
-2. **公開** → **アプリ パッケージの作成** で、x86・x64・ARM64 のバンドル（`.msixupload`）を作ります。
+2. 変更がすべてコミット済みで、バージョンが上がっていることを確かめます（「[バージョンの上げ方](#バージョンの上げ方)」）。
+3. **公開** → **アプリ パッケージの作成** で、x86・x64・ARM64 のバンドル（`.msixupload`）を作ります。
    設定は wapproj に保存済みです（`AppxBundlePlatforms`、`GenerateTestArtifacts`、`AppxAutoIncrementPackageRevision`）。
-3. Windows アプリ認定キットで検証し、Partner Center に提出します。手順は StoreReleaseKit の `NewAppGuide.md` にあります。
+4. Windows アプリ認定キットで検証し、Partner Center に提出します。手順は StoreReleaseKit の `NewAppGuide.md` にあります。
    `runFullTrust` は制限付きの権限なので、申請の「申請オプション」で使う理由（タスクトレイに常駐し、利用者が選んだフォルダーのファイルを同期するデスクトップ アプリのため）を書きます。
    ストア登録情報のスクリーンショットは、次の節の手順で作ります。
 

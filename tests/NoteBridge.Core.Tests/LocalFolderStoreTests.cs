@@ -204,6 +204,47 @@ public sealed class LocalFolderStoreTests : IDisposable
     }
 
     [Fact]
+    public void 長いバイト列でも_読めたものは書き戻すと元に戻る()
+    {
+        var random = new Random(20261231);
+        var readable = 0;
+        for (var i = 0; i < 200_000; i++)
+        {
+            // 半角の文字と、Shift_JIS の 1 バイト目・2 バイト目になりやすい値を混ぜる
+            var bytes = new byte[random.Next(3, 9)];
+            for (var j = 0; j < bytes.Length; j++)
+            {
+                bytes[j] = (byte)(random.Next(4) == 0 ? random.Next(0x20, 0x7F) : random.Next(0x80, 0x100));
+            }
+            try
+            {
+                var (text, format) = TextFileFormat.Decode(bytes);
+                readable++;
+                format.Encode(text).Should().Equal(bytes);
+            }
+            catch (TextEncodingException)
+            {
+                // 同期しないので、書き戻さない
+            }
+        }
+
+        readable.Should().BeGreaterThan(1000);
+    }
+
+    [Theory]
+    [InlineData(0x80)]
+    [InlineData(0xA0)]
+    [InlineData(0xFD)]
+    [InlineData(0xFE)]
+    [InlineData(0xFF)]
+    public void ShiftJISに無い1バイトの符号があれば断る(int code)
+    {
+        var decode = () => TextFileFormat.Decode([0x93, 0xFA, (byte)code, 0x61]);
+
+        decode.Should().Throw<TextEncodingException>();
+    }
+
+    [Fact]
     public void ShiftJISで書ける文字は_外字を除いてすべて読める()
     {
         var readable = 0;
@@ -240,6 +281,20 @@ public sealed class LocalFolderStoreTests : IDisposable
         _store.Overwrite("ansi.txt", _store.Read("ansi.txt")!.Text + "\nadded");
 
         File.ReadAllBytes(_folder.File("ansi.txt")).Should().Equal([.. original, .. "added\r\n"u8]);
+    }
+
+    [Fact]
+    public void ShiftJISと読み違えた欧文のファイルは_ShiftJISに無い文字を足すと_読み違えたままUTF8に変わる()
+    {
+        // 見分けられないことの限界 (使い方ガイドに書いた)。前の内容は履歴に残る
+        var original = Encoding.GetEncoding(1252).GetBytes("It’s fine\r\n");
+        File.WriteAllBytes(_folder.File("ansi.txt"), original);
+
+        _store.Overwrite("ansi.txt", _store.Read("ansi.txt")!.Text + "\n😄");
+
+        File.ReadAllText(_folder.File("ansi.txt")).Should().Be("It痴 fine\r\n😄\r\n");
+        var history = Directory.GetFiles(_folder.File(".notebridge"), "*", SearchOption.AllDirectories);
+        history.Should().ContainSingle(p => File.ReadAllBytes(p).SequenceEqual(original));
     }
 
     [Fact]

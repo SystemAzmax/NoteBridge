@@ -24,6 +24,18 @@ public sealed record SyncServiceOptions(TimeSpan PollInterval, TimeSpan Debounce
 
     public TimeSpan MaxBackoff { get; init; } = TimeSpan.FromMinutes(5);
 
+    /// <summary>同期に失敗したあと、もう一度試すまでの待ち時間 (認証の失敗は、すぐに試しても直らないので上限まで待つ)</summary>
+    /// <param name="failures">続けて失敗した回数 (1 から)</param>
+    public TimeSpan WaitAfter(Exception exception, int failures)
+    {
+        if (exception is NoteStoreConnectionException { IsAuthenticationFailure: true })
+        {
+            return MaxBackoff;
+        }
+        var seconds = InitialBackoff.TotalSeconds * Math.Pow(2, Math.Min(failures - 1, 16));
+        return TimeSpan.FromSeconds(Math.Min(seconds, MaxBackoff.TotalSeconds));
+    }
+
     public static SyncServiceOptions From(NoteBridgeSettings settings, bool dryRun) =>
         new(settings.PollInterval, TimeSpan.FromMilliseconds(Math.Max(0, settings.DebounceMilliseconds)), dryRun || settings.DryRun);
 }
@@ -141,7 +153,7 @@ public sealed class SyncService
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
         {
-            _logger.LogWarning(ex, "フォルダーの保存を検知できません。定期同期で同期します: {Folder}", folder.Folder.Name);
+            LogWatchFailure(folder, ex);
             return;
         }
         watcher.FileSettled += name =>
@@ -158,8 +170,28 @@ public sealed class SyncService
             _logger.LogWarning(ex, "フォルダー監視のイベントを取りこぼした可能性があります。フル照合します: {Folder}", folder.Folder.Name);
             RequestSync(Strings.SyncReasonWatcherOverflow, folder);
         };
-        watcher.Start();
+        try
+        {
+            watcher.Start();
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            watcher.Dispose();
+            LogWatchFailure(folder, ex);
+            return;
+        }
         folder.Watcher = watcher;
+        folder.WatchFailureLogged = false;
+    }
+
+    /// <summary>監視できないことを、続けて失敗している間は 1 回だけログに残す (同期のたびにやり直すため)</summary>
+    private void LogWatchFailure(FolderRuntime folder, Exception exception)
+    {
+        if (!folder.WatchFailureLogged)
+        {
+            _logger.LogWarning(exception, "フォルダーの保存を検知できません。定期同期で同期します: {Folder}", folder.Folder.Name);
+            folder.WatchFailureLogged = true;
+        }
     }
 
     /// <summary>リモートの変化の知らせは、止んでから保存の検知と同じ時間がたったら同期を求める (iPhone は入力中、数秒ごとに版を足す)</summary>
@@ -304,9 +336,7 @@ public sealed class SyncService
             {
                 failures++;
                 _resetConnection();
-                wait = ex is NoteStoreConnectionException { IsAuthenticationFailure: true }
-                    ? _options.MaxBackoff
-                    : Backoff(failures);
+                wait = _options.WaitAfter(ex, failures);
                 _logger.LogError(ex, "同期に失敗しました。{Wait} 後にもう一度試します", wait);
                 SyncFailed?.Invoke(ex, wait);
             }
@@ -323,11 +353,21 @@ public sealed class SyncService
         {
             var report = await folder.Folder.Engine.SyncOnceAsync(_options.DryRun, cancellationToken);
             folder.RememberOwnWrites(report, _options.Debounce);
+            if (folder.Watcher is null)
+            {
+                // 始めたときに無かったフォルダー (つながっていなかったネットワーク ドライブなど) が見えるようになった
+                StartFolderWatcher(folder);
+            }
             return new SyncFolderResult(folder.Folder, report);
         }
         catch (Exception ex) when (ex is not (OperationCanceledException or NoteStoreConnectionException))
         {
             _logger.LogError(ex, "同期に失敗しました: {Folder}", folder.Folder.Name);
+            if (ex is DirectoryNotFoundException)
+            {
+                // 無くなったフォルダーの監視は、戻ってきても動かない。次に同期できたときに作り直す
+                folder.StopWatcher();
+            }
             var report = new SyncReport(_options.DryRun);
             report.Actions.Add(new SyncAction(SyncActionKind.Error, null, null, null, ex.Message));
             return new SyncFolderResult(folder.Folder, report, ex);
@@ -343,12 +383,6 @@ public sealed class SyncService
     }
 
     private static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
-
-    private TimeSpan Backoff(int failures)
-    {
-        var seconds = _options.InitialBackoff.TotalSeconds * Math.Pow(2, Math.Min(failures - 1, 16));
-        return TimeSpan.FromSeconds(Math.Min(seconds, _options.MaxBackoff.TotalSeconds));
-    }
 
     /// <summary>同期の求めを待つ。時間切れなら null (定期同期か、やり直し)</summary>
     private async Task<Trigger?> WaitForTriggerAsync(TimeSpan timeout, bool listen, CancellationToken cancellationToken)
@@ -394,13 +428,21 @@ public sealed class SyncService
 
         public FolderWatcher? Watcher { get; set; }
 
+        /// <summary>監視できないことを、もうログに残した</summary>
+        public bool WatchFailureLogged { get; set; }
+
         /// <summary>リモートの変化の知らせを聞くのをやめる</summary>
         public Action? StopRemote { get; set; }
 
-        public void Stop()
+        public void StopWatcher()
         {
             Watcher?.Dispose();
             Watcher = null;
+        }
+
+        public void Stop()
+        {
+            StopWatcher();
             StopRemote?.Invoke();
             StopRemote = null;
         }
@@ -448,7 +490,7 @@ public sealed class SyncService
                 var file = Folder.Local.Read(path);
                 _ownWrites[path] = new OwnWrite(file is null ? null : TextNormalizer.Hash(file.Text), expires);
             }
-            catch (IOException)
+            catch (Exception ex) when (IsReadFailure(ex))
             {
                 // 読めなければ覚えない (イベントが来たら同期する)
             }
@@ -469,11 +511,14 @@ public sealed class SyncService
                 var file = Folder.Local.Read(name);
                 return own.Hash is null ? file is null : file is not null && TextNormalizer.Hash(file.Text) == own.Hash;
             }
-            catch (IOException)
+            catch (Exception ex) when (IsReadFailure(ex))
             {
                 return false;
             }
         }
+
+        /// <summary>使用中、読む権限が無い、正規化できない文字があるなど (<see cref="SyncEngine"/> が、そのファイルだけの保留かエラーにする)</summary>
+        private static bool IsReadFailure(Exception ex) => ex is IOException or UnauthorizedAccessException or ArgumentException;
 
         /// <param name="Hash">書いた内容のハッシュ。null はファイルを移した (無いはず)</param>
         private sealed record OwnWrite(string? Hash, DateTimeOffset Expires);

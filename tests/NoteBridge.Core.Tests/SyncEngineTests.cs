@@ -1,3 +1,6 @@
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using NoteBridge.Core.Local;
@@ -82,6 +85,25 @@ public sealed class SyncEngineTests : IDisposable
         _remote.TextOf(UuidOf("無題のメモ.txt")).Should().Be("無題のメモ\n\n本文");
         ReadLocal("無題のメモ.txt").Should().Be("無題のメモ\r\n\r\n本文\r\n");
         (await SyncAsync()).Actions.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task 一行目にファイル名を入れる直前にファイルが保存されたら_上書きせずに次の同期でメモを作る()
+    {
+        WriteLocal("無題のメモ.txt", "\r\n本文\r\n");
+        // 新しいメモの本文を読みに行っている間に、利用者がファイルを保存する
+        _remote.SimulateNewNote("別のメモ");
+        _remote.BeforeGet = () => WriteLocal("無題のメモ.txt", "\r\n本文\r\n書き足した\r\n");
+
+        var report = await SyncAsync();
+        _remote.BeforeGet = null;
+
+        report.Of(SyncActionKind.Deferred).Should().ContainSingle(a => a.RelativePath == "無題のメモ.txt");
+        ReadLocal("無題のメモ.txt").Should().Be("\r\n本文\r\n書き足した\r\n");
+
+        await SyncAsync();
+        ReadLocal("無題のメモ.txt").Should().Be("無題のメモ\r\n\r\n本文\r\n書き足した\r\n");
+        _remote.TextOf(UuidOf("無題のメモ.txt")).Should().Be("無題のメモ\n\n本文\n書き足した");
     }
 
     [Fact]
@@ -341,6 +363,177 @@ public sealed class SyncEngineTests : IDisposable
         ReadLocal("a.txt").Should().Be("cafe\r\niPhone");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task 対応していない文字コードのファイルを改名しても_削除とみなさず_保存し直されたら続きから同期する(bool changedBeforeRename)
+    {
+        var ansi = Encoding.GetEncoding(1252);
+        WriteLocal("b.txt", "b");
+        File.WriteAllBytes(LocalPath("a.txt"), TextFileFormat.ShiftJis.GetBytes("題"));
+        await SyncAsync();
+        var uuid = UuidOf("a.txt");
+        File.WriteAllBytes(LocalPath("a.txt"), ansi.GetBytes("café"));
+        var engine = CreateEngine(propagateLocalDeletes: true);
+        if (changedBeforeRename)
+        {
+            // 動いている間に見つけた内容を覚えていて、そのあとの改名と比べる
+            await engine.SyncOnceAsync(dryRun: false);
+        }
+        else
+        {
+            // 1.1.0 までは、Shift_JIS として読んだ内容で対応付けていた
+            var entry = _state.GetAll().Single(e => e.NoteUuid == uuid);
+            entry.LocalHash = new LocalFolderStore(_syncFolder, [".txt"], TextFileFormat.ForNewFile("utf-8", "CRLF"), 10).HashOfUnsupported("a.txt");
+            _state.Save(entry);
+        }
+        File.Move(LocalPath("a.txt"), LocalPath("改名.txt"));
+
+        var renamed = await engine.SyncOnceAsync(dryRun: false);
+
+        renamed.Of(SyncActionKind.Renamed).Should().ContainSingle(a => a.RelativePath == "改名.txt" && a.NoteUuid == uuid);
+        _remote.Trash.Should().BeEmpty();
+        UuidOf("改名.txt").Should().Be(uuid);
+        (await engine.SyncOnceAsync(dryRun: false)).Actions.Should().BeEmpty();
+
+        WriteLocal("改名.txt", "café");
+        (await engine.SyncOnceAsync(dryRun: false)).Of(SyncActionKind.UpdatedRemote).Should().ContainSingle(a => a.RelativePath == "改名.txt");
+        _remote.TextOf(uuid).Should().Be("café");
+        _remote.CreateCount.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task 対応していない文字コードのファイルを消したら_ほかの対応していないファイルを改名先とみなさない()
+    {
+        var ansi = Encoding.GetEncoding(1252);
+        WriteLocal("a.txt", "a");
+        WriteLocal("b.txt", "b");
+        await SyncAsync();
+        var uuid = UuidOf("a.txt");
+        File.WriteAllBytes(LocalPath("a.txt"), ansi.GetBytes("café"));
+        File.WriteAllBytes(LocalPath("別.txt"), ansi.GetBytes("résumé"));
+        var engine = CreateEngine(propagateLocalDeletes: true);
+        await engine.SyncOnceAsync(dryRun: false);
+        File.Delete(LocalPath("a.txt"));
+
+        var report = await engine.SyncOnceAsync(dryRun: false);
+
+        report.Of(SyncActionKind.Renamed).Should().BeEmpty();
+        _remote.Trash.Should().ContainSingle(t => t.Uuid == uuid);
+    }
+
+    [Fact]
+    public async Task 対応していない文字コードのファイルは_続けて見つけている間も_同期していないファイルとして数える()
+    {
+        WriteLocal("b.txt", "b");
+        File.WriteAllBytes(LocalPath("a.txt"), Encoding.GetEncoding(1252).GetBytes("café"));
+        var engine = CreateEngine();
+
+        var first = await engine.SyncOnceAsync(dryRun: false);
+        var second = await engine.SyncOnceAsync(dryRun: false);
+        WriteLocal("a.txt", "café");
+        var saved = await engine.SyncOnceAsync(dryRun: false);
+
+        first.UnsupportedFiles.Should().Equal("a.txt");
+        second.Actions.Should().BeEmpty();
+        second.UnsupportedFiles.Should().Equal("a.txt");
+        saved.UnsupportedFiles.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task メモで編集していない行は_正規化で変わる文字もファイルの元のまま残す()
+    {
+        // 旧字体の「神」(U+FA19) は、正規化すると「神」(U+795E) になる
+        File.WriteAllBytes(LocalPath("sjis.txt"), TextFileFormat.ShiftJis.GetBytes("題\r\n\uFA19社\r\n1\r\n"));
+        WriteLocal("utf8.txt", "題2\r\n10 \u212B\r\n1\r\n");
+        await SyncAsync();
+        _remote.SimulateEdit(UuidOf("sjis.txt"), "題\n\u795E社\n2");
+        _remote.SimulateEdit(UuidOf("utf8.txt"), "題2\n10 \u00C5\n2");
+
+        await SyncAsync();
+
+        File.ReadAllBytes(LocalPath("sjis.txt")).Should().Equal(TextFileFormat.ShiftJis.GetBytes("題\r\n\uFA19社\r\n2\r\n"));
+        File.ReadAllBytes(LocalPath("utf8.txt")).Should().Equal(Encoding.UTF8.GetBytes("題2\r\n10 \u212B\r\n2\r\n"));
+        (await SyncAsync()).Actions.Should().BeEmpty();
+        _remote.UpdateCount.Should().Be(0);
+
+        // 競合ファイルも同じ
+        File.WriteAllBytes(LocalPath("sjis.txt"), TextFileFormat.ShiftJis.GetBytes("題\r\n\uFA19社\r\nWindows\r\n"));
+        _remote.SimulateEdit(UuidOf("sjis.txt"), "題\n\u795E社\niPhone");
+        var conflict = (await SyncAsync()).Of(SyncActionKind.Conflict).Single().Detail!;
+        File.ReadAllBytes(LocalPath(conflict)).Should().Equal(TextFileFormat.ShiftJis.GetBytes("題\r\n\uFA19社\r\niPhone\r\n"));
+    }
+
+    [Fact]
+    public async Task 空のファイルとBOMだけのファイルと改行が混ざったファイルも_同期が落ち着く()
+    {
+        File.WriteAllBytes(LocalPath("空.txt"), []);
+        File.WriteAllBytes(LocalPath("BOMだけ.txt"), [0xEF, 0xBB, 0xBF]);
+        File.WriteAllBytes(LocalPath("混在.txt"), "a\r\nb\nc\rd\r\n"u8.ToArray());
+
+        await SyncAsync();
+
+        _remote.TextOf(UuidOf("空.txt")).Should().Be("空");
+        _remote.TextOf(UuidOf("BOMだけ.txt")).Should().Be("BOMだけ");
+        _remote.TextOf(UuidOf("混在.txt")).Should().Be("a\nb\nc\nd");
+        ReadLocal("空.txt").Trim().Should().Be("空");
+        File.ReadAllBytes(LocalPath("BOMだけ.txt")).Should().StartWith([0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes("BOMだけ")]);
+        File.ReadAllBytes(LocalPath("混在.txt")).Should().Equal("a\r\nb\nc\rd\r\n"u8.ToArray(), "同期しただけでは書き換えない");
+        (await SyncAsync()).Actions.Should().BeEmpty();
+    }
+
+    // ---- 読めないファイル (6.8) ----
+
+    [Fact]
+    public async Task 扱えない文字のあるファイルは_そのファイルだけのエラーにして_ほかのファイルを同期する()
+    {
+        WriteLocal("a.txt", "a");
+        WriteLocal("b.txt", "b");
+        await SyncAsync();
+        var uuid = UuidOf("a.txt");
+        WriteLocal("a.txt", "a\uFFFE");
+        WriteLocal("b.txt", "b\r\n2");
+
+        var report = await CreateEngine(propagateLocalDeletes: true).SyncOnceAsync(dryRun: false);
+
+        report.Of(SyncActionKind.Error).Should().ContainSingle(a => a.RelativePath == "a.txt" && a.Detail!.Contains("U+FFFE"));
+        report.Of(SyncActionKind.UpdatedRemote).Should().ContainSingle(a => a.RelativePath == "b.txt");
+        _remote.TextOf(uuid).Should().Be("a", "削除とはみなさない");
+
+        WriteLocal("a.txt", "a\r\n直した");
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.UpdatedRemote && a.RelativePath == "a.txt");
+    }
+
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public async Task 読む権限の無いファイルは_そのファイルだけのエラーにして_ほかのファイルを同期する()
+    {
+        WriteLocal("a.txt", "a");
+        WriteLocal("b.txt", "b");
+        await SyncAsync();
+        var uuid = UuidOf("a.txt");
+        WriteLocal("b.txt", "b\r\n2");
+        var file = new FileInfo(LocalPath("a.txt"));
+        var deny = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.ReadData, AccessControlType.Deny);
+        var security = file.GetAccessControl();
+        security.AddAccessRule(deny);
+        file.SetAccessControl(security);
+        try
+        {
+            var report = await CreateEngine(propagateLocalDeletes: true).SyncOnceAsync(dryRun: false);
+
+            report.Of(SyncActionKind.Error).Should().ContainSingle(a => a.RelativePath == "a.txt");
+            report.Of(SyncActionKind.UpdatedRemote).Should().ContainSingle(a => a.RelativePath == "b.txt");
+            _remote.TextOf(uuid).Should().Be("a", "削除とはみなさない");
+        }
+        finally
+        {
+            security.RemoveAccessRule(deny);
+            file.SetAccessControl(security);
+        }
+        (await SyncAsync()).Actions.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task 対応していない文字コードの間にメモが削除されても_対応付けを残し_保存し直されてから数える()
     {
@@ -457,6 +650,42 @@ public sealed class SyncEngineTests : IDisposable
 
         _remote.TextOf(UuidOf("a.txt")).Should().Be("a");
         _state.GetAll().Single().IsDeleted.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task 隠しファイルと同じ内容のファイルがあっても_改名とみなさない()
+    {
+        WriteLocal("a.txt", "a");
+        await SyncAsync();
+        var uuid = UuidOf("a.txt");
+        WriteLocal("写し.txt", "a");
+        File.SetAttributes(LocalPath("a.txt"), FileAttributes.Hidden);
+
+        var report = await SyncAsync(propagateLocalDeletes: true);
+
+        report.Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.CreatedRemote);
+        UuidOf("a.txt").Should().Be(uuid);
+        UuidOf("写し.txt").Should().NotBe(uuid);
+    }
+
+    [Fact]
+    public async Task 隠しファイルにしている間にメモが削除されても_対応付けを残し_戻してから数える()
+    {
+        WriteLocal("a.txt", "a");
+        WriteLocal("b.txt", "b");
+        await SyncAsync();
+        _remote.SimulateDelete(UuidOf("a.txt"));
+        File.SetAttributes(LocalPath("a.txt"), FileAttributes.Hidden);
+
+        for (var i = 0; i < 3; i++)
+        {
+            (await SyncAsync()).Actions.Should().BeEmpty();
+        }
+
+        _state.GetAll().Should().OnlyContain(e => !e.IsDeleted);
+        File.SetAttributes(LocalPath("a.txt"), FileAttributes.Normal);
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.RemoteMissing && a.RelativePath == "a.txt");
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.DeletedLocal && a.RelativePath == "a.txt");
     }
 
     [Fact]

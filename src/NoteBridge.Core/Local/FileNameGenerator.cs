@@ -60,16 +60,15 @@ public static partial class FileNameGenerator
         {
             return Untitled;
         }
-        if (ConflictPattern().IsMatch(name))
-        {
-            return Truncate(name, MaxLength - 1) + "_";
-        }
 
         // Windows の古い版では、「NUL.memo」のように最初のドットより前が予約名のときも、予約名として扱われる
         var stem = name.Split('.', 2)[0].TrimEnd(' ');
-        return ReservedNames.Contains(stem)
-            ? Truncate(stem + "_" + name[stem.Length..], MaxLength).TrimEnd('.', ' ', '　')
-            : name;
+        if (ReservedNames.Contains(stem))
+        {
+            name = Truncate(stem + "_" + name[stem.Length..], MaxLength).TrimEnd('.', ' ', '　');
+        }
+        // 切り詰めたあとに競合ファイルの形になることもあるので、最後に確かめる
+        return ConflictPattern().IsMatch(name) ? Truncate(name, MaxLength - 1) + "_" : name;
     }
 
     /// <summary>同期の対象から外す名前か (エディターなどの一時ファイルと、競合ファイル。開発指示書 6.1)</summary>

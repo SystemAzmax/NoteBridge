@@ -30,9 +30,6 @@ public partial class App : Application
     /// <summary>続けて通知を出す間隔。すぐに次を出すと、前の通知が表示されずに消える</summary>
     private static readonly TimeSpan NotificationInterval = TimeSpan.FromSeconds(7);
 
-    /// <summary>トレイアイコンの通知の本文の長さの上限 (Windows の決まり)</summary>
-    private const int MaxNotificationLength = 255;
-
     private Mutex? _instanceMutex;
     private SerilogLoggerFactory? _loggerFactory;
     private Microsoft.Extensions.Logging.ILogger _logger = null!;
@@ -54,9 +51,10 @@ public partial class App : Application
     /// <summary>Windows の色の設定。テーマが「Windows の設定に合わせる」のとき、トレイのメニューを Windows のモードの変更に追従させる</summary>
     private readonly Windows.UI.ViewManagement.UISettings _uiSettings = new();
     private bool _authErrorNotified;
+    private bool _exiting;
 
     /// <summary>まだ出していない通知。<see cref="NotificationInterval"/> ごとに 1 つずつ出す</summary>
-    private readonly Queue<PendingNotification> _pendingNotifications = new();
+    private readonly NotificationQueue _notifications = new();
     private DispatcherQueueTimer? _notificationTimer;
 
     /// <summary>起動したときに読んだ外観と表示の言語。表示の言語は、起動し直すまで変えない</summary>
@@ -126,7 +124,7 @@ public partial class App : Application
         {
             _logger.LogWarning("同期を始められません: {Message}", ex.Message);
             ShowStatus(SyncStatus.Error, ex.Message);
-            Notify(Strings.NotifyCannotStartTitle, ex.Message, NotificationIcon.Error);
+            Notify(Strings.NotifyCannotStartTitle, ex.Message, NotificationLevel.Error);
         }
         catch (Exception ex)
         {
@@ -136,18 +134,27 @@ public partial class App : Application
         }
     }
 
-    private async Task<bool> ConfirmFirstSyncAsync(IReadOnlyList<FirstSyncPlan> plans)
+    /// <summary>初回の同期ですることを見せて、確認を取る。同期を始めるのを取りやめたら (保存や終了など)、画面を閉じて false を返す</summary>
+    private async Task<bool> ConfirmFirstSyncAsync(IReadOnlyList<FirstSyncPlan> plans, CancellationToken cancellationToken)
     {
         var window = new FirstSyncWindow(plans);
         _firstSyncWindow = window;
         window.Closed += (_, _) => _firstSyncWindow = null;
+        // 取りやめるのは UI スレッドなので、そのまま閉じる
+        using var closing = cancellationToken.Register(() => _firstSyncWindow?.Close());
         window.Activate();
         return await window.Result;
     }
 
     private async void OnSyncNow()
     {
-        // 初回の同期を取りやめた組があれば、始め直して、もう一度確認する
+        if (_firstSyncWindow is not null)
+        {
+            // 初回の同期の確認の答えを待っている
+            _firstSyncWindow.Activate();
+            return;
+        }
+        // 初回の同期を取りやめた組があれば、始め直して、もう一度確認する。つながるのを待っているときは、すぐに試す
         if (_controller.IsRunning && !_controller.HasSkippedFirstSync)
         {
             _controller.SyncNow();
@@ -308,28 +315,28 @@ public partial class App : Application
         {
             Notify(Strings.NotifyConflictTitle,
                 string.Format(Strings.NotifyConflictMessage, Names(conflicts, a => a.Detail)),
-                NotificationIcon.Warning);
+                NotificationLevel.Warning);
         }
         var readOnly = report.Of(SyncActionKind.ReadOnlyDetected).ToList();
         if (readOnly.Count > 0)
         {
             Notify(Strings.NotifyReadOnlyTitle,
                 string.Format(Strings.NotifyReadOnlyMessage, Names(readOnly, a => a.RelativePath)),
-                NotificationIcon.Info);
+                NotificationLevel.Info);
         }
         var encodingChanged = report.Of(SyncActionKind.EncodingChanged).ToList();
         if (encodingChanged.Count > 0)
         {
             Notify(Strings.NotifyEncodingChangedTitle,
                 string.Format(Strings.NotifyEncodingChangedMessage, Names(encodingChanged, a => a.RelativePath)),
-                NotificationIcon.Info);
+                NotificationLevel.Info);
         }
         var unsupported = report.Of(SyncActionKind.UnsupportedEncoding).ToList();
         if (unsupported.Count > 0)
         {
             Notify(Strings.NotifyUnsupportedEncodingTitle,
                 string.Format(Strings.NotifyUnsupportedEncodingMessage, Names(unsupported, a => a.RelativePath)),
-                NotificationIcon.Warning);
+                NotificationLevel.Warning);
         }
     }
 
@@ -338,7 +345,7 @@ public partial class App : Application
         if (exception is NoteStoreConnectionException { IsAuthenticationFailure: true } && !_authErrorNotified)
         {
             _authErrorNotified = true;
-            Notify(Strings.NotifyAuthFailedTitle, Strings.NotifyAuthFailedMessage, NotificationIcon.Error);
+            Notify(Strings.NotifyAuthFailedTitle, Strings.NotifyAuthFailedMessage, NotificationLevel.Error);
         }
     }
 
@@ -349,15 +356,9 @@ public partial class App : Application
     }
 
     /// <summary>通知を出す。前の通知を出したばかりなら、間隔をあけて順番に出す (UI スレッドで呼ぶ)</summary>
-    private void Notify(string title, string message, NotificationIcon icon)
+    private void Notify(string title, string message, NotificationLevel level)
     {
-        var notification = new PendingNotification(title,
-            message.Length > MaxNotificationLength ? message[..(MaxNotificationLength - 1)] + "…" : message, icon);
-        // 同じ通知を待たせているなら足さない (同期のたびに同じことを知らせるドライランで、溜まり続けないように)
-        if (!_pendingNotifications.Contains(notification))
-        {
-            _pendingNotifications.Enqueue(notification);
-        }
+        _notifications.Add(title, message, level);
         if (_notificationTimer is null)
         {
             _notificationTimer = _dispatcher.CreateTimer();
@@ -373,14 +374,19 @@ public partial class App : Application
 
     private void ShowNextNotification()
     {
-        if (!_pendingNotifications.TryDequeue(out var notification))
+        if (_notifications.Take() is not { } notification)
         {
             _notificationTimer?.Stop();
             return;
         }
         try
         {
-            _trayIcon?.ShowNotification(notification.Title, notification.Message, notification.Icon);
+            _trayIcon?.ShowNotification(notification.Title, notification.Message, notification.Level switch
+            {
+                NotificationLevel.Error => NotificationIcon.Error,
+                NotificationLevel.Warning => NotificationIcon.Warning,
+                _ => NotificationIcon.Info,
+            });
         }
         catch (Exception ex)
         {
@@ -388,7 +394,14 @@ public partial class App : Application
         }
     }
 
-    private sealed record PendingNotification(string Title, string Message, NotificationIcon Icon);
+    /// <summary>終わるときに、まだ出していない通知があれば、ログに残す (トレイアイコンを消すと、もう出せないため)</summary>
+    private void LogPendingNotifications()
+    {
+        foreach (var notification in _notifications.Pending)
+        {
+            _logger.LogInformation("出す前に終わる通知: {Title} {Message}", notification.Title, notification.Message);
+        }
+    }
 
     // ---- メニュー ----
 
@@ -408,7 +421,6 @@ public partial class App : Application
             await StartSyncAsync();
         };
         _settingsWindow.RestartRequested += RestartAsync;
-        _settingsWindow.CanRestart = () => !_controller.IsConfirmingFirstSync;
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Activate();
     }
@@ -488,18 +500,14 @@ public partial class App : Application
 
     /// <summary>
     /// アプリを起動し直す (表示の言語を切り替えるため)。同期を止め、多重起動の防止を解いてから起動し直す。
-    /// 起動し直せなかったら、元どおりに同期を始め直し、理由を含む知らせを返す。
-    /// 初回の同期を確かめている間は、起動し直さずに断り、その知らせを返す
+    /// 初回の同期を確かめている間なら、確認画面を閉じて取りやめる (起動し直したあとに、もう一度確かめる)。
+    /// 起動し直せなかったら、元どおりに同期を始め直し、理由を含む知らせを返す
     /// </summary>
     private async Task<string?> RestartAsync()
     {
-        if (_controller.IsConfirmingFirstSync)
-        {
-            // 初回の同期を確かめている間 (ドライランの最中と、確認画面の答えを待っている間) は、同期を止められない
-            return Strings.RestartBusyFirstSync;
-        }
         _logger.LogInformation("表示の言語を切り替えるため、起動し直します");
         await _controller.StopAsync();
+        LogPendingNotifications();
         _instanceMutex?.ReleaseMutex();
         _instanceMutex?.Dispose();
         _instanceMutex = null;
@@ -548,8 +556,15 @@ public partial class App : Application
 
     private async void ExitApp()
     {
+        if (_exiting)
+        {
+            return;
+        }
+        _exiting = true;
         _logger.LogInformation("終了します");
+        // 初回の同期の確認画面が開いていれば、ここで閉じる
         await _controller.StopAsync();
+        LogPendingNotifications();
         _settingsWindow?.Close();
 
         // 同期を止めたときの状態の知らせ (ShowStatus) は UI スレッドにあとから届くため、

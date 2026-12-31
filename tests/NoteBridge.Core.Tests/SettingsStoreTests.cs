@@ -43,6 +43,55 @@ public sealed class SettingsStoreTests : IDisposable
         settings.Extensions.Should().Equal(".txt", ".md");
     }
 
+    [Theory]
+    [InlineData("utf-8", "utf-8")]
+    [InlineData("UTF-8-BOM", "utf-8-bom")]
+    [InlineData("Shift-JIS", "shift_jis")]
+    [InlineData("windows-1252", "utf-8")]
+    [InlineData("", "utf-8")]
+    public void 新しいファイルの文字コードは_選べる名前にそろえて読む(string written, string expected)
+    {
+        var path = Path.Combine(_folder, "settings.json");
+        File.WriteAllText(path, $$"""{ "NewFileEncoding": "{{written}}" }""");
+
+        SettingsStore.Load(path).NewFileEncoding.Should().Be(expected);
+    }
+
+    [Fact]
+    public void 値がnullの項目は既定値として読む()
+    {
+        var path = Path.Combine(_folder, "settings.json");
+        File.WriteAllText(path, """
+            { "Folders": [ null, { "LocalFolder": null, "ImapFolder": null, "Files": null } ], "Extensions": null, "Imap": { "Host": null, "UserName": null },
+              "NewFileEncoding": null, "NewFileNewLine": null, "NewFileExtension": null, "Language": null, "Theme": null }
+            """);
+
+        var settings = SettingsStore.Load(path);
+
+        settings.Should().BeEquivalentTo(new NoteBridgeSettings { Folders = [new SyncFolderSettings()] });
+        settings.Validate().Should().NotBeEmpty("足りない設定は、例外にせずに知らせる");
+
+        File.WriteAllText(path, """{ "Folders": null, "Imap": null }""");
+        SettingsStore.Load(path).Should().BeEquivalentTo(new NoteBridgeSettings());
+    }
+
+    [Fact]
+    public void 壊れた設定ファイルは_別の名前で残してから書ける()
+    {
+        var path = Path.Combine(_folder, "settings.json");
+        File.WriteAllText(path, "{ こわれている");
+        var load = () => SettingsStore.Load(path);
+        load.Should().Throw<System.Text.Json.JsonException>();
+
+        var kept = SettingsStore.KeepBroken(path);
+        SettingsStore.Save(path, new NoteBridgeSettings());
+
+        Path.GetFileName(kept).Should().MatchRegex(@"^settings\.broken-\d{8}-\d{6}\.json$");
+        File.ReadAllText(kept!).Should().Be("{ こわれている");
+        SettingsStore.Load(path).Should().BeEquivalentTo(new NoteBridgeSettings());
+        SettingsStore.KeepBroken(Path.Combine(_folder, "無い.json")).Should().BeNull();
+    }
+
     [Fact]
     public void 書いた設定を読み直すと同じになり_日本語はそのまま書く()
     {

@@ -22,7 +22,7 @@ public sealed record TextFileFormat(Encoding Encoding, bool HasBom, string NewLi
     public static Encoding ShiftJis => Encoding.GetEncoding(932);
 
     /// <summary>設定の値から新規ファイルの形を作る</summary>
-    /// <param name="encodingName">utf-8 (BOM なし)、utf-8-bom、shift_jis など</param>
+    /// <param name="encodingName">utf-8 (BOM なし)、utf-8-bom、shift_jis のどれか</param>
     /// <param name="newLine">CRLF または LF</param>
     public static TextFileFormat ForNewFile(string encodingName, string newLine)
     {
@@ -33,12 +33,28 @@ public sealed record TextFileFormat(Encoding Encoding, bool HasBom, string NewLi
             _ => throw new ArgumentException(string.Format(Strings.NewLineInvalid, newLine), nameof(newLine)),
         };
 
-        var name = encodingName.Trim().ToLowerInvariant();
-        return name switch
+        return NewFileEncodingName(encodingName) switch
         {
-            "utf-8" or "utf8" => new TextFileFormat(new UTF8Encoding(false), false, lineBreak, true),
-            "utf-8-bom" or "utf8-bom" or "utf-8bom" => new TextFileFormat(new UTF8Encoding(false), true, lineBreak, true),
-            _ => new TextFileFormat(Encoding.GetEncoding(name), false, lineBreak, true),
+            "utf-8" => new TextFileFormat(new UTF8Encoding(false), false, lineBreak, true),
+            "utf-8-bom" => new TextFileFormat(new UTF8Encoding(false), true, lineBreak, true),
+            "shift_jis" => new TextFileFormat(ShiftJis, false, lineBreak, true),
+            _ => throw new ArgumentException(string.Format(Strings.NewFileEncodingInvalid, encodingName), nameof(encodingName)),
+        };
+    }
+
+    /// <summary>
+    /// 新しいファイルの文字コードの名前を、決まった書き方 (utf-8、utf-8-bom、shift_jis) にそろえる。使えない名前なら null。
+    /// 読むときに見分けられる文字コードだけを使う (ほかの文字コードで作ったファイルは、次の同期で正しく読めない)
+    /// </summary>
+    public static string? NewFileEncodingName(string encodingName)
+    {
+        ArgumentNullException.ThrowIfNull(encodingName);
+        return encodingName.Trim().ToLowerInvariant() switch
+        {
+            "utf-8" or "utf8" => "utf-8",
+            "utf-8-bom" or "utf8-bom" or "utf-8bom" => "utf-8-bom",
+            "shift_jis" or "shift-jis" or "sjis" or "x-sjis" => "shift_jis",
+            _ => null,
         };
     }
 
@@ -151,7 +167,8 @@ public sealed record TextFileFormat(Encoding Encoding, bool HasBom, string NewLi
 
     /// <summary>
     /// Shift_JIS (CP932) のファイルとみなせるか。書き戻すと元のバイト列に戻るときだけ、Shift_JIS とみなす。
-    /// 欧文の ANSI などのファイルを読み違えても、メモで編集していない部分が壊れないようにするため。
+    /// 欧文の ANSI などのファイルを読み違えても、Shift_JIS のまま書き戻す限り、メモで変わっていない行が壊れないようにするため
+    /// (メモに Shift_JIS に無い文字が入ると、読み違えたまま UTF-8 に変わる。<see cref="ForText"/>)。
     /// 割り当ての無い符号 (「・」に置き換わる) と、「髙」など 2 つの符号を持つ文字の、書くときに使わないほうの符号は、元に戻らないので断る。
     /// 外字などは元に戻るが、欧文の「ñ」や「€」の符号と重なるので、これも断る。
     /// </summary>

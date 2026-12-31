@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using NoteBridge.App.Resources;
+using NoteBridge.App.Services;
 using NoteBridge.Core;
 using NoteBridge.Core.Sync;
 
@@ -21,10 +22,6 @@ internal enum SyncStatus
     Paused,
 }
 
-/// <summary>初回の同期で、組 1 つがすること (ドライランの結果)</summary>
-/// <param name="FolderName">組の名前 (ローカルのフォルダー ⇔ メモのフォルダー)</param>
-internal sealed record FirstSyncPlan(string FolderName, SyncReport Plan);
-
 /// <summary>
 /// 同期の開始・一時停止・再開・停止をまとめる。
 /// StartAsync などは UI のスレッドから呼ぶ。イベントは同期のスレッドから来ることがある。
@@ -33,13 +30,19 @@ internal sealed class SyncController(ILogger logger)
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    /// <summary>組ごとの、最後の同期でエラーがあったか (組だけの同期のあとも、ほかの組のエラーを状態に残すため)</summary>
-    private readonly Dictionary<SyncServiceFolder, bool> _folderErrors = [];
-    private readonly Lock _folderErrorsGate = new();
+    /// <summary>組ごとの、最後の同期の結果 (組だけの同期のあとも、ほかの組のエラーなどを状態に残すため)</summary>
+    private readonly Dictionary<SyncServiceFolder, FolderSyncState> _folderStates = [];
+    private readonly Lock _folderStatesGate = new();
     private SyncSession? _session;
     private SyncService? _service;
     private CancellationTokenSource? _running;
     private Task _runTask = Task.CompletedTask;
+
+    /// <summary>同期を始めている途中 (初回の同期の確認を含む) を取りやめるためのもの。始めている途中でなければ null</summary>
+    private CancellationTokenSource? _starting;
+
+    /// <summary>始める・止めるを求めた回数。待っている間に新しい求めが来たら、古い求めは何もしない</summary>
+    private int _requests;
 
     /// <summary>状態が変わった (状態と、トレイに出す説明)</summary>
     public event Action<SyncStatus, string>? StatusChanged;
@@ -59,104 +62,145 @@ internal sealed class SyncController(ILogger logger)
     public bool HasSkippedFirstSync { get; private set; }
 
     /// <summary>
-    /// 初回の同期を確かめている (ドライランの最中と、確認画面の答えを待っている間)。
-    /// この間は <see cref="StopAsync"/> が答えを待ち続けるため、アプリの再起動などは断る
-    /// </summary>
-    public bool IsConfirmingFirstSync { get; private set; }
-
-    /// <summary>
-    /// 設定を読み直して同期を始める (動いていれば止めてから始め直す)。
+    /// 設定を読み直して同期を始める (動いていれば止めてから、始めている途中なら取りやめてから、始め直す)。
     /// 初回の同期がまだの組は、ドライランの結果を <paramref name="confirmFirstSync"/> で見せて確認を取る (開発指示書 7 章)。
     /// 取りやめたら、その組を外して、ほかの組の同期を続ける。
+    /// 答えを待つ間に <see cref="StopAsync"/> か、もう一度このメソッドを呼ぶと、渡したトークンを取り消す (確認画面を閉じて false を返す)。
     /// </summary>
     /// <exception cref="SyncSessionException">同期を始められない (設定が足りない、ほかの NoteBridge が同期している、など)</exception>
-    public async Task StartAsync(Func<IReadOnlyList<FirstSyncPlan>, Task<bool>> confirmFirstSync)
+    public async Task StartAsync(Func<IReadOnlyList<FirstSyncPlan>, CancellationToken, Task<bool>> confirmFirstSync)
     {
+        var request = ++_requests;
+        _starting?.Cancel();
         await _gate.WaitAsync();
         try
         {
-            await StopCoreAsync();
-            HasSkippedFirstSync = false;
-            var settings = SettingsStore.Load(AppPaths.SettingsFile);
-            SetStatus(SyncStatus.Syncing, Strings.StatusPreparing);
-            SyncSession session;
+            if (request != _requests)
+            {
+                return;
+            }
+            using var starting = new CancellationTokenSource();
+            _starting = starting;
             try
             {
-                session = SyncSession.Open(settings, AppPaths.StateFolder, logger, AppPaths.LegacyStateDatabase);
+                await StartCoreAsync(confirmFirstSync, starting.Token);
             }
-            catch
+            catch (OperationCanceledException) when (starting.IsCancellationRequested)
             {
+                logger.LogInformation("同期を始めるのを取りやめました");
                 SetStatus(SyncStatus.Stopped, Strings.StatusNotSyncing);
-                throw;
             }
-
-            var folders = session.Folders.ToList();
-            try
+            finally
             {
-                var first = session.Folders.Where(f => f.IsFirstSync).ToList();
-                if (first.Count > 0 && !settings.DryRun)
-                {
-                    SetStatus(SyncStatus.Syncing, Strings.StatusCheckingFirstSync);
-                    bool confirmed;
-                    // ドライランを始める前から立てる (ドライランの最中に止めようとしても、そのあと確認画面の答えを待つため)
-                    IsConfirmingFirstSync = true;
-                    try
-                    {
-                        var plans = new List<FirstSyncPlan>();
-                        foreach (var folder in first)
-                        {
-                            plans.Add(new FirstSyncPlan(folder.Name, await Task.Run(() => folder.Engine.SyncOnceAsync(dryRun: true))));
-                        }
-                        confirmed = await confirmFirstSync(plans);
-                    }
-                    finally
-                    {
-                        IsConfirmingFirstSync = false;
-                    }
-                    if (confirmed)
-                    {
-                        SetStatus(SyncStatus.Syncing, Strings.StatusFirstSyncRunning);
-                        foreach (var folder in first)
-                        {
-                            var report = await Task.Run(() => folder.Engine.SyncOnceAsync(dryRun: false));
-                            folder.MarkSynced();
-                            SyncCompleted?.Invoke(report);
-                        }
-                    }
-                    else
-                    {
-                        folders.RemoveAll(first.Contains);
-                        logger.LogInformation("初回の同期を取りやめました: {Folders}", string.Join(", ", first.Select(f => f.Name)));
-                        if (folders.Count == 0)
-                        {
-                            session.Dispose();
-                            SetStatus(SyncStatus.Stopped, Strings.StatusFirstSyncCanceled);
-                            return;
-                        }
-                        HasSkippedFirstSync = true;
-                    }
-                }
+                _starting = null;
             }
-            catch
-            {
-                await session.Provider.DisconnectAsync(CancellationToken.None);
-                session.Dispose();
-                SetStatus(SyncStatus.Error, Strings.StatusFirstSyncFailed);
-                throw;
-            }
-
-            _session = session;
-            _service = session.CreateService(settings.DryRun, logger, folders);
-            _service.SyncStarted += reason => SetStatus(SyncStatus.Syncing, string.Format(Strings.StatusSyncing, reason));
-            _service.FolderSynced += OnFolderSynced;
-            _service.SyncCompleted += OnSyncCompleted;
-            _service.SyncFailed += OnSyncFailed;
-            Run();
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    private async Task StartCoreAsync(Func<IReadOnlyList<FirstSyncPlan>, CancellationToken, Task<bool>> confirmFirstSync, CancellationToken cancellationToken)
+    {
+        await StopCoreAsync();
+        HasSkippedFirstSync = false;
+        var settings = SettingsStore.Load(AppPaths.SettingsFile);
+        SetStatus(SyncStatus.Syncing, Strings.StatusPreparing);
+        SyncSession session;
+        try
+        {
+            session = SyncSession.Open(settings, AppPaths.StateFolder, logger, AppPaths.LegacyStateDatabase);
+        }
+        catch
+        {
+            SetStatus(SyncStatus.Stopped, Strings.StatusNotSyncing);
+            throw;
+        }
+
+        IReadOnlyList<SyncFolderSession> folders;
+        try
+        {
+            var first = session.Folders.Where(f => f.IsFirstSync).ToList();
+            var synced = first.Count > 0 && !settings.DryRun
+                ? await RunFirstSyncAsync(session, first, confirmFirstSync, cancellationToken)
+                : first;
+            // 初回の同期を取りやめた組と、確かめられなかった組は外す
+            folders = session.Folders.Where(f => !first.Contains(f) || synced.Contains(f)).ToList();
+            HasSkippedFirstSync = folders.Count < session.Folders.Count;
+        }
+        catch (Exception ex)
+        {
+            await session.Provider.DisconnectAsync(CancellationToken.None);
+            session.Dispose();
+            if (ex is not OperationCanceledException)
+            {
+                SetStatus(SyncStatus.Error, Strings.StatusFirstSyncFailed);
+            }
+            throw;
+        }
+        if (folders.Count == 0)
+        {
+            await session.Provider.DisconnectAsync(CancellationToken.None);
+            session.Dispose();
+            SetStatus(SyncStatus.Stopped, Strings.StatusFirstSyncCanceled);
+            return;
+        }
+
+        _session = session;
+        _service = session.CreateService(settings.DryRun, logger, folders);
+        _service.SyncStarted += reason => SetStatus(SyncStatus.Syncing, string.Format(Strings.StatusSyncing, reason));
+        _service.FolderSynced += OnFolderSynced;
+        _service.SyncCompleted += OnSyncCompleted;
+        _service.SyncFailed += OnSyncFailed;
+        Run();
+    }
+
+    /// <summary>
+    /// 初回の同期がまだの組の、することを見せて確認を取り、同期する。同期を続ける組を返す (取りやめたら空)。
+    /// 接続できなければ、つながるまで待ってやり直す
+    /// </summary>
+    private async Task<IReadOnlyList<SyncFolderSession>> RunFirstSyncAsync(SyncSession session, IReadOnlyList<SyncFolderSession> first,
+        Func<IReadOnlyList<FirstSyncPlan>, CancellationToken, Task<bool>> confirmFirstSync, CancellationToken cancellationToken)
+    {
+        var plans = await Task.Run(() => FirstSyncPlanner.PlanAsync(first, SyncServiceOptions.From(session.Settings, dryRun: false),
+            session.Provider.Reset, logger, () => SetStatus(SyncStatus.Syncing, Strings.StatusCheckingFirstSync), OnSyncFailed, cancellationToken), cancellationToken);
+        var ready = plans.Where(p => p.Failure is null).Select(p => p.Folder).ToList();
+        if (ready.Count == 0 && first.Count == session.Folders.Count)
+        {
+            // 同期できる組が 1 つも無い
+            throw plans[0].Failure!;
+        }
+
+        if (ready.Count > 0)
+        {
+            SetStatus(SyncStatus.Syncing, Strings.StatusCheckingFirstSync);
+            var confirmed = await confirmFirstSync(plans, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!confirmed)
+            {
+                logger.LogInformation("初回の同期を取りやめました: {Folders}", string.Join(", ", first.Select(f => f.Name)));
+                return [];
+            }
+        }
+
+        SetStatus(SyncStatus.Syncing, Strings.StatusFirstSyncRunning);
+        foreach (var folder in ready)
+        {
+            try
+            {
+                var report = await Task.Run(() => folder.Engine.SyncOnceAsync(dryRun: false, cancellationToken), cancellationToken);
+                folder.MarkSynced();
+                SyncCompleted?.Invoke(report);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // 確認は済んだので、このあと同期を続けるもの (SyncService) に任せる (接続の失敗なら、待ってやり直す)
+                logger.LogWarning(ex, "初回の同期の途中で失敗しました。同期を始めてからやり直します: {Folder}", folder.Name);
+                break;
+            }
+        }
+        return ready;
     }
 
     /// <summary>今すぐ同期する</summary>
@@ -199,9 +243,11 @@ internal sealed class SyncController(ILogger logger)
         }
     }
 
-    /// <summary>同期を止め、ロックと接続を手放す</summary>
+    /// <summary>同期を止め、ロックと接続を手放す。始めている途中 (初回の同期の確認を含む) なら、取りやめる</summary>
     public async Task StopAsync()
     {
+        _requests++;
+        _starting?.Cancel();
         await _gate.WaitAsync();
         try
         {
@@ -246,9 +292,9 @@ internal sealed class SyncController(ILogger logger)
     {
         await CancelRunAsync();
         _service = null;
-        lock (_folderErrorsGate)
+        lock (_folderStatesGate)
         {
-            _folderErrors.Clear();
+            _folderStates.Clear();
         }
         if (_session is not null)
         {
@@ -260,33 +306,22 @@ internal sealed class SyncController(ILogger logger)
 
     private void OnFolderSynced(SyncFolderResult result)
     {
-        lock (_folderErrorsGate)
+        lock (_folderStatesGate)
         {
-            _folderErrors[result.Folder] = result.Report.HasErrors;
+            _folderStates[result.Folder] = FolderSyncState.From(result);
         }
         SyncCompleted?.Invoke(result.Report);
     }
 
     private void OnSyncCompleted(string reason, IReadOnlyList<SyncFolderResult> results)
     {
-        bool hasErrors;
-        lock (_folderErrorsGate)
+        List<FolderSyncState> folders;
+        lock (_folderStatesGate)
         {
-            hasErrors = _folderErrors.Values.Any(e => e);
+            folders = [.. _folderStates.Values];
         }
-        var time = $"{DateTime.Now:HH:mm}";
-        if (hasErrors)
-        {
-            SetStatus(SyncStatus.Error, string.Format(Strings.StatusPartialFailure, time));
-        }
-        else if (results.Any(r => r.Report.DryRun))
-        {
-            SetStatus(SyncStatus.Synced, string.Format(Strings.StatusSyncedDryRun, time));
-        }
-        else
-        {
-            SetStatus(SyncStatus.Synced, string.Format(HasSkippedFirstSync ? Strings.StatusSyncedFirstSyncSkipped : Strings.StatusSynced, time));
-        }
+        var (isError, message) = SyncStatusText.AfterSync(folders, $"{DateTime.Now:HH:mm}", results.Any(r => r.Report.DryRun), HasSkippedFirstSync);
+        SetStatus(isError ? SyncStatus.Error : SyncStatus.Synced, message);
     }
 
     private void OnSyncFailed(Exception exception, TimeSpan wait)

@@ -52,6 +52,9 @@
     <value>The following settings are required to start syncing.
 {0}</value>
   </data>
+  <data name="SettingsFileBroken" xml:space="preserve">
+    <value>The settings file could not be read, so the default values are shown. When you save, the unreadable file is kept as settings.broken-(date and time).json. ({0})</value>
+  </data>
   <data name="NotifyCannotStartTitle" xml:space="preserve">
     <value>Cannot start syncing</value>
   </data>
@@ -151,12 +154,18 @@
     <value>Some files could not be synced ({0})</value>
     <comment>{0} は時刻 (HH:mm)</comment>
   </data>
+  <data name="StatusFolderFailed" xml:space="preserve">
+    <value>A folder could not be synced ({0}). {1}</value>
+  </data>
+  <data name="StatusWithUnsupportedFiles" xml:space="preserve">
+    <value>{0}. {1} file(s) not synced (unsupported encoding)</value>
+  </data>
   <data name="StatusSynced" xml:space="preserve">
     <value>Synced ({0})</value>
     <comment>{0} は時刻 (HH:mm)</comment>
   </data>
   <data name="StatusSyncedFirstSyncSkipped" xml:space="preserve">
-    <value>Synced ({0}). Folders whose first sync was canceled are not synced</value>
+    <value>Synced ({0}). Folders whose first sync is not done are not synced</value>
   </data>
   <data name="StatusSyncedDryRun" xml:space="preserve">
     <value>Synced in dry run mode ({0})</value>
@@ -479,8 +488,5 @@ Details: {1}</value>
   <data name="RestartFailed" xml:space="preserve">
     <value>Couldn't restart ({0}). Close the app and open it again.</value>
     <comment>{0} は起動し直せなかった理由 (AppRestartFailureReason)</comment>
-  </data>
-  <data name="RestartBusyFirstSync" xml:space="preserve">
-    <value>You can't restart while the first sync is being checked. When the confirmation window appears, make a choice, and then try again.</value>
   </data>
 </root>

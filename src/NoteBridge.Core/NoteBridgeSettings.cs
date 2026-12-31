@@ -55,7 +55,7 @@ public sealed class NoteBridgeSettings
     /// <summary>ローカルで消したファイルのメモをゴミ箱へ移すか。既定は移さない</summary>
     public bool PropagateLocalDeletes { get; set; }
 
-    /// <summary>新規ファイルの文字コード。既存のファイルは元の文字コードを保つ</summary>
+    /// <summary>新規ファイルの文字コード (utf-8、utf-8-bom、shift_jis)。既存のファイルは元の文字コードを保つ</summary>
     public string NewFileEncoding { get; set; } = "utf-8";
 
     /// <summary>新規ファイルの改行コード (CRLF または LF)。既存のファイルは元の改行コードを保つ</summary>
@@ -106,8 +106,38 @@ public sealed class NoteBridgeSettings
         Imap.Folder = null;
     }
 
+    /// <summary>
+    /// 手で書いた設定ファイルなどの、使えない値を既定値に直す (読み込んだあとに呼ぶ)。
+    /// 新しいファイルの文字コードは、1.1.0 までは自由に入れられたが、使えない値のファイルは正しく読み直せなかったので、utf-8 にする
+    /// </summary>
+    public void ReplaceUnusableValues()
+    {
+        var defaults = new NoteBridgeSettings();
+        Folders ??= [];
+        Folders.RemoveAll(f => f is null);
+        Extensions ??= defaults.Extensions;
+        foreach (var folder in Folders)
+        {
+            folder.LocalFolder ??= "";
+            folder.ImapFolder ??= "";
+            folder.Files ??= [];
+        }
+        Imap ??= defaults.Imap;
+        Imap.Host ??= defaults.Imap.Host;
+        Imap.UserName ??= "";
+        NewFileEncoding = Local.TextFileFormat.NewFileEncodingName(NewFileEncoding ?? "") ?? defaults.NewFileEncoding;
+        NewFileNewLine ??= defaults.NewFileNewLine;
+        NewFileExtension ??= defaults.NewFileExtension;
+        Language ??= defaults.Language;
+        Theme ??= defaults.Theme;
+    }
+
     /// <summary>同期できる設定かを確かめ、問題を返す (無ければ空)</summary>
-    public IReadOnlyList<string> Validate()
+    /// <param name="requireLocalFolders">
+    /// ローカルのフォルダーが今あるかも確かめる。
+    /// 同期を始めるときは false にする (つながっていないネットワーク ドライブなどは、その組だけのエラーにして、見えるようになったら同期する)
+    /// </param>
+    public IReadOnlyList<string> Validate(bool requireLocalFolders = true)
     {
         var errors = new List<string>();
         if (Folders.Count == 0)
@@ -121,7 +151,7 @@ public sealed class NoteBridgeSettings
         for (var i = 0; i < Folders.Count; i++)
         {
             var prefix = string.Format(Strings.SettingsFolderPrefix, i + 1);
-            errors.AddRange(ValidateFolder(i).Select(e => prefix + e));
+            errors.AddRange(ValidateFolder(i, requireLocalFolders).Select(e => prefix + e));
         }
         if (Extensions.Count == 0)
         {
@@ -147,14 +177,14 @@ public sealed class NoteBridgeSettings
     }
 
     /// <summary>組 1 つの問題。ほかの組と同じフォルダーを使っていないかも確かめる (前の組と重なったら、後の組の問題にする)</summary>
-    private IEnumerable<string> ValidateFolder(int index)
+    private IEnumerable<string> ValidateFolder(int index, bool requireLocalFolders)
     {
         var folder = Folders[index];
         if (string.IsNullOrWhiteSpace(folder.LocalFolder))
         {
             yield return Strings.SettingsLocalFolderMissing;
         }
-        else if (!Directory.Exists(folder.LocalFolder))
+        else if (requireLocalFolders && !Directory.Exists(folder.LocalFolder))
         {
             yield return string.Format(Strings.SettingsLocalFolderNotFound, folder.LocalFolder);
         }

@@ -51,6 +51,9 @@
     <value>同期を始めるには、次の設定が必要です。
 {0}</value>
   </data>
+  <data name="SettingsFileBroken" xml:space="preserve">
+    <value>設定ファイルを読めなかったので、はじめの値を表示しています。保存すると、読めなかったファイルは settings.broken-日時.json という名前で残します。({0})</value>
+  </data>
   <data name="NotifyCannotStartTitle" xml:space="preserve">
     <value>同期を始められません</value>
   </data>
@@ -148,11 +151,17 @@
   <data name="StatusPartialFailure" xml:space="preserve">
     <value>一部のファイルを同期できませんでした ({0})</value>
   </data>
+  <data name="StatusFolderFailed" xml:space="preserve">
+    <value>同期できないフォルダーがあります ({0})。{1}</value>
+  </data>
+  <data name="StatusWithUnsupportedFiles" xml:space="preserve">
+    <value>{0}。文字コードに対応していない {1} 件は同期していません</value>
+  </data>
   <data name="StatusSynced" xml:space="preserve">
     <value>同期しました ({0})</value>
   </data>
   <data name="StatusSyncedFirstSyncSkipped" xml:space="preserve">
-    <value>同期しました ({0})。初回の同期を取りやめたフォルダーは同期していません</value>
+    <value>同期しました ({0})。初回の同期がまだのフォルダーは同期していません</value>
   </data>
   <data name="StatusSyncedDryRun" xml:space="preserve">
     <value>ドライランで同期しました ({0})</value>
@@ -468,8 +477,5 @@ URL: {0}
   </data>
   <data name="RestartFailed" xml:space="preserve">
     <value>再起動できませんでした（{0}）。アプリを閉じて、もう一度開いてください。</value>
-  </data>
-  <data name="RestartBusyFirstSync" xml:space="preserve">
-    <value>初回の同期の内容を確かめている間は、再起動できません。確認の画面が出たら選んでから、もう一度お試しください。</value>
   </data>
 </root>

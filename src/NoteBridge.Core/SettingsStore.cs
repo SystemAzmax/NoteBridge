@@ -30,8 +30,24 @@ public static class SettingsStore
         {
             settings = JsonSerializer.Deserialize<NoteBridgeSettings>(stream, JsonOptions) ?? new NoteBridgeSettings();
         }
+        settings.ReplaceUnusableValues();
         settings.MigrateLegacyFolder();
         return settings;
+    }
+
+    /// <summary>
+    /// 読めなかった設定ファイルを、上書きする前に別の名前 (settings.broken-日時.json) で残す。残したファイルのパスを返す (ファイルが無ければ null)
+    /// </summary>
+    public static string? KeepBroken(string path, TimeProvider? time = null)
+    {
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+        var stamp = (time ?? TimeProvider.System).GetLocalNow().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        var kept = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, $"{Path.GetFileNameWithoutExtension(path)}.broken-{stamp}{Path.GetExtension(path)}");
+        File.Copy(path, kept, overwrite: true);
+        return kept;
     }
 
     /// <summary>設定を書く。書きかけのファイルが残らないよう、一時ファイルに書いてから置き換える</summary>

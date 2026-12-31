@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.VisualBasic.FileIO;
+using NoteBridge.Core.Conversion;
 using NoteBridge.Core.Resources;
 
 namespace NoteBridge.Core.Local;
@@ -102,6 +103,23 @@ public sealed class LocalFolderStore
         var (text, format) = TextFileFormat.Decode(bytes);
         var isReadOnly = File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly);
         return new LocalFile(relativePath, text, format, isReadOnly);
+    }
+
+    /// <summary>
+    /// 対応していない文字コードのファイルを、Shift_JIS とみなして読んだ内容のハッシュ。読めなければ null。
+    /// 改名を見分けるためだけに使い、メモには送らない。
+    /// 1.1.0 までは、このようなファイルも Shift_JIS として同期していたので、そのころの対応付けとも比べられる
+    /// </summary>
+    public string? HashOfUnsupported(string relativePath)
+    {
+        try
+        {
+            return TextNormalizer.Hash(TextFileFormat.ShiftJis.GetString(File.ReadAllBytes(FullPath(relativePath))));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

@@ -38,6 +38,8 @@ public class FileNameGeneratorTests
     [InlineData("会議 (iPhone 競合 2026-12-08 1816)", "会議 (iPhone 競合 2026-12-08 1816)_")]
     [InlineData("memo (iPhone conflict 2026-12-08 1816) (2)", "memo (iPhone conflict 2026-12-08 1816) (2)_")]
     [InlineData("10~12時", "10~12時")]
+    [InlineData("CON (iPhone 競合 2026-12-08 1816)", "CON (iPhone 競合 2026-12-08 1816)_")]
+    [InlineData("nul.x (iPhone 競合 2026-12-08 1816)", "nul_.x (iPhone 競合 2026-12-08 1816)_")]
     public void 同期の対象から外れる名前になるタイトルは_対象になる名前にする(string title, string expected)
     {
         var name = FileNameGenerator.FromTitle(title);

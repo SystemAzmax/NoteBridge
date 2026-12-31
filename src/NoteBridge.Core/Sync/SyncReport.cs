@@ -78,6 +78,12 @@ public sealed class SyncReport
 
     public List<SyncAction> Actions { get; } = [];
 
+    /// <summary>
+    /// 対応していない文字コードなので、同期していないファイル。
+    /// <see cref="SyncActionKind.UnsupportedEncoding"/> は新しく見つけたときだけなので、続けて見つけているものも含めて状態に出すのに使う
+    /// </summary>
+    public List<string> UnsupportedFiles { get; } = [];
+
     public IEnumerable<SyncAction> Of(SyncActionKind kind) => Actions.Where(a => a.Kind == kind);
 
     public bool HasErrors => Actions.Any(a => a.Kind == SyncActionKind.Error);

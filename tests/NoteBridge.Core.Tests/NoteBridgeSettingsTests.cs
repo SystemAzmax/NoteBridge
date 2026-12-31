@@ -82,6 +82,9 @@ public sealed class NoteBridgeSettingsTests : IDisposable
             "同期するフォルダー 2: LocalFolder (ローカルのフォルダー) が設定されていません。",
             "同期するフォルダー 2: ImapFolder (メモのフォルダー) が設定されていません。",
             $"同期するフォルダー 3: LocalFolder のフォルダーがありません: {Path.Combine(_root.Path, "no-such-folder")}");
+        settings.Validate(requireLocalFolders: false).Should().BeEquivalentTo(
+            ["同期するフォルダー 2: LocalFolder (ローカルのフォルダー) が設定されていません。", "同期するフォルダー 2: ImapFolder (メモのフォルダー) が設定されていません。"],
+            "同期を始めるときは、見つからないフォルダーをその組だけのエラーにする");
     }
 
     [Fact]
@@ -135,6 +138,9 @@ public sealed class NoteBridgeSettingsTests : IDisposable
 
     [Theory]
     [InlineData("no-such-encoding", "CRLF")]
+    [InlineData("windows-1252", "CRLF")] // 作ったファイルを、次の同期で正しく読めない
+    [InlineData("utf-16", "CRLF")]
+    [InlineData("euc-jp", "CRLF")]
     [InlineData("utf-8", "CR")]
     public void 使えない文字コードと改行を知らせる(string encoding, string newLine)
     {

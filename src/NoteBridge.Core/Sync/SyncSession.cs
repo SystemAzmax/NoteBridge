@@ -108,7 +108,8 @@ public sealed class SyncSession : IDisposable
     public static SyncSession Open(NoteBridgeSettings settings, string stateFolder, ILogger logger, string? legacyStateDatabase = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        var errors = settings.Validate();
+        // ローカルのフォルダーが見つからない組は、その組だけのエラーにする (SyncService。ほかの組は同期し、見えるようになったら同期する)
+        var errors = settings.Validate(requireLocalFolders: false);
         if (errors.Count > 0)
         {
             throw new SyncSessionException(SyncSessionError.InvalidSettings, string.Format(Strings.SessionInvalidSettings, string.Join("\n", errors)));

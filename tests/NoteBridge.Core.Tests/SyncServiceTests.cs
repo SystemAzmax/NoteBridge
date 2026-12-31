@@ -142,6 +142,58 @@ public sealed class SyncServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task フォルダーが見つからない組があっても_ほかの組を同期し_見えるようになったら同期して保存も検知する()
+    {
+        var away = _syncFolderB + " (外した)";
+        Directory.Move(_syncFolderB, away);
+        await File.WriteAllTextAsync(Path.Combine(_syncFolder, "a.txt"), "a");
+        var (service, stop, running) = Start(withFolderB: true);
+        await WaitUntilAsync(() => _rounds.Count == 1, "開始時に同期する");
+        _inner.Uuids.Should().ContainSingle();
+        _results.Single(r => r.Folder.Name == "B").Failure.Should().BeOfType<DirectoryNotFoundException>();
+
+        // 見えるようになった
+        Directory.Move(away, _syncFolderB);
+        service.RequestSync("手動");
+        await WaitUntilAsync(() => _rounds.Count == 2, "手動で同期する");
+        _results.Last(r => r.Folder.Name == "B").Failure.Should().BeNull();
+        await File.WriteAllTextAsync(Path.Combine(_syncFolderB, "b.txt"), "b");
+        await WaitUntilAsync(() => _remoteB.Uuids.Count == 1, "保存を検知してメモを作る");
+
+        // もう一度見えなくなり、戻った
+        Directory.Move(_syncFolderB, away);
+        var rounds = _rounds.Count;
+        service.RequestSync("手動");
+        await WaitUntilAsync(() => _rounds.Count > rounds && _results.Last(r => r.Folder.Name == "B").Failure is not null, "見つからないことに気付く");
+        Directory.CreateDirectory(_syncFolderB);
+        File.Copy(Path.Combine(away, "b.txt"), Path.Combine(_syncFolderB, "b.txt"));
+        rounds = _rounds.Count;
+        service.RequestSync("手動");
+        await WaitUntilAsync(() => _rounds.Count > rounds && _results.Last(r => r.Folder.Name == "B").Failure is null, "見えるようになったら同期する");
+        await File.WriteAllTextAsync(Path.Combine(_syncFolderB, "c.txt"), "c");
+        await WaitUntilAsync(() => _remoteB.Uuids.Count == 2, "監視し直して、保存を検知する");
+
+        stop.Cancel();
+        await running;
+    }
+
+    [Fact]
+    public void 失敗したあとの待ち時間は_続けて失敗するたびに倍にし_認証の失敗は上限まで待つ()
+    {
+        var options = new SyncServiceOptions(TimeSpan.FromMinutes(1), TimeSpan.Zero, DryRun: false)
+        {
+            InitialBackoff = TimeSpan.FromSeconds(5),
+            MaxBackoff = TimeSpan.FromSeconds(30),
+        };
+        var disconnected = new NoteStoreConnectionException("切断", new IOException(), isAuthenticationFailure: false);
+        var authentication = new NoteStoreConnectionException("認証", new IOException(), isAuthenticationFailure: true);
+
+        Enumerable.Range(1, 5).Select(i => options.WaitAfter(disconnected, i).TotalSeconds).Should().Equal(5, 10, 20, 30, 30);
+        options.WaitAfter(disconnected, int.MaxValue).TotalSeconds.Should().Be(30);
+        options.WaitAfter(authentication, 1).TotalSeconds.Should().Be(30);
+    }
+
+    [Fact]
     public async Task リモートの変化の知らせが止んでから1回だけ同期し_止めると待つ処理も止まる()
     {
         // 知らせの間隔 (50 ミリ秒) が PC の負荷で延びても、待ち時間を超えないよう長めにする

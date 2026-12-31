@@ -1,3 +1,4 @@
+using System.Text.Json;
 using MailKit;
 using MailKit.Security;
 using Microsoft.Extensions.Logging;
@@ -25,6 +26,9 @@ public sealed partial class SettingsWindow : Window
     private const int MinWindowWidth = 480;
 
     private readonly NoteBridgeSettings _original;
+
+    /// <summary>設定ファイルを読めなかったので、既定値を出している。保存するときに、読めなかったファイルを別の名前で残す</summary>
+    private bool _keepBrokenFile;
     private readonly ILogger _logger;
     private readonly List<SettingsFolderEditor> _folderEditors = [];
 
@@ -48,7 +52,18 @@ public sealed partial class SettingsWindow : Window
         };
         AppAppearanceApplier.ApplyTheme(this, App.Theme);
 
-        _original = SettingsStore.Load(AppPaths.SettingsFile);
+        try
+        {
+            _original = SettingsStore.Load(AppPaths.SettingsFile);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            _logger.LogWarning(ex, "設定ファイルを読めないので、既定値で設定画面を開きます");
+            _original = new NoteBridgeSettings();
+            _keepBrokenFile = true;
+            var broken = string.Format(Strings.SettingsFileBroken, ex.Message);
+            message = message is null ? broken : message + "\n" + broken;
+        }
         UserNameBox.Text = _original.Imap.UserName;
         ExtensionsBox.Text = string.Join(", ", _original.Extensions);
         FoldersHint.Text = string.Format(Strings.SettingsFoldersHint, NoteBridgeSettings.MaxFolders);
@@ -63,8 +78,7 @@ public sealed partial class SettingsWindow : Window
         // 拡張子を変えたら、組ごとの同期するファイルの一覧を作り直す
         ExtensionsBox.LostFocus += (_, _) => _folderEditors.ForEach(editor => editor.RefreshFiles());
         NewFileExtensionBox.Text = _original.NewFileExtension;
-        EncodingBox.Text = _original.NewFileEncoding;
-        SettingsFolderEditor.ShowTextWhenLoaded(EncodingBox);
+        EncodingBox.SelectedItem = _original.NewFileEncoding;
         NewLineBox.SelectedItem = _original.NewFileNewLine.Trim().ToUpperInvariant() == "LF" ? "LF" : "CRLF";
         HistoryBox.Value = _original.HistoryGenerations;
         PropagateDeletesBox.IsChecked = _original.PropagateLocalDeletes;
@@ -95,12 +109,9 @@ public sealed partial class SettingsWindow : Window
 
     /// <summary>
     /// 設定を保存したあと、アプリを起動し直してほしい (表示の言語を切り替えるため)。
-    /// 起動し直せたら戻らない。戻ったら、画面に出す知らせ (断った理由か、起動し直せなかった理由を含む文) を返す
+    /// 起動し直せたら戻らない。戻ったら、画面に出す知らせ (起動し直せなかった理由を含む文) を返す
     /// </summary>
     internal event Func<Task<string?>>? RestartRequested;
-
-    /// <summary>今アプリを起動し直せるか (初回の同期の確認画面の答えを待っている間は、起動し直せない)</summary>
-    internal Func<bool>? CanRestart { get; set; }
 
     /// <summary>画面を閉じた。接続テストなどを待つ間に閉じたら、あとから画面を触らない</summary>
     private bool _closed;
@@ -370,6 +381,11 @@ public sealed partial class SettingsWindow : Window
                 return (false, null);
             }
 
+            if (_keepBrokenFile)
+            {
+                _logger.LogWarning("読めなかった設定ファイルを残しました: {Path}", SettingsStore.KeepBroken(AppPaths.SettingsFile));
+                _keepBrokenFile = false;
+            }
             // 組のフォルダーを変えると、その組は別の状態 DB になり、初回の同期 (することを確かめてから同期) からやり直す
             SettingsStore.Save(AppPaths.SettingsFile, settings);
             var startupWarning = await StartupRegistration.ApplyAsync(settings.StartWithWindows);
@@ -422,11 +438,6 @@ public sealed partial class SettingsWindow : Window
     /// </summary>
     private async void OnRestartClick(object sender, RoutedEventArgs e)
     {
-        if (CanRestart?.Invoke() == false)
-        {
-            ShowMessage(InfoBarSeverity.Warning, Strings.RestartBusyFirstSync);
-            return;
-        }
         var dialog = new ContentDialog
         {
             Title = Strings.RestartDialogTitle,
@@ -478,7 +489,7 @@ public sealed partial class SettingsWindow : Window
         DebounceMilliseconds = ToInt(DebounceBox.Value, _original.DebounceMilliseconds),
         UseImapIdle = UseImapIdleBox.IsChecked == true,
         PropagateLocalDeletes = PropagateDeletesBox.IsChecked == true,
-        NewFileEncoding = EncodingBox.Text.Trim(),
+        NewFileEncoding = EncodingBox.SelectedItem as string ?? _original.NewFileEncoding,
         NewFileNewLine = NewLineBox.SelectedItem as string ?? "CRLF",
         NewFileExtension = NewFileExtensionBox.Text.Trim() is { Length: > 0 } ext && !ext.StartsWith('.') ? "." + ext : NewFileExtensionBox.Text.Trim(),
         HistoryGenerations = ToInt(HistoryBox.Value, _original.HistoryGenerations),

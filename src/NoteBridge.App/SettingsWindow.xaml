@@ -77,8 +77,7 @@
                     <ComboBox
                         x:Name="EncodingBox"
                         MinWidth="160"
-                        Header="{x:Bind res:Strings.SettingsEncoding}"
-                        IsEditable="True">
+                        Header="{x:Bind res:Strings.SettingsEncoding}">
                         <x:String>utf-8</x:String>
                         <x:String>utf-8-bom</x:String>
                         <x:String>shift_jis</x:String>

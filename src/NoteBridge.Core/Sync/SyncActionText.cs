@@ -30,10 +30,14 @@ public static class SyncActionText
         _ => kind.ToString(),
     };
 
-    /// <summary>1 件を 1 行で表す (例: 「新しいファイルを作成: 買い物.txt」)</summary>
+    /// <summary>1 件を 1 行で表す (例: 「新しいファイルを作成: 買い物.txt」)。組だけの失敗など、対象の無いものは理由だけを付ける</summary>
     public static string Describe(SyncAction action)
     {
-        var target = action.RelativePath ?? action.Title ?? action.NoteUuid ?? "";
+        var target = action.RelativePath ?? action.Title ?? action.NoteUuid;
+        if (target is null)
+        {
+            return $"{Label(action.Kind)}: {action.Detail}";
+        }
         var detail = action.Detail is null ? "" : $" ({action.Detail})";
         return $"{Label(action.Kind)}: {target}{detail}";
     }

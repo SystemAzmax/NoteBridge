@@ -36,8 +36,11 @@ public sealed class SyncEngine
     private readonly ILogger _logger;
     private readonly TimeProvider _time;
 
-    /// <summary>前回の同期で見つけた、対応していない文字コードのファイル (同期のたびに知らせないため)</summary>
-    private HashSet<string> _unsupportedPaths = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// 前回の同期で見つけた、対応していない文字コードのファイルと、その内容のハッシュ (<see cref="LocalFolderStore.HashOfUnsupported"/>)。
+    /// 同期のたびに知らせないためと、改名を見分けるために覚える
+    /// </summary>
+    private Dictionary<string, string?> _unsupported = new(StringComparer.OrdinalIgnoreCase);
 
     public SyncEngine(IMailNoteStore remote, LocalFolderStore local, SyncStateRepository state, SyncOptions options, ILogger logger, TimeProvider? time = null)
     {
@@ -69,11 +72,11 @@ public sealed class SyncEngine
         private readonly Dictionary<string, LocalFile> _files = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, string> _hashes = new(StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>あるのに読めなかったファイル (使用中か、対応していない文字コード)。削除されたとみなさず、この同期では比べない</summary>
+        /// <summary>あるのに読めなかったファイル (使用中、読む権限が無い、対応していない文字コードなど)。削除されたとみなさず、この同期では比べない</summary>
         private readonly HashSet<string> _unreadablePaths = new(StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>そのうち、対応していない文字コードのファイル</summary>
-        private readonly HashSet<string> _unsupportedPaths = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>そのうち、対応していない文字コードのファイルと、その内容のハッシュ</summary>
+        private readonly Dictionary<string, string?> _unsupported = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>この同期で作る予定のファイル名 (ドライランで同じ名前を 2 回選ばないため)</summary>
         private readonly HashSet<string> _plannedNames = new(StringComparer.OrdinalIgnoreCase);
@@ -108,7 +111,7 @@ public sealed class SyncEngine
             var trackedPaths = active.Select(e => e.RelativePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
             _untracked = _files.Keys.Where(p => !trackedPaths.Contains(p)).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
 
-            DetectRenames(active);
+            DetectRenames(active, trackedPaths);
 
             _holdDeletes = active.Count >= 2 && active.All(e => !remoteByUuid.ContainsKey(e.NoteUuid));
             if (_holdDeletes)
@@ -149,9 +152,10 @@ public sealed class SyncEngine
                 await GuardAsync(path, null, null, () => CreateRemoteAsync(path, cancellationToken));
             }
 
+            Report.UnsupportedFiles.AddRange(_unsupported.Keys);
             if (!dryRun)
             {
-                engine._unsupportedPaths = _unsupportedPaths;
+                engine._unsupported = _unsupported;
             }
         }
 
@@ -172,8 +176,8 @@ public sealed class SyncEngine
                 {
                     // 読み違えて壊さないように同期しない。UTF-8 などで保存し直されたら、続きから同期する
                     _unreadablePaths.Add(path);
-                    _unsupportedPaths.Add(path);
-                    if (!engine._unsupportedPaths.Contains(path))
+                    _unsupported[path] = Local.HashOfUnsupported(path);
+                    if (!engine._unsupported.ContainsKey(path))
                     {
                         Add(SyncActionKind.UnsupportedEncoding, path, null, null);
                         engine._logger.LogWarning("対応していない文字コードのファイルなので、同期しません: {Path}", path);
@@ -185,24 +189,56 @@ public sealed class SyncEngine
                     _unreadablePaths.Add(path);
                     Add(SyncActionKind.Deferred, path, null, null, ex.Message);
                 }
+                catch (UnauthorizedAccessException ex)
+                {
+                    AddUnreadable(path, ex, ex.Message);
+                }
+                catch (ArgumentException ex)
+                {
+                    // 正規化できない文字 (U+FFFE) がある
+                    _files.Remove(path);
+                    AddUnreadable(path, ex, Strings.LocalFileInvalidCharacters);
+                }
             }
         }
 
-        /// <summary>対応付けのあるファイルが無くなり、同じ内容の対応付けの無いファイルがあれば、改名とみなす</summary>
-        private void DetectRenames(List<SyncEntry> active)
+        /// <summary>待っても読めるようにならないファイル。そのファイルだけのエラーにして、ほかのファイルの同期は続ける</summary>
+        private void AddUnreadable(string path, Exception exception, string detail)
+        {
+            _unreadablePaths.Add(path);
+            Add(SyncActionKind.Error, path, null, null, detail);
+            engine._logger.LogError(exception, "ファイルを読めません: {Path}", path);
+        }
+
+        /// <summary>
+        /// 対応付けのあるファイルが無くなり、同じ内容の対応付けの無いファイルがあれば、改名とみなす。
+        /// 対応していない文字コードのファイルどうしでも見分ける (削除とみなすと、設定によってはメモをゴミ箱へ移してしまうため)
+        /// </summary>
+        private void DetectRenames(List<SyncEntry> active, HashSet<string> trackedPaths)
         {
             foreach (var entry in active)
             {
-                if (_files.ContainsKey(entry.RelativePath) || _unreadablePaths.Contains(entry.RelativePath) || entry.LocalHash is null)
+                if (_files.ContainsKey(entry.RelativePath) || _unreadablePaths.Contains(entry.RelativePath) || entry.LocalHash is null
+                    || Local.Exists(entry.RelativePath))
                 {
                     continue;
                 }
                 var renamed = _untracked.FirstOrDefault(p => _hashes[p] == entry.LocalHash);
-                if (renamed is null)
+                if (renamed is not null)
                 {
-                    continue;
+                    _untracked.Remove(renamed);
                 }
-                _untracked.Remove(renamed);
+                else
+                {
+                    var lastSeen = engine._unsupported.GetValueOrDefault(entry.RelativePath);
+                    renamed = _unsupported.FirstOrDefault(u => !trackedPaths.Contains(u.Key)
+                        && u.Value is not null && (u.Value == entry.LocalHash || u.Value == lastSeen)).Key;
+                    if (renamed is null)
+                    {
+                        continue;
+                    }
+                    trackedPaths.Add(renamed);
+                }
                 var oldPath = entry.RelativePath;
                 entry.RelativePath = renamed;
                 Add(SyncActionKind.Renamed, renamed, entry.NoteUuid, null, $"{oldPath} → {renamed}");
@@ -215,6 +251,12 @@ public sealed class SyncEngine
             var path = entry.RelativePath;
             var wasReadOnly = entry.IsReadOnly;
 
+            if (file is null && Local.Exists(path))
+            {
+                // 一覧に出なかっただけで、ファイルはある (隠しファイルにした、一覧のあとに戻したなど)。
+                // 削除とはみなさず、メモが見当たらなくても数えない (一覧に出るようになったら、続きから同期する)
+                return;
+            }
             if (note is null)
             {
                 if (_holdDeletes)
@@ -254,11 +296,6 @@ public sealed class SyncEngine
 
             if (file is null)
             {
-                if (Local.Exists(path))
-                {
-                    // 一覧に出なかっただけで、ファイルはある (隠しファイルにした、一覧のあとに戻したなど)。削除とはみなさない
-                    return;
-                }
                 if (Options.PropagateLocalDeletes)
                 {
                     if (!dryRun)
@@ -344,10 +381,11 @@ public sealed class SyncEngine
             else if (!localChanged && remoteChanged)
             {
                 var remoteContent = await GetContentAsync();
+                var text = TextNormalizer.KeepUnchangedLines(file.Text, remoteContent.Text);
                 if (!dryRun)
                 {
                     // 読んだあとに利用者がファイルを保存していたら、上書きせずに次の同期で比べ直す
-                    if (Local.Read(path) is not { } current || TextNormalizer.Hash(current.Text) != localHash)
+                    if (!IsUnchanged(path, localHash))
                     {
                         Add(SyncActionKind.Deferred, path, entry.NoteUuid, null, Strings.SyncDetailChangedDuringSync);
                         // 見つかった回数の数え直しなどは残す (ハッシュは変えず、次の同期で比べ直す)。
@@ -356,13 +394,13 @@ public sealed class SyncEngine
                         Save(entry);
                         return;
                     }
-                    Local.Overwrite(path, remoteContent.Text);
+                    Local.Overwrite(path, text);
                     Local.SetReadOnly(path, remoteContent.IsReadOnly);
                 }
                 localHash = remoteHash;
                 entry.BaseHash = remoteHash;
                 Add(SyncActionKind.UpdatedLocal, path, entry.NoteUuid, remoteContent.Title);
-                WarnIfEncodingChanged(path, file.Format, remoteContent.Text, entry.NoteUuid, remoteContent.Title);
+                WarnIfEncodingChanged(path, file.Format, text, entry.NoteUuid, remoteContent.Title);
                 WarnIfReadOnly(path, remoteContent, wasReadOnly);
             }
             else if (localChanged && remoteChanged)
@@ -545,6 +583,12 @@ public sealed class SyncEngine
                 addsTitle = true;
                 if (!dryRun)
                 {
+                    // 読んだあとに利用者がファイルを保存していたら、上書きせずに次の同期でメモを作る
+                    if (!IsUnchanged(path, _hashes[path]))
+                    {
+                        Add(SyncActionKind.Deferred, path, null, null, Strings.SyncDetailChangedDuringSync);
+                        return;
+                    }
                     Local.Overwrite(path, text);
                 }
             }
@@ -569,11 +613,12 @@ public sealed class SyncEngine
         /// <summary>メモの版の内容を競合ファイルに保存する (ファイルはそのまま残す)</summary>
         private void AddConflictFile(SyncEntry entry, LocalFile file, RemoteVersion version)
         {
-            var conflictPath = WriteConflictFile(entry.RelativePath, file.Format, version.Content.Text);
+            var text = TextNormalizer.KeepUnchangedLines(file.Text, version.Content.Text);
+            var conflictPath = WriteConflictFile(entry.RelativePath, file.Format, text);
             Add(SyncActionKind.Conflict, entry.RelativePath, entry.NoteUuid, version.Content.Title, conflictPath);
             engine._logger.LogWarning("競合しました。メモの内容を {ConflictPath} に保存しました: {Path} ({Uuid} UID {Uid})",
                 conflictPath, entry.RelativePath, entry.NoteUuid, version.Uid);
-            WarnIfEncodingChanged(conflictPath, file.Format, version.Content.Text, entry.NoteUuid, version.Content.Title);
+            WarnIfEncodingChanged(conflictPath, file.Format, text, entry.NoteUuid, version.Content.Title);
         }
 
         /// <summary>フォルダーに並んでいる版をすべて読む (UID の小さい順)</summary>
@@ -594,6 +639,10 @@ public sealed class SyncEngine
             var hashes = versions.Select(v => v.Hash).Distinct().Order(StringComparer.Ordinal).ToList();
             return hashes.Count == 1 ? hashes[0] : TextNormalizer.Hash(string.Join("\n", hashes));
         }
+
+        /// <summary>ファイルが、この同期で読んだときのままか (読んだあとに保存・削除されていないか)</summary>
+        private bool IsUnchanged(string path, string hash) =>
+            Local.Read(path) is { } current && TextNormalizer.Hash(current.Text) == hash;
 
         private string WriteConflictFile(string path, TextFileFormat format, string remoteText)
         {

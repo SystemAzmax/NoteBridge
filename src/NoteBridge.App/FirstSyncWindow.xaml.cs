@@ -11,7 +11,8 @@ namespace NoteBridge.App;
 /// </summary>
 public sealed partial class FirstSyncWindow : Window
 {
-    private readonly TaskCompletionSource<bool> _result = new();
+    // 閉じる処理の中で続きが動かないようにする (同期を取りやめるときに、外から閉じることがあるため)
+    private readonly TaskCompletionSource<bool> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     internal FirstSyncWindow(IReadOnlyList<FirstSyncPlan> plans)
     {
@@ -25,7 +26,7 @@ public sealed partial class FirstSyncWindow : Window
         var lines = new List<string>();
         foreach (var plan in plans)
         {
-            lines.Add(plan.FolderName);
+            lines.Add(plan.Folder.Name);
             lines.AddRange(plan.Plan.Actions.Count > 0
                 ? plan.Plan.Actions.Select(a => "    " + SyncActionText.Describe(a))
                 : ["    " + Strings.FirstSyncNoChanges]);
