@@ -13,8 +13,9 @@ The tray app's screens are in English or Japanese (by default, Japanese if the W
 | Document | Contents |
 |---|---|
 | [User Guide](docs/UserGuide.md) | How to use the app and troubleshooting |
+| [Release Notes](docs/ReleaseNotes.md) | What changed in each version |
 | [Privacy Policy](docs/PrivacyPolicy.md) | What information the app handles and where it is stored |
-| [Build Guide](docs/BuildGuide.md) (in Japanese) | App names, version numbers, regenerating the license notices and the icon, the Store package |
+| [Build Guide](docs/BuildGuide.md) (in Japanese) | App names, version numbers, release notes, regenerating the license notices and the icon, the Store package |
 | [Development specification](docs/NoteBridge_開発指示書.md) (in Japanese) | Requirements and design |
 | [Note format](docs/note-format.md) (in Japanese) | The IMAP format of notes and iPhone behavior, verified with real data |
 
@@ -145,7 +146,7 @@ To run it, debug `src/NoteBridge.Package` in Visual Studio (see "Visual Studio �
 - Turning on "Start when you sign in to Windows" registers the app with the package's StartupTask
 - It does not sync at the same time as the CLI's sync / watch. Stop one before using the other
 - Logs are written to `logs\app-<date>.log` in the data folder (see Phase 4)
-- From App information at the bottom of the settings window, you can open About this app (version), License information, and User guide
+- From App information at the bottom of the settings window, you can open About this app (version), License information, User guide, Release notes, More apps (other apps by the developer), and Rate this app (the ratings and reviews page in the Microsoft Store)
 
 For details on each setting and troubleshooting, see the [User Guide](docs/UserGuide.md).
 

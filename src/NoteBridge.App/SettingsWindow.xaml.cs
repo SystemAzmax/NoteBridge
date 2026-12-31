@@ -1,6 +1,7 @@
 using MailKit;
 using MailKit.Security;
 using Microsoft.Extensions.Logging;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using NoteBridge.App.Resources;
@@ -20,6 +21,11 @@ namespace NoteBridge.App;
 /// </summary>
 public sealed partial class SettingsWindow : Window
 {
+    /// <summary>
+    /// 画面の最小の幅 (拡大率 100% のとき)。これより狭くすると、「アプリの情報」のボタンを 1 列にしても文字が切れる
+    /// </summary>
+    private const int MinWindowWidth = 320;
+
     private readonly NoteBridgeSettings _original;
     private readonly ILogger _logger;
     private readonly List<SettingsFolderEditor> _folderEditors = [];
@@ -36,6 +42,12 @@ public sealed partial class SettingsWindow : Window
         Title = string.Format(Strings.SettingsWindowTitle, AppInfoProvider.GetProductName());
         WindowIcon.Apply(AppWindow);
         AppWindow.Resize(new SizeInt32(680, 860));
+        Root.Loaded += (_, _) =>
+        {
+            ApplyMinimumWidth();
+            // 拡大率の違うモニターに移したときに、合わせ直す
+            Root.XamlRoot.Changed += (_, _) => ApplyMinimumWidth();
+        };
         AppAppearanceApplier.ApplyTheme(this, App.Theme);
 
         _original = SettingsStore.Load(AppPaths.SettingsFile);
@@ -112,6 +124,20 @@ public sealed partial class SettingsWindow : Window
         Port = _original.Imap.Port,
         UserName = userName,
     };
+
+    /// <summary>画面の最小の幅を、今のモニターの拡大率に合わせて決める (AppWindow の大きさは物理ピクセルのため)</summary>
+    private void ApplyMinimumWidth()
+    {
+        if (_closed || AppWindow.Presenter is not OverlappedPresenter presenter)
+        {
+            return;
+        }
+        var width = (int)Math.Ceiling(MinWindowWidth * Root.XamlRoot.RasterizationScale);
+        if (presenter.PreferredMinimumWidth != width)
+        {
+            presenter.PreferredMinimumWidth = width;
+        }
+    }
 
     private void UpdatePasswordHint()
     {
@@ -561,7 +587,51 @@ public sealed partial class SettingsWindow : Window
     /// <param name="e">イベント引数。</param>
     private async void OnUserGuideButtonClick(object sender, RoutedEventArgs e)
     {
-        var url = AppInfoProvider.UserGuideUrl;
+        await OpenPageAsync(AppInfoProvider.UserGuideUrl, Strings.UserGuideButton, Strings.UserGuideOpenFailed);
+    }
+
+    /// <summary>
+    /// 「リリースノート」ボタンのクリックイベントを処理します。
+    /// 表示言語のリリースノートを、既定のブラウザーで開きます。
+    /// </summary>
+    /// <param name="sender">イベント発生元。</param>
+    /// <param name="e">イベント引数。</param>
+    private async void OnReleaseNotesButtonClick(object sender, RoutedEventArgs e)
+    {
+        await OpenPageAsync(AppInfoProvider.ReleaseNotesUrl, Strings.ReleaseNotesButton, Strings.ReleaseNotesOpenFailed);
+    }
+
+    /// <summary>
+    /// 「ほかのアプリ」ボタンのクリックイベントを処理します。
+    /// 開発者のほかのアプリを紹介するページを、既定のブラウザーで開きます。
+    /// </summary>
+    /// <param name="sender">イベント発生元。</param>
+    /// <param name="e">イベント引数。</param>
+    private async void OnMoreAppsButtonClick(object sender, RoutedEventArgs e)
+    {
+        await OpenPageAsync(AppInfoProvider.MoreAppsUrl, Strings.MoreAppsButton, Strings.MoreAppsOpenFailed);
+    }
+
+    /// <summary>
+    /// 「アプリを評価する」ボタンのクリックイベントを処理します。
+    /// Microsoft Store の、このアプリの評価とレビューの画面を開きます。
+    /// </summary>
+    /// <param name="sender">イベント発生元。</param>
+    /// <param name="e">イベント引数。</param>
+    private async void OnRateAppButtonClick(object sender, RoutedEventArgs e)
+    {
+        await OpenPageAsync(AppInfoProvider.StoreReviewUrl, Strings.RateAppButton, Strings.RateAppOpenFailed);
+    }
+
+    /// <summary>
+    /// ページを、既定のブラウザーか Microsoft Store アプリで開きます。開けなかったときは、メッセージを表示します。
+    /// </summary>
+    /// <param name="url">開くページの URL。AppInfoProvider が作ったものだけを渡します。</param>
+    /// <param name="title">メッセージのタイトル（ボタンの名前）。</param>
+    /// <param name="openFailedFormat">開けなかったときのメッセージ。{0} は URL、{1} は理由。</param>
+    /// <returns>開き終えるか、メッセージのダイアログを閉じるまで待つタスク。</returns>
+    private async Task OpenPageAsync(string url, string title, string openFailedFormat)
+    {
         try
         {
             System.Diagnostics.Process.Start(
@@ -569,10 +639,8 @@ public sealed partial class SettingsWindow : Window
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "使い方ガイドを開けませんでした: {Url}", url);
-            await ShowMessageAsync(
-                Strings.UserGuideButton,
-                string.Format(Strings.UserGuideOpenFailed, url, ex.Message));
+            _logger.LogWarning(ex, "ページを開けませんでした: {Url}", url);
+            await ShowMessageAsync(title, string.Format(openFailedFormat, url, ex.Message));
         }
     }
 

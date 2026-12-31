@@ -5,7 +5,7 @@ namespace NoteBridge.Core.Tests.Services;
 
 /// <summary>
 /// <see cref="AppAboutInfo"/> のテスト。
-/// 「このアプリについて」に表示するバージョンと本文を検証します。
+/// 「このアプリについて」に表示するバージョンと本文、「アプリの情報」のボタンが開くページの URL を検証します。
 /// </summary>
 public class AppAboutInfoTests
 {
@@ -100,5 +100,65 @@ public class AppAboutInfoTests
 
         // Assert
         Assert.Equal(expected, url);
+    }
+
+    /// <summary>
+    /// 表示言語が日本語なら日本語版、それ以外なら英語版のリリースノートの URL になることを検証します。
+    /// </summary>
+    /// <param name="baseUrl">リリースノートのあるフォルダーの URL。</param>
+    /// <param name="cultureName">表示言語。</param>
+    /// <param name="expected">期待する URL。</param>
+    [Theory]
+    [InlineData("https://example.com/docs", "ja-JP", "https://example.com/docs/ReleaseNotes_ja.md")]
+    [InlineData("https://example.com/docs/", "ja", "https://example.com/docs/ReleaseNotes_ja.md")]
+    [InlineData("https://example.com/docs", "en-US", "https://example.com/docs/ReleaseNotes.md")]
+    [InlineData("https://example.com/docs", "fr-FR", "https://example.com/docs/ReleaseNotes.md")]
+    public void CreateReleaseNotesUrl_表示言語_日本語なら日本語版でそれ以外は英語版を返す(
+        string baseUrl,
+        string cultureName,
+        string expected)
+    {
+        // Act
+        var url = AppAboutInfo.CreateReleaseNotesUrl(baseUrl, CultureInfo.GetCultureInfo(cultureName));
+
+        // Assert
+        Assert.Equal(expected, url);
+    }
+
+    /// <summary>
+    /// 表示言語が日本語なら紹介のページ、それ以外なら Microsoft Store の発行元の一覧の URL になることを検証します。
+    /// 発行元の名前の日本語は、URL に使える形に直します。
+    /// </summary>
+    /// <param name="cultureName">表示言語。</param>
+    /// <param name="expected">期待する URL。</param>
+    [Theory]
+    [InlineData("ja-JP", "https://example.com/apps/")]
+    [InlineData("en-US", "https://apps.microsoft.com/search/publisher?name=%E3%81%82%E3%81%9A%E3%81%BE%E5%B1%8B")]
+    [InlineData("fr-FR", "https://apps.microsoft.com/search/publisher?name=%E3%81%82%E3%81%9A%E3%81%BE%E5%B1%8B")]
+    public void CreateMoreAppsUrl_表示言語_日本語なら紹介のページでそれ以外はストアの一覧を返す(
+        string cultureName,
+        string expected)
+    {
+        // Act
+        var url = AppAboutInfo.CreateMoreAppsUrl(
+            "https://example.com/apps/",
+            "あずま屋",
+            CultureInfo.GetCultureInfo(cultureName));
+
+        // Assert
+        Assert.Equal(expected, url);
+    }
+
+    /// <summary>
+    /// ストア ID から、評価とレビューの画面の URL を作ることを検証します。
+    /// </summary>
+    [Fact]
+    public void CreateStoreReviewUrl_ストアID_評価とレビューの画面のURLを返す()
+    {
+        // Act
+        var url = AppAboutInfo.CreateStoreReviewUrl("9PNK3KC7PLXK");
+
+        // Assert
+        Assert.Equal("ms-windows-store://review/?ProductId=9PNK3KC7PLXK", url);
     }
 }

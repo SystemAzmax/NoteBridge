@@ -374,6 +374,42 @@
 URL: {0}
 詳細: {1}</value>
   </data>
+  <data name="ReleaseNotesButton" xml:space="preserve">
+    <value>リリースノート</value>
+  </data>
+  <data name="ReleaseNotesButtonToolTip" xml:space="preserve">
+    <value>これまでのバージョンの変更点を Web ブラウザーで表示します。</value>
+  </data>
+  <data name="ReleaseNotesOpenFailed" xml:space="preserve">
+    <value>リリースノートを開けませんでした。
+
+URL: {0}
+詳細: {1}</value>
+  </data>
+  <data name="MoreAppsButton" xml:space="preserve">
+    <value>ほかのアプリ</value>
+  </data>
+  <data name="MoreAppsButtonToolTip" xml:space="preserve">
+    <value>このアプリの開発者が作ったほかのアプリを Web ブラウザーで表示します。</value>
+  </data>
+  <data name="MoreAppsOpenFailed" xml:space="preserve">
+    <value>ほかのアプリのページを開けませんでした。
+
+URL: {0}
+詳細: {1}</value>
+  </data>
+  <data name="RateAppButton" xml:space="preserve">
+    <value>アプリを評価する</value>
+  </data>
+  <data name="RateAppButtonToolTip" xml:space="preserve">
+    <value>Microsoft Store の評価とレビューの画面を開きます。</value>
+  </data>
+  <data name="RateAppOpenFailed" xml:space="preserve">
+    <value>Microsoft Store の評価の画面を開けませんでした。
+
+URL: {0}
+詳細: {1}</value>
+  </data>
   <data name="DialogOk" xml:space="preserve">
     <value>OK</value>
   </data>

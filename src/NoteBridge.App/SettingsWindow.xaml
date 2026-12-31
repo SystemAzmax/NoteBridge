@@ -5,7 +5,8 @@
     x:Class="NoteBridge.App.SettingsWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:res="using:NoteBridge.App.Resources">
+    xmlns:res="using:NoteBridge.App.Resources"
+    xmlns:views="using:NoteBridge.App.Views">
 
     <Grid x:Name="Root">
         <Grid.RowDefinitions>
@@ -164,13 +165,17 @@
                     Margin="0,8,0,0"
                     Style="{StaticResource SubtitleTextBlockStyle}"
                     Text="{x:Bind res:Strings.SettingsHeaderAppInfo}" />
-                <!-- 3 つのボタンは同じ幅で横に並べる (英語の「License information」が収まる幅にする) -->
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <StackPanel.Resources>
+                <!-- ボタンの幅をそろえて 3 つずつ並べる。画面の幅が足りなければ、文字が切れないように列を減らす。
+                     ボタンは既定で左寄せになり、そろえた幅まで広がらないため、Stretch を指定する -->
+                <views:UniformWrapPanel
+                    HorizontalAlignment="Left"
+                    MaxColumns="3"
+                    Spacing="8">
+                    <views:UniformWrapPanel.Resources>
                         <Style BasedOn="{StaticResource DefaultButtonStyle}" TargetType="Button">
-                            <Setter Property="Width" Value="180" />
+                            <Setter Property="HorizontalAlignment" Value="Stretch" />
                         </Style>
-                    </StackPanel.Resources>
+                    </views:UniformWrapPanel.Resources>
                     <Button
                         Click="OnAboutButtonClick"
                         Content="{x:Bind res:Strings.AboutButton}"
@@ -183,7 +188,19 @@
                         Click="OnUserGuideButtonClick"
                         Content="{x:Bind res:Strings.UserGuideButton}"
                         ToolTipService.ToolTip="{x:Bind res:Strings.UserGuideButtonToolTip}" />
-                </StackPanel>
+                    <Button
+                        Click="OnReleaseNotesButtonClick"
+                        Content="{x:Bind res:Strings.ReleaseNotesButton}"
+                        ToolTipService.ToolTip="{x:Bind res:Strings.ReleaseNotesButtonToolTip}" />
+                    <Button
+                        Click="OnMoreAppsButtonClick"
+                        Content="{x:Bind res:Strings.MoreAppsButton}"
+                        ToolTipService.ToolTip="{x:Bind res:Strings.MoreAppsButtonToolTip}" />
+                    <Button
+                        Click="OnRateAppButtonClick"
+                        Content="{x:Bind res:Strings.RateAppButton}"
+                        ToolTipService.ToolTip="{x:Bind res:Strings.RateAppButtonToolTip}" />
+                </views:UniformWrapPanel>
             </StackPanel>
         </ScrollViewer>
 
