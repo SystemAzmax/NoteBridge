@@ -2,6 +2,17 @@
 
 English | [日本語](ReleaseNotes_ja.md)
 
+## 1.2.0
+
+New features
+
+- App information: In Settings, App information now has "Release notes", "More apps", and "Rate this app". Open them any time to see what changed in each version, find other apps by the developer, or rate this app in the Microsoft Store.
+
+Improvements
+
+- The buttons under App information are now arranged so that their text is not cut off in a small window.
+- The version in About this app is now shown more simply.
+
 ## 1.1.0
 
 New features
