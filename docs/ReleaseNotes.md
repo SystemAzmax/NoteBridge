@@ -2,6 +2,22 @@
 
 Microsoft Store の「このバージョンの新機能」（listingData の `ReleaseNotes`、1,500 文字まで）に入れる文面を、バージョンごとに残す。新しいバージョンを上に足す。各言語のコードブロックの中身を、そのまま貼り付ける。
 
+## 1.2.0
+
+### 日本語（ja-jp）
+
+```text
+【改善】
+・「このアプリについて」のバージョンに「ストア版」と付けないようにしました。
+```
+
+### English (en-us)
+
+```text
+Improvements
+- The version in About this app no longer shows "Store version".
+```
+
 ## 1.1.0
 
 ### 日本語（ja-jp）

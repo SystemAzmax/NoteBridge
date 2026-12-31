@@ -55,7 +55,7 @@ section() {
      Microsoft.Extensions.Options 10.0.0、Microsoft.Extensions.Primitives 10.0.0、
      Microsoft.Win32.SystemEvents 10.0.0、System.Drawing.Common 10.0.0、
      System.Numerics.Tensors 9.0.0) - MIT License
- 10. .NET 10（.NET ランタイム 10.0.13。ストア版に同梱）- MIT License
+ 10. .NET 10（.NET ランタイム 10.0.13。アプリに同梱）- MIT License
  11. Microsoft Edge WebView2 SDK 1.0.3719.77 - BSD 3-Clause 形式のライセンス
  12. Windows App SDK 2.7.0（WinUI などの部品）- Microsoft ソフトウェア ライセンス条項
  13. Windows ML (Microsoft.Windows.AI.MachineLearning 2.5.96) - Microsoft ソフトウェア ライセンス条項
