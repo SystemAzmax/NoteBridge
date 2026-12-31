@@ -51,6 +51,12 @@ public enum SyncActionKind
     /// <summary>本文が空のメモ (iPhone で作った直後) なので、まだファイルを作らなかった</summary>
     EmptyNoteSkipped,
 
+    /// <summary>ファイルの文字コードで書けない文字 (Shift_JIS の絵文字など) があるので、UTF-8 (BOM 付き) に変えて書いた</summary>
+    EncodingChanged,
+
+    /// <summary>対応していない文字コードのファイルなので、同期しなかった (新しく見つけたとき)</summary>
+    UnsupportedEncoding,
+
     /// <summary>メモかファイルが処理の途中で変わった・使用中だったので、次の同期に回した</summary>
     Deferred,
 

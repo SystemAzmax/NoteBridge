@@ -103,9 +103,9 @@ The same folder cannot be used in two pairs.
 
 | Item | Description |
 | --- | --- |
-| Extensions to sync (comma-separated) | The types of files to sync. The default is `.txt, .md` |
+| Extensions to sync (comma-separated) | The types of files to sync. The default is `.txt, .md`. If you remove an extension, files with that extension stop syncing (neither the files nor the notes are deleted; if you add it back, syncing continues from where it stopped) |
 | Extension for files created from new iPhone notes | The extension of files created from notes you make on your iPhone. The default is `.txt` |
-| Encoding of new files | The encoding of new files (`utf-8`, `utf-8-bom`, or `shift_jis`). The default is `utf-8`. Existing files keep their original encoding |
+| Encoding of new files | The encoding of new files (`utf-8`, `utf-8-bom`, or `shift_jis`). The default is `utf-8`. Existing files keep their original encoding. In both cases, if a note contains characters that the encoding cannot store (such as emoji in `shift_jis`), the file is saved as UTF-8 with BOM and a notification appears |
 | Line endings | The line endings of new files (`CRLF` or `LF`). The default is `CRLF` |
 | Number of previous versions to keep before overwriting a file | Before a file is rewritten with an edit from your iPhone, its previous contents are kept in `.notebridge\history` in the sync folder, up to this number. The default is 10. Set 0 to keep none |
 | When a file is deleted, also move its note to the trash | When on, deleting a file moves the matching note to the Gmail trash. Off by default |
@@ -154,7 +154,7 @@ Logs are always written in Japanese.
 
 ### How Syncing Works
 
-- Note titles and file names: The title of a note is the first line of its text. A new file becomes a note whose text is the contents of the file (if the first line is empty, the file name without the extension is added as the first line). A new note on your iPhone becomes a file named after its title. If the title changes later, the file name is not changed.
+- Note titles and file names: The title of a note is the first line of its text. A new file becomes a note whose text is the contents of the file (if the first line is empty, the file name without the extension is added as the first line). A new note on your iPhone becomes a file named after its title (characters that Windows does not allow are replaced with full-width ones, and `_` is added if the name would be one that is not synced, such as a name starting with `~`). If the title changes later, the file name is not changed.
 - When the same note is edited on both sides (a conflict): The file is kept as it is, the iPhone version is saved as a conflict file named like `original name (iPhone conflict 2026-12-08 1530).txt`, and a notification appears. Compare the two, fix the original file, and save it; the note is then updated with its contents. Delete the conflict file when you no longer need it. (When the app is in Japanese, the name is like `original name (iPhone 競合 2026-12-08 1530).txt`. Conflict files are not synced, whichever name they have.)
 - When a note is deleted on your iPhone: The file is not deleted; it is moved to `.notebridge\trash` in the sync folder.
   - If you changed the file after the last sync, the file stays where it is, and a new note is created from it.
@@ -162,6 +162,7 @@ Logs are always written in Japanese.
 - When you move a note on your iPhone to the folder of another pair: In the pair it was moved from, the file is moved to `.notebridge\trash` as if the note were deleted; in the pair it was moved to, a new file is created.
 - When you sync only the selected files: If you uncheck a file, it stops syncing, but the app remembers which note it matches; if you check it again, syncing continues from where it stopped. If a note has the same contents as a selected file, the app matches them instead of creating a new note.
 - Notes with images, checklists, or tables: NoteBridge handles only text, so such notes are treated as read-only. Their files are created as read-only; changes on your iPhone are applied to the files, but changes to the files are not applied to the notes. A notification appears when such a note is found.
+- File encodings: Files in UTF-8, UTF-16 with a BOM, and Shift_JIS can be synced. When a file is found to be in another encoding (such as a Western ANSI encoding), it is not synced, so that its contents are not damaged, and a notification appears.
 - When NoteBridge updates a note, the old version is moved to the Gmail trash. Nothing is permanently deleted.
 
 ## 3. Troubleshooting
@@ -176,6 +177,11 @@ If you start it again, "NoteBridge is already running." appears.
 
 The app password is no longer valid (for example, you changed your Google account password or deleted the app password).
 Create a new app password, enter it in **App password** from **Settings...**, and select **Save**.
+
+### "Some files are not synced" appears
+
+The encoding of the files is not supported. Open each file in Notepad or another editor, check that the text is shown correctly, and save it again with **UTF-8** as the encoding. The file is synced after you save it.
+If a file looks right on Windows but its note is garbled on your iPhone, you can fix it in the same way.
 
 ### Test connection says the notes folder is not found
 
@@ -205,7 +211,7 @@ turn NoteBridge on in Startup apps in Task Manager, or in Windows Settings > App
 ### I want to see what the sync is doing
 
 Select **Open logs** in the menu to open the log folder. There is one file per day (`app-date.log`).
-A log includes the locations of synced files, note titles, and error details. It never includes note contents or passwords. Logs are written in Japanese.
+A log includes the locations of synced files, the titles and folder names of notes, your Gmail address, error details, and so on. It never includes note contents or passwords. Logs are written in Japanese.
 
 ## 4. Uninstall
 

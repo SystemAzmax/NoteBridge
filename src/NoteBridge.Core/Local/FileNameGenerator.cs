@@ -30,6 +30,8 @@ public static partial class FileNameGenerator
     /// <summary>
     /// タイトルをファイル名 (拡張子なし) にする。Windows で使えない文字は全角にし、
     /// 制御文字は除き、100 文字までに切り詰め、末尾のドットと空白を除く。
+    /// 同期の対象から外す名前 (<see cref="IsExcludedName"/>) になるときは「_」を足す。
+    /// 外れる名前のままだと、作ったファイルが次の同期の一覧に出ず、削除されたとみなされるため。
     /// </summary>
     public static string FromTitle(string title)
     {
@@ -48,13 +50,33 @@ public static partial class FileNameGenerator
             }
         }
 
-        var name = Truncate(builder.ToString().Trim(), MaxLength).TrimEnd('.', ' ', '　');
+        var name = builder.ToString().Trim();
+        if (HasTemporaryPrefix(name))
+        {
+            name = "_" + name;
+        }
+        name = Truncate(name, MaxLength).TrimEnd('.', ' ', '　');
         if (name.Length == 0)
         {
             return Untitled;
         }
-        return ReservedNames.Contains(name) ? name + "_" : name;
+        if (ConflictPattern().IsMatch(name))
+        {
+            return Truncate(name, MaxLength - 1) + "_";
+        }
+
+        // Windows の古い版では、「NUL.memo」のように最初のドットより前が予約名のときも、予約名として扱われる
+        var stem = name.Split('.', 2)[0].TrimEnd(' ');
+        return ReservedNames.Contains(stem)
+            ? Truncate(stem + "_" + name[stem.Length..], MaxLength).TrimEnd('.', ' ', '　')
+            : name;
     }
+
+    /// <summary>同期の対象から外す名前か (エディターなどの一時ファイルと、競合ファイル。開発指示書 6.1)</summary>
+    public static bool IsExcludedName(string fileName) => HasTemporaryPrefix(fileName) || IsConflictFile(fileName);
+
+    private static bool HasTemporaryPrefix(string name) =>
+        name.StartsWith('~') || name.StartsWith(".~lock", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// 使われていないファイル名を選ぶ。同名があれば「名前 (2).txt」「名前 (3).txt」… にする。

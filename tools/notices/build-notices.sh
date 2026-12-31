@@ -55,11 +55,11 @@ section() {
      Microsoft.Extensions.Options 10.0.0、Microsoft.Extensions.Primitives 10.0.0、
      Microsoft.Win32.SystemEvents 10.0.0、System.Drawing.Common 10.0.0、
      System.Numerics.Tensors 9.0.0) - MIT License
- 10. .NET 10（.NET ランタイム 10.0.13。アプリに同梱）- MIT License
+ 10. .NET 10（.NET ランタイム 10.0.16。アプリに同梱）- MIT License
  11. Microsoft Edge WebView2 SDK 1.0.3719.77 - BSD 3-Clause 形式のライセンス
  12. Windows App SDK 2.7.0（WinUI などの部品）- Microsoft ソフトウェア ライセンス条項
  13. Windows ML (Microsoft.Windows.AI.MachineLearning 2.5.96) - Microsoft ソフトウェア ライセンス条項
- 14. Windows SDK の .NET 向けプロジェクション (Microsoft.Windows.SDK.NET.Ref 10.0.19041.57)
+ 14. Windows SDK の .NET 向けプロジェクション (Microsoft.Windows.SDK.NET.Ref 10.0.19041.87)
      - Microsoft ソフトウェア ライセンス条項
 
 付録として、.NET のライブラリ、Microsoft Edge WebView2 SDK、Windows App SDK、
@@ -111,8 +111,8 @@ EOF
 
   # ストア版は .NET のランタイムを同梱する (自己完結型)。バージョンは、発行したフォルダーの NoteBridge.deps.json の
   # runtimepack.Microsoft.NETCore.App.Runtime.win-x64 で確かめる
-  section "10. .NET 10 (.NET Runtime 10.0.13) - MIT License"
-  emit_file "$P/microsoft.netcore.app.runtime.win-x64/10.0.13/LICENSE.TXT"
+  section "10. .NET 10 (.NET Runtime 10.0.16) - MIT License"
+  emit_file "$P/microsoft.netcore.app.runtime.win-x64/10.0.16/LICENSE.TXT"
 
   section "11. Microsoft Edge WebView2 SDK 1.0.3719.77 - BSD 3-Clause style license"
   emit_file "$P/microsoft.web.webview2/1.0.3719.77/LICENSE.txt"
@@ -132,7 +132,7 @@ Third-party notices for Windows ML (including ONNX Runtime) are included in Appe
 EOF
 
   # 見出しのバージョンは、src/NoteBridge.App/obj/project.assets.json の Microsoft.Windows.SDK.NET.Ref で確かめる
-  section "14. Windows SDK .NET Projection (Microsoft.Windows.SDK.NET.Ref 10.0.19041.57) - Microsoft Software License Terms"
+  section "14. Windows SDK .NET Projection (Microsoft.Windows.SDK.NET.Ref 10.0.19041.87) - Microsoft Software License Terms"
   cat <<'EOF'
 Copyright (c) Microsoft Corporation. All rights reserved.
 Redistributed under the Microsoft Software License Terms for the Windows SDK.
@@ -156,5 +156,5 @@ EOF
   emit_file "$P/microsoft.windows.ai.machinelearning/2.5.96/ThirdPartyNotices.txt"
 
   section "付録 F. .NET Runtime - THIRD-PARTY-NOTICES.TXT"
-  emit_file "$P/microsoft.netcore.app.runtime.win-x64/10.0.13/THIRD-PARTY-NOTICES.TXT"
+  emit_file "$P/microsoft.netcore.app.runtime.win-x64/10.0.16/THIRD-PARTY-NOTICES.TXT"
 } | sed 's/$/\r/' > "$OUT"  # Windows で開くファイルのため、改行を CRLF にして書き出す

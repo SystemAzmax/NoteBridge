@@ -12,6 +12,9 @@ public class FileNameGeneratorTests
     [InlineData("", "無題")]
     [InlineData("...", "無題")]
     [InlineData("CON", "CON_")]
+    [InlineData("nul.memo", "nul_.memo")]
+    [InlineData("COM1 .a.b", "COM1_ .a.b")]
+    [InlineData("CONTENTS.memo", "CONTENTS.memo")]
     public void タイトルからファイル名を作る(string title, string expected)
     {
         FileNameGenerator.FromTitle(title).Should().Be(expected);
@@ -24,6 +27,37 @@ public class FileNameGeneratorTests
 
         name.Should().Be(new string('あ', 99));
         FileNameGenerator.FromTitle(new string('い', 150)).Should().HaveLength(100);
+    }
+
+    [Theory]
+    [InlineData("~下書き", "_~下書き")]
+    [InlineData("~", "_~")]
+    [InlineData("  ~$メモ", "_~$メモ")]
+    [InlineData(".~lock.メモ", "_.~lock.メモ")]
+    [InlineData(".~LOCK", "_.~LOCK")]
+    [InlineData("会議 (iPhone 競合 2026-12-08 1816)", "会議 (iPhone 競合 2026-12-08 1816)_")]
+    [InlineData("memo (iPhone conflict 2026-12-08 1816) (2)", "memo (iPhone conflict 2026-12-08 1816) (2)_")]
+    [InlineData("10~12時", "10~12時")]
+    public void 同期の対象から外れる名前になるタイトルは_対象になる名前にする(string title, string expected)
+    {
+        var name = FileNameGenerator.FromTitle(title);
+
+        name.Should().Be(expected);
+        FileNameGenerator.IsExcludedName(name + ".txt").Should().BeFalse();
+        FileNameGenerator.IsExcludedName(FileNameGenerator.MakeUnique(name, ".txt", candidate => candidate == name + ".txt")).Should().BeFalse();
+    }
+
+    [Fact]
+    public void 名前に文字を足しても100文字を超えない()
+    {
+        const string conflict = " (iPhone 競合 2026-12-08 1816)";
+        foreach (var title in new[] { "~" + new string('あ', 150), new string('い', 100 - conflict.Length) + conflict, "NUL." + new string('う', 96) })
+        {
+            var name = FileNameGenerator.FromTitle(title);
+
+            name.Should().HaveLength(100);
+            FileNameGenerator.IsExcludedName(name + ".txt").Should().BeFalse();
+        }
     }
 
     [Fact]

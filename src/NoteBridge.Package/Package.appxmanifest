@@ -1,8 +1,8 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 
 <!-- ストア版のパッケージ (開発指示書 9 章のフェーズ 4)。
-     Identity の Name と Publisher は仮の値。Partner Center でアプリ名を予約したら、Visual Studio の
-     「公開」→「アプリケーションをストアと関連付ける」で書き換わる (docs/BuildGuide.md の「ストア版のパッケージ」) -->
+     Identity の Name と Publisher は、Partner Center で予約したアプリの値。手では変えない。Visual Studio の
+     「公開」→「アプリケーションをストアと関連付ける」で入れたもの (docs/BuildGuide.md の「ストア版のパッケージ」) -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"

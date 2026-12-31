@@ -59,7 +59,7 @@ internal sealed class SettingsFolderEditor
         {
             Header = Strings.SettingsImapFolder,
             IsEditable = true,
-            MinWidth = 320,
+            MinWidth = 160,
             PlaceholderText = "Notes/...",
             Text = folder.ImapFolder,
             HorizontalAlignment = HorizontalAlignment.Stretch,

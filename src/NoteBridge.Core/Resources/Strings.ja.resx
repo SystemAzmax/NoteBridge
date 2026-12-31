@@ -59,6 +59,9 @@
   <data name="FileNameConflict" xml:space="preserve">
     <value>{0} (iPhone 競合 {1})</value>
   </data>
+  <data name="LocalFileEncodingUnsupported" xml:space="preserve">
+    <value>対応していない文字コードのファイルです (UTF-8、BOM 付きの UTF-16、Shift_JIS に対応しています)。</value>
+  </data>
   <data name="LocalFolderMissing" xml:space="preserve">
     <value>同期フォルダーがありません: {0}</value>
   </data>
@@ -193,6 +196,12 @@
   </data>
   <data name="SyncActionEmptyNoteSkipped" xml:space="preserve">
     <value>本文が空のメモなのでまだファイルを作らない</value>
+  </data>
+  <data name="SyncActionEncodingChanged" xml:space="preserve">
+    <value>ファイルの文字コードで書けない文字があるので、UTF-8 に変える</value>
+  </data>
+  <data name="SyncActionUnsupportedEncoding" xml:space="preserve">
+    <value>対応していない文字コードなので同期しない</value>
   </data>
   <data name="SyncActionDeferred" xml:space="preserve">
     <value>次の同期に回す</value>

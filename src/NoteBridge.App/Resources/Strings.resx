@@ -96,6 +96,20 @@
     <value>Changes to the files are not applied to notes that contain images or other content.
 {0}</value>
   </data>
+  <data name="NotifyEncodingChangedTitle" xml:space="preserve">
+    <value>File encoding changed to UTF-8</value>
+  </data>
+  <data name="NotifyEncodingChangedMessage" xml:space="preserve">
+    <value>Saved as UTF-8 with BOM to keep emoji and other characters in the notes.
+{0}</value>
+  </data>
+  <data name="NotifyUnsupportedEncodingTitle" xml:space="preserve">
+    <value>Some files are not synced</value>
+  </data>
+  <data name="NotifyUnsupportedEncodingMessage" xml:space="preserve">
+    <value>The encoding of these files is not supported. Save them as UTF-8 to sync them.
+{0}</value>
+  </data>
   <data name="NotifyAuthFailedTitle" xml:space="preserve">
     <value>Gmail authentication failed</value>
   </data>

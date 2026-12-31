@@ -28,16 +28,19 @@ public sealed class SyncEngineTests : IDisposable
     }
 
     /// <param name="selectedFiles">同期するファイルとして選んだもの。null ならすべて同期する</param>
-    private SyncEngine CreateEngine(bool propagateLocalDeletes = false, IEnumerable<string>? selectedFiles = null)
+    /// <param name="extensions">同期する拡張子。null なら .txt と .md</param>
+    private SyncEngine CreateEngine(bool propagateLocalDeletes = false, IEnumerable<string>? selectedFiles = null,
+        IEnumerable<string>? extensions = null, string newFileEncoding = "utf-8")
     {
-        var local = new LocalFolderStore(_syncFolder, [".txt", ".md"], TextFileFormat.ForNewFile("utf-8", "CRLF"), 10, _time,
+        var local = new LocalFolderStore(_syncFolder, extensions ?? [".txt", ".md"], TextFileFormat.ForNewFile(newFileEncoding, "CRLF"), 10, _time,
             path => File.Delete(path), selectedFiles);
         return new SyncEngine(_remote, local, _state, new SyncOptions(".txt", propagateLocalDeletes), NullLogger.Instance, _time);
     }
 
-    private async Task<SyncReport> SyncAsync(bool dryRun = false, bool propagateLocalDeletes = false, IEnumerable<string>? selectedFiles = null)
+    private async Task<SyncReport> SyncAsync(bool dryRun = false, bool propagateLocalDeletes = false, IEnumerable<string>? selectedFiles = null,
+        IEnumerable<string>? extensions = null, string newFileEncoding = "utf-8")
     {
-        var report = await CreateEngine(propagateLocalDeletes, selectedFiles).SyncOnceAsync(dryRun);
+        var report = await CreateEngine(propagateLocalDeletes, selectedFiles, extensions, newFileEncoding).SyncOnceAsync(dryRun);
         report.HasErrors.Should().BeFalse(string.Join("\n", report.Of(SyncActionKind.Error).Select(a => a.Detail)));
         _time.Advance(TimeSpan.FromMinutes(1));
         return report;
@@ -226,6 +229,194 @@ public sealed class SyncEngineTests : IDisposable
         File.ReadAllBytes(LocalPath("sjis.txt")).Should().Equal(TextFileFormat.ShiftJis.GetBytes("タイトル\n版2 ①\n"));
         Directory.GetFiles(Path.Combine(_syncFolder, ".notebridge", "history")).Should().ContainSingle();
         (await SyncAsync()).Actions.Should().BeEmpty();
+    }
+
+    // ---- 文字コード (6.8) ----
+
+    [Fact]
+    public async Task ShiftJISのファイルに書けない文字がメモに入ったら_UTF8に変えて書いて知らせ_メモは化けない()
+    {
+        File.WriteAllBytes(LocalPath("sjis.txt"), TextFileFormat.ShiftJis.GetBytes("買い物\r\n牛乳\r\n"));
+        await SyncAsync();
+        var uuid = UuidOf("sjis.txt");
+        const string edited = "買い物\n牛乳😄\n10時〜12時 ♡ café";
+        _remote.SimulateEdit(uuid, edited);
+
+        var planned = await SyncAsync(dryRun: true);
+        var report = await SyncAsync();
+
+        planned.Of(SyncActionKind.EncodingChanged).Should().ContainSingle();
+        report.Actions.Select(a => a.Kind).Should().Equal(SyncActionKind.UpdatedLocal, SyncActionKind.EncodingChanged);
+        report.Actions[1].RelativePath.Should().Be("sjis.txt");
+        File.ReadAllBytes(LocalPath("sjis.txt")).Should().Equal([0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(edited.Replace("\n", "\r\n") + "\r\n")]);
+        (await SyncAsync()).Actions.Should().BeEmpty();
+        _remote.TextOf(uuid).Should().Be(edited);
+        _remote.UpdateCount.Should().Be(0);
+
+        // 一度 UTF-8 にしたら、次からは知らせない
+        _remote.SimulateEdit(uuid, edited + "\n🍞");
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.UpdatedLocal);
+    }
+
+    [Fact]
+    public async Task 新しいファイルがShiftJISの設定でも_書けない文字のあるメモはUTF8のファイルにする()
+    {
+        var plain = _remote.SimulateNewNote("書ける\n日本語");
+        var emoji = _remote.SimulateNewNote("書けない\n😄");
+
+        var report = await SyncAsync(newFileEncoding: "shift_jis");
+
+        report.Of(SyncActionKind.EncodingChanged).Should().ContainSingle(a => a.RelativePath == "書けない.txt");
+        File.ReadAllBytes(LocalPath("書ける.txt")).Should().Equal(TextFileFormat.ShiftJis.GetBytes("書ける\r\n日本語\r\n"));
+        ReadLocal("書けない.txt").Should().Be("書けない\r\n😄\r\n");
+        (await SyncAsync(newFileEncoding: "shift_jis")).Actions.Should().BeEmpty();
+        _remote.TextOf(plain).Should().Be("書ける\n日本語");
+        _remote.TextOf(emoji).Should().Be("書けない\n😄");
+    }
+
+    [Fact]
+    public async Task ShiftJISのファイルが競合したときも_競合ファイルのiPhoneの内容は化けない()
+    {
+        File.WriteAllBytes(LocalPath("sjis.txt"), TextFileFormat.ShiftJis.GetBytes("題\r\n元\r\n"));
+        await SyncAsync();
+        File.WriteAllBytes(LocalPath("sjis.txt"), TextFileFormat.ShiftJis.GetBytes("題\r\nWindows\r\n"));
+        _remote.SimulateEdit(UuidOf("sjis.txt"), "題\niPhone 😄");
+
+        var report = await SyncAsync();
+
+        var conflict = report.Of(SyncActionKind.Conflict).Single().Detail!;
+        report.Of(SyncActionKind.EncodingChanged).Should().ContainSingle(a => a.RelativePath == conflict);
+        ReadLocal(conflict).Should().Be("題\r\niPhone 😄\r\n");
+        File.ReadAllBytes(LocalPath("sjis.txt")).Should().Equal(TextFileFormat.ShiftJis.GetBytes("題\r\nWindows\r\n"), "元のファイルの文字コードは変えない");
+    }
+
+    [Fact]
+    public async Task 一行目に入れるファイル名をShiftJISで書けなければ_UTF8に変えて書く()
+    {
+        File.WriteAllBytes(LocalPath("café.txt"), TextFileFormat.ShiftJis.GetBytes("\r\n日本語\r\n"));
+
+        var report = await SyncAsync();
+
+        report.Of(SyncActionKind.EncodingChanged).Should().ContainSingle(a => a.RelativePath == "café.txt");
+        _remote.TextOf(UuidOf("café.txt")).Should().Be("café\n\n日本語");
+        ReadLocal("café.txt").Should().Be("café\r\n\r\n日本語\r\n");
+        (await SyncAsync()).Actions.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task 対応していない文字コードのファイルは_同期せずに一度だけ知らせ_保存し直されたら続きから同期する(bool propagateLocalDeletes)
+    {
+        var ansi = Encoding.GetEncoding(1252);
+        WriteLocal("a.txt", "cafe\r\n1");
+        WriteLocal("b.txt", "b");
+        await SyncAsync();
+        var uuid = UuidOf("a.txt");
+        File.WriteAllBytes(LocalPath("a.txt"), ansi.GetBytes("café au lait\r\n2"));
+        File.WriteAllBytes(LocalPath("新規.txt"), ansi.GetBytes("résumé\r\n"));
+        WriteLocal("b.txt", "b\r\n2");
+        _remote.SimulateEdit(uuid, "cafe\niPhone");
+        var engine = CreateEngine(propagateLocalDeletes);
+
+        // ドライラン (初回の同期の確認) で見せただけでは、知らせたことにしない
+        (await engine.SyncOnceAsync(dryRun: true)).Of(SyncActionKind.UnsupportedEncoding).Should().HaveCount(2);
+        var first = await engine.SyncOnceAsync(dryRun: false);
+        var second = await engine.SyncOnceAsync(dryRun: false);
+        var third = await engine.SyncOnceAsync(dryRun: false);
+
+        first.Of(SyncActionKind.UnsupportedEncoding).Select(a => a.RelativePath).Should().BeEquivalentTo("a.txt", "新規.txt");
+        first.Of(SyncActionKind.UpdatedRemote).Should().ContainSingle(a => a.RelativePath == "b.txt", "ほかのファイルは同期を続ける");
+        second.Actions.Should().BeEmpty();
+        third.Actions.Should().BeEmpty();
+        File.ReadAllBytes(LocalPath("a.txt")).Should().Equal(ansi.GetBytes("café au lait\r\n2"));
+        _remote.TextOf(uuid).Should().Be("cafe\niPhone");
+        _remote.CreateCount.Should().Be(2);
+
+        WriteLocal("新規.txt", "résumé\r\n");
+        WriteLocal("a.txt", "cafe\r\n1");
+        var saved = await engine.SyncOnceAsync(dryRun: false);
+
+        saved.Of(SyncActionKind.CreatedRemote).Should().ContainSingle(a => a.Title == "résumé");
+        ReadLocal("a.txt").Should().Be("cafe\r\niPhone");
+    }
+
+    // ---- 同期の対象から外れる名前と拡張子 (6.1) ----
+
+    [Theory]
+    [InlineData("~下書き", "_~下書き.txt")]
+    [InlineData(".~lock.メモ", "_.~lock.メモ.txt")]
+    [InlineData("会議 (iPhone 競合 2026-12-08 1816)", "会議 (iPhone 競合 2026-12-08 1816)_.txt")]
+    public async Task 対象から外れる名前になるタイトルのメモも_作ったファイルを続けて同期する(string title, string fileName)
+    {
+        var uuid = _remote.SimulateNewNote(title + "\n本文");
+
+        await SyncAsync(propagateLocalDeletes: true);
+
+        LocalFiles().Should().Equal(fileName);
+        (await SyncAsync(propagateLocalDeletes: true)).Actions.Should().BeEmpty();
+        WriteLocal(fileName, title + "\r\n本文 2");
+        await SyncAsync(propagateLocalDeletes: true);
+        _remote.TextOf(uuid).Should().Be(title + "\n本文 2");
+    }
+
+    [Fact]
+    public async Task 前の版が作った対象外の名前のファイルは_削除されたとみなさない()
+    {
+        // 1.1.0 までは「~下書き.txt」のような名前で作り、対応付けていた
+        WriteLocal("下書き.txt", "~下書き");
+        await SyncAsync();
+        var entry = _state.GetAll().Single();
+        File.Move(LocalPath("下書き.txt"), LocalPath("~下書き.txt"));
+        entry.RelativePath = "~下書き.txt";
+        _state.Save(entry);
+
+        var report = await SyncAsync(propagateLocalDeletes: true);
+
+        report.Actions.Should().BeEmpty();
+        _remote.TextOf(entry.NoteUuid).Should().Be("~下書き");
+        _state.GetAll().Single().IsDeleted.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task 同期する拡張子を外しても_削除されたとみなさず_戻したら続きから同期する(bool propagateLocalDeletes)
+    {
+        WriteLocal("a.md", "a");
+        WriteLocal("b.txt", "b");
+        await SyncAsync();
+        var uuid = UuidOf("a.md");
+
+        var removed = await SyncAsync(propagateLocalDeletes: propagateLocalDeletes, extensions: [".txt"]);
+        _remote.SimulateEdit(uuid, "a\niPhone");
+        await SyncAsync(propagateLocalDeletes: propagateLocalDeletes, extensions: [".txt"]);
+
+        removed.Actions.Should().BeEmpty();
+        ReadLocal("a.md").Should().Be("a");
+        LocalFiles().Should().Equal("a.md", "b.txt");
+        _remote.Uuids.Should().HaveCount(2);
+
+        var restored = await SyncAsync(propagateLocalDeletes: propagateLocalDeletes);
+
+        restored.Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.UpdatedLocal && a.RelativePath == "a.md");
+        ReadLocal("a.md").Should().Be("a\r\niPhone");
+        _remote.CreateCount.Should().Be(2);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task 隠しファイルにしても_削除されたとみなさない(bool propagateLocalDeletes)
+    {
+        WriteLocal("a.txt", "a");
+        await SyncAsync();
+        File.SetAttributes(LocalPath("a.txt"), FileAttributes.Hidden);
+
+        (await SyncAsync(propagateLocalDeletes: propagateLocalDeletes)).Actions.Should().BeEmpty();
+
+        _remote.TextOf(UuidOf("a.txt")).Should().Be("a");
+        _state.GetAll().Single().IsDeleted.Should().BeFalse();
     }
 
     [Fact]

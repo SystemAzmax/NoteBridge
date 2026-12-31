@@ -95,6 +95,20 @@
     <value>画像などを含むメモは、ファイルを変えてもメモに反映しません。
 {0}</value>
   </data>
+  <data name="NotifyEncodingChangedTitle" xml:space="preserve">
+    <value>ファイルの文字コードを UTF-8 に変えました</value>
+  </data>
+  <data name="NotifyEncodingChangedMessage" xml:space="preserve">
+    <value>メモの絵文字などを残すため、BOM 付きの UTF-8 で保存しました。
+{0}</value>
+  </data>
+  <data name="NotifyUnsupportedEncodingTitle" xml:space="preserve">
+    <value>同期できないファイルがあります</value>
+  </data>
+  <data name="NotifyUnsupportedEncodingMessage" xml:space="preserve">
+    <value>対応していない文字コードのファイルです。UTF-8 で保存し直すと同期します。
+{0}</value>
+  </data>
   <data name="NotifyAuthFailedTitle" xml:space="preserve">
     <value>Gmail の認証に失敗しました</value>
   </data>

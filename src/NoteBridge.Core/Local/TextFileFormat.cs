@@ -1,4 +1,5 @@
 using System.Text;
+using NoteBridge.Core.Conversion;
 using NoteBridge.Core.Resources;
 
 namespace NoteBridge.Core.Local;
@@ -6,6 +7,7 @@ namespace NoteBridge.Core.Local;
 /// <summary>
 /// テキストファイルの文字コード・BOM・改行 (開発指示書 6.8)。
 /// 既存のファイルはこの形を保って書き戻し、新規ファイルは設定の形で書く。
+/// その文字コードで書けない文字があるときだけ、UTF-8 (BOM 付き) に変える (<see cref="ForText"/>)。
 /// </summary>
 public sealed record TextFileFormat(Encoding Encoding, bool HasBom, string NewLine, bool EndsWithNewLine)
 {
@@ -44,6 +46,7 @@ public sealed record TextFileFormat(Encoding Encoding, bool HasBom, string NewLi
     /// バイト列の文字コードと改行を判定して、テキスト (改行は LF) にする。
     /// BOM があればそれに従い、無ければ UTF-8 として読み、不正なバイト列があれば Shift_JIS で読み直す。
     /// </summary>
+    /// <exception cref="TextEncodingException">どの文字コードとしても正しく読めない (そのまま書き戻すとファイルが壊れる)</exception>
     public static (string Text, TextFileFormat Format) Decode(byte[] bytes)
     {
         ArgumentNullException.ThrowIfNull(bytes);
@@ -55,19 +58,19 @@ public sealed record TextFileFormat(Encoding Encoding, bool HasBom, string NewLi
         {
             encoding = new UTF8Encoding(false);
             hasBom = true;
-            raw = encoding.GetString(bytes, 3, bytes.Length - 3);
+            raw = GetStringStrictly(StrictUtf8, bytes, 3);
         }
         else if (bytes is [0xFF, 0xFE, ..])
         {
             encoding = new UnicodeEncoding(bigEndian: false, byteOrderMark: false);
             hasBom = true;
-            raw = encoding.GetString(bytes, 2, bytes.Length - 2);
+            raw = GetStringStrictly(new UnicodeEncoding(bigEndian: false, byteOrderMark: false, throwOnInvalidBytes: true), bytes, 2);
         }
         else if (bytes is [0xFE, 0xFF, ..])
         {
             encoding = new UnicodeEncoding(bigEndian: true, byteOrderMark: false);
             hasBom = true;
-            raw = encoding.GetString(bytes, 2, bytes.Length - 2);
+            raw = GetStringStrictly(new UnicodeEncoding(bigEndian: true, byteOrderMark: false, throwOnInvalidBytes: true), bytes, 2);
         }
         else
         {
@@ -79,6 +82,10 @@ public sealed record TextFileFormat(Encoding Encoding, bool HasBom, string NewLi
             }
             catch (DecoderFallbackException)
             {
+                if (!IsShiftJis(bytes))
+                {
+                    throw new TextEncodingException();
+                }
                 encoding = ShiftJis;
                 raw = encoding.GetString(bytes);
             }
@@ -111,6 +118,67 @@ public sealed record TextFileFormat(Encoding Encoding, bool HasBom, string NewLi
         }
         var preamble = BomOf(Encoding);
         return [.. preamble, .. content];
+    }
+
+    /// <summary>この形で書いて読み直したとき、同じ内容になるか (書けない文字が「?」などに置き換わらないか)</summary>
+    public bool CanRepresent(string text)
+    {
+        try
+        {
+            return TextNormalizer.Normalize(Decode(Encode(text)).Text) == TextNormalizer.Normalize(text);
+        }
+        catch (TextEncodingException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>テキストを書くための形。この文字コードで書けない文字 (Shift_JIS の絵文字など) があれば、UTF-8 (BOM 付き) に変える</summary>
+    public TextFileFormat ForText(string text) =>
+        CanRepresent(text) ? this : this with { Encoding = new UTF8Encoding(false), HasBom = true };
+
+    private static string GetStringStrictly(Encoding strictEncoding, byte[] bytes, int offset)
+    {
+        try
+        {
+            return strictEncoding.GetString(bytes, offset, bytes.Length - offset);
+        }
+        catch (DecoderFallbackException ex)
+        {
+            throw new TextEncodingException(ex);
+        }
+    }
+
+    /// <summary>
+    /// Shift_JIS (CP932) の文字だけでできているか。欧文の ANSI などのファイルを Shift_JIS と読み違えて壊さないように、符号を 1 つずつ確かめる。
+    /// .NET の厳密な読み取り (例外を投げる設定) は、「髙」など 2 つの符号を持つ文字の片方まで不正とみなすので使わない。
+    /// 外字は、欧文の「ñ」や「ß」の符号と重なるので、Shift_JIS とみなさない。
+    /// </summary>
+    private static bool IsShiftJis(byte[] bytes)
+    {
+        var encoding = ShiftJis;
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            var lead = bytes[i];
+            if (lead is < 0x80 or (>= 0xA1 and <= 0xDF))
+            {
+                continue; // ASCII と半角カナ
+            }
+            if (lead is 0x80 or 0xA0 or > 0xFC || i + 1 == bytes.Length)
+            {
+                return false;
+            }
+            i++;
+            // 割り当ての無い符号は「・」(81 45) に置き換わって読まれる
+            var character = encoding.GetString(bytes, i - 1, 2);
+            if (character.Length != 1
+                || character[0] is >= '\uE000' and <= '\uF8FF'
+                || (character[0] == '・' && (lead != 0x81 || bytes[i] != 0x45)))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static byte[] BomOf(Encoding encoding) => encoding switch

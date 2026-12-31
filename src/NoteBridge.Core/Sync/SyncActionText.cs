@@ -23,6 +23,8 @@ public static class SyncActionText
         SyncActionKind.ReadOnlySkipped => Strings.SyncActionReadOnlySkipped,
         SyncActionKind.ReadOnlyDetected => Strings.SyncActionReadOnlyDetected,
         SyncActionKind.EmptyNoteSkipped => Strings.SyncActionEmptyNoteSkipped,
+        SyncActionKind.EncodingChanged => Strings.SyncActionEncodingChanged,
+        SyncActionKind.UnsupportedEncoding => Strings.SyncActionUnsupportedEncoding,
         SyncActionKind.Deferred => Strings.SyncActionDeferred,
         SyncActionKind.Error => Strings.SyncActionError,
         _ => kind.ToString(),

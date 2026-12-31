@@ -4,7 +4,8 @@
 
 ## 日本語
 
-制定日: 2026 年 12 月 8 日
+制定日: 2026 年 12 月 8 日  
+改定日: 2026 年 12 月 31 日
 
 SystemAzmax（以下「開発者」）は、Windows 用アプリ「メモブリッジ」（英語名: NoteBridge、以下「本アプリ」）における
 利用者の情報の取り扱いについて、次のとおり定めます。
@@ -21,8 +22,10 @@ SystemAzmax（以下「開発者」）は、Windows 用アプリ「メモブリ�
 同期のため、Google の IMAP サーバー（`imap.gmail.com`）に暗号化した通信（SSL/TLS）で接続し、次のことを行います。
 
 - 利用者が設定した Gmail のアドレスとアプリパスワードで、Gmail にサインインします
-- 利用者が設定した 1 つのメモのフォルダー（例: `Notes/フォルダー名`）にあるメモを読み取ります
-- 同期フォルダーのテキストファイルの内容を、そのフォルダーにメモとして書き込みます
+- 利用者が設定したメモのフォルダー（例: `Notes/フォルダー名`。5 つまで設定できます）にあるメモを読み取ります
+- 同期フォルダーのテキストファイルの内容を、組にしたメモのフォルダーにメモとして書き込みます
+- メモのフォルダーを選んだり探したりするために、Gmail のフォルダー（ラベル）の名前の一覧を読み取ります
+- 設定の画面で「新しいフォルダー...」を使った場合に、Gmail の `Notes` の下にフォルダーを作ります
 - メモを更新したときの古い版と、削除したファイルに対応するメモ（設定でオンにした場合）を、Gmail のゴミ箱へ移します
 
 設定したフォルダーの外のメールやメモには、読み取りも書き込みもしません。
@@ -37,7 +40,7 @@ Gmail に送ったメモは Google のサービスで扱われ、[Google プラ�
 - 設定（同期するフォルダー、Gmail のアドレス、メモのフォルダー、同期の間隔など）。`%LOCALAPPDATA%\Packages` の中の、メモブリッジのパッケージのフォルダー（名前に `NoteBridge_` を含みます）の `LocalState` フォルダー（以下「データのフォルダー」）の `settings.json` に保存します
 - Gmail のアプリパスワード。Windows の資格情報マネージャーに保存します（設定ファイルやログには書きません）
 - ファイルとメモの対応付け（ファイルの場所、メモの識別子、内容のハッシュ値など）と、同期の対象（同期するフォルダー、Gmail のアドレス、メモのフォルダー）。同期するフォルダーごとに、データのフォルダーの中の `state` フォルダーに保存します
-- 動作の記録（ログ）。同期したファイルの場所とメモのタイトル、エラーの内容が記録されます（メモの本文とパスワードは記録しません）。ファイルの場所には Windows のユーザー名を含むことがあります。データのフォルダーの中の `logs` フォルダーに保存します
+- 動作の記録（ログ）。同期したファイルの場所、メモのタイトルとフォルダーの名前、Gmail のアドレス、エラーの内容などが記録されます（メモの本文とパスワードは記録しません）。ファイルの場所には Windows のユーザー名を含むことがあります。データのフォルダーの中の `logs` フォルダーに保存します
 - 上書きする前のファイルと、iPhone で削除されたメモのファイル。同期フォルダーの中の `.notebridge` フォルダーに保存します
 - 「Windows にサインインしたら起動する」をオンにした場合は、Windows のスタートアップ アプリへの登録
 
@@ -76,7 +79,8 @@ Windows など、Microsoft の製品やサービスが扱う情報は、
 
 ## English
 
-Effective date: December 8, 2026
+Effective date: December 8, 2026  
+Last updated: December 31, 2026
 
 This privacy policy describes how SystemAzmax (the "developer") handles user information
 in NoteBridge (Japanese name: メモブリッジ; the "app"), an app for Windows.
@@ -93,11 +97,13 @@ The app syncs text files in a folder on your PC with the Gmail account you set u
 To sync, it connects to Google's IMAP server (`imap.gmail.com`) over an encrypted connection (SSL/TLS) and does the following:
 
 - Signs in to Gmail with the Gmail address and app password you set up
-- Reads the notes in the one notes folder you set up (for example, `Notes/folder name`)
-- Writes the contents of the text files in the sync folder to that folder as notes
+- Reads the notes in the notes folders you set up (for example, `Notes/folder name`; you can set up to five)
+- Writes the contents of the text files in each sync folder to the notes folder paired with it, as notes
+- Reads the list of the names of your Gmail folders (labels), so that you can choose a notes folder and the app can find it
+- Creates a folder under `Notes` in Gmail if you use "New folder..." in the Settings window
 - Moves old versions of notes it updates, and notes whose files you deleted (if you turn this on in the settings), to the Gmail trash
 
-The app does not read or write any mail or notes outside the folder you set up.
+The app does not read or write any mail or notes outside the folders you set up.
 Notes sent to Gmail are handled by Google's services in accordance with the [Google Privacy Policy](https://policies.google.com/privacy).
 The developer cannot access them.
 
@@ -109,9 +115,9 @@ This information is never sent to the developer.
 - Settings (sync folder, Gmail address, notes folder, sync interval, and so on), stored in `settings.json` in the `LocalState` folder in NoteBridge's package folder (its name contains `NoteBridge_`) in `%LOCALAPPDATA%\Packages` (the "data folder" below)
 - Your Gmail app password, stored in Windows Credential Manager (it is never written to the settings file or logs)
 - The mapping between files and notes (file locations, note identifiers, hashes of the contents, and so on) and the sync target (sync folder, Gmail address, and notes folder), stored for each sync folder in the `state` folder in the data folder
-- Activity logs. A log includes the locations of synced files, note titles, and error details (it never includes note contents or passwords). File locations may contain your Windows user name. Logs are stored in the `logs` folder in the data folder
+- Activity logs. A log includes the locations of synced files, the titles and folder names of notes, your Gmail address, error details, and so on (it never includes note contents or passwords). File locations may contain your Windows user name. Logs are stored in the `logs` folder in the data folder
 - Previous versions of files before they are overwritten, and files of notes deleted on iPhone, stored in the `.notebridge` folder inside the sync folder
-- If you turn on "Windows にサインインしたら起動する" (start when you sign in to Windows), a registration in Windows startup apps
+- If you turn on "Start when you sign in to Windows", a registration in Windows startup apps
 
 The information in the data folder (settings, the mapping between files and notes, and logs) and the startup registration are deleted when you uninstall the app.
 The app password and the `.notebridge` folder inside the sync folder are not deleted when you uninstall the app.

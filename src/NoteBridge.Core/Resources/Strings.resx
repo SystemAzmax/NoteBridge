@@ -61,6 +61,9 @@
     <value>{0} (iPhone conflict {1})</value>
     <comment>競合ファイルの名前 (拡張子を除く)。{0} は元のファイル名、{1} は yyyy-MM-dd HHmm。FileNameGenerator の ConflictPattern で見分けられる形にする</comment>
   </data>
+  <data name="LocalFileEncodingUnsupported" xml:space="preserve">
+    <value>The encoding of the file is not supported (UTF-8, UTF-16 with a BOM, and Shift_JIS are supported).</value>
+  </data>
   <data name="LocalFolderMissing" xml:space="preserve">
     <value>The sync folder does not exist: {0}</value>
   </data>
@@ -196,6 +199,12 @@
   </data>
   <data name="SyncActionEmptyNoteSkipped" xml:space="preserve">
     <value>Empty note, so no file is created yet</value>
+  </data>
+  <data name="SyncActionEncodingChanged" xml:space="preserve">
+    <value>Change the encoding to UTF-8 (some characters cannot be written in the file's encoding)</value>
+  </data>
+  <data name="SyncActionUnsupportedEncoding" xml:space="preserve">
+    <value>Unsupported encoding, so not synced</value>
   </data>
   <data name="SyncActionDeferred" xml:space="preserve">
     <value>Postpone to the next sync</value>

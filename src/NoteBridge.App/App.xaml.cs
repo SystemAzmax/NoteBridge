@@ -27,6 +27,12 @@ public partial class App : Application
 {
     private const string InstanceMutexName = @"Local\NoteBridge.App";
 
+    /// <summary>続けて通知を出す間隔。すぐに次を出すと、前の通知が表示されずに消える</summary>
+    private static readonly TimeSpan NotificationInterval = TimeSpan.FromSeconds(7);
+
+    /// <summary>トレイアイコンの通知の本文の長さの上限 (Windows の決まり)</summary>
+    private const int MaxNotificationLength = 255;
+
     private Mutex? _instanceMutex;
     private SerilogLoggerFactory? _loggerFactory;
     private Microsoft.Extensions.Logging.ILogger _logger = null!;
@@ -48,6 +54,10 @@ public partial class App : Application
     /// <summary>Windows の色の設定。テーマが「Windows の設定に合わせる」のとき、トレイのメニューを Windows のモードの変更に追従させる</summary>
     private readonly Windows.UI.ViewManagement.UISettings _uiSettings = new();
     private bool _authErrorNotified;
+
+    /// <summary>まだ出していない通知。<see cref="NotificationInterval"/> ごとに 1 つずつ出す</summary>
+    private readonly Queue<PendingNotification> _pendingNotifications = new();
+    private DispatcherQueueTimer? _notificationTimer;
 
     /// <summary>起動したときに読んだ外観と表示の言語。表示の言語は、起動し直すまで変えない</summary>
     internal static StartupAppearance StartupAppearance { get; private set; } = new(AppTheme.System, null);
@@ -288,7 +298,7 @@ public partial class App : Application
         };
     }
 
-    // ---- 通知 (開発指示書 9 章: 競合、認証エラー、読み取り専用のメモ) ----
+    // ---- 通知 (開発指示書 9 章: 競合、認証エラー、読み取り専用のメモ、文字コード) ----
 
     private void NotifyReport(SyncReport report)
     {
@@ -307,6 +317,20 @@ public partial class App : Application
                 string.Format(Strings.NotifyReadOnlyMessage, Names(readOnly, a => a.RelativePath)),
                 NotificationIcon.Info);
         }
+        var encodingChanged = report.Of(SyncActionKind.EncodingChanged).ToList();
+        if (encodingChanged.Count > 0)
+        {
+            Notify(Strings.NotifyEncodingChangedTitle,
+                string.Format(Strings.NotifyEncodingChangedMessage, Names(encodingChanged, a => a.RelativePath)),
+                NotificationIcon.Info);
+        }
+        var unsupported = report.Of(SyncActionKind.UnsupportedEncoding).ToList();
+        if (unsupported.Count > 0)
+        {
+            Notify(Strings.NotifyUnsupportedEncodingTitle,
+                string.Format(Strings.NotifyUnsupportedEncodingMessage, Names(unsupported, a => a.RelativePath)),
+                NotificationIcon.Warning);
+        }
     }
 
     private void NotifyFailure(Exception exception)
@@ -324,17 +348,47 @@ public partial class App : Application
         return string.Join("\n", names) + (actions.Count > names.Count ? "\n" + string.Format(Strings.NotifyMore, actions.Count - names.Count) : "");
     }
 
+    /// <summary>通知を出す。前の通知を出したばかりなら、間隔をあけて順番に出す (UI スレッドで呼ぶ)</summary>
     private void Notify(string title, string message, NotificationIcon icon)
     {
+        var notification = new PendingNotification(title,
+            message.Length > MaxNotificationLength ? message[..(MaxNotificationLength - 1)] + "…" : message, icon);
+        // 同じ通知を待たせているなら足さない (同期のたびに同じことを知らせるドライランで、溜まり続けないように)
+        if (!_pendingNotifications.Contains(notification))
+        {
+            _pendingNotifications.Enqueue(notification);
+        }
+        if (_notificationTimer is null)
+        {
+            _notificationTimer = _dispatcher.CreateTimer();
+            _notificationTimer.Interval = NotificationInterval;
+            _notificationTimer.Tick += (_, _) => ShowNextNotification();
+        }
+        if (!_notificationTimer.IsRunning)
+        {
+            _notificationTimer.Start();
+            ShowNextNotification();
+        }
+    }
+
+    private void ShowNextNotification()
+    {
+        if (!_pendingNotifications.TryDequeue(out var notification))
+        {
+            _notificationTimer?.Stop();
+            return;
+        }
         try
         {
-            _trayIcon?.ShowNotification(title, message, icon);
+            _trayIcon?.ShowNotification(notification.Title, notification.Message, notification.Icon);
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "通知を出せませんでした: {Title}", title);
+            _logger.LogWarning(ex, "通知を出せませんでした: {Title}", notification.Title);
         }
     }
+
+    private sealed record PendingNotification(string Title, string Message, NotificationIcon Icon);
 
     // ---- メニュー ----
 

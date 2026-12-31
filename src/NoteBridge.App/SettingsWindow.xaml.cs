@@ -1,7 +1,6 @@
 using MailKit;
 using MailKit.Security;
 using Microsoft.Extensions.Logging;
-using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using NoteBridge.App.Resources;
@@ -10,7 +9,6 @@ using NoteBridge.Core;
 using NoteBridge.Core.Credentials;
 using NoteBridge.Core.Notes;
 using NoteBridge.Core.Services;
-using Windows.Graphics;
 
 namespace NoteBridge.App;
 
@@ -22,9 +20,9 @@ namespace NoteBridge.App;
 public sealed partial class SettingsWindow : Window
 {
     /// <summary>
-    /// 画面の最小の幅 (拡大率 100% のとき)。これより狭くすると、「アプリの情報」のボタンを 1 列にしても文字が切れる
+    /// 画面の最小の幅 (拡大率 100% のとき)。これより狭くすると、横に並べた入力欄 (メモのフォルダーや、文字コードと改行) が切れる
     /// </summary>
-    private const int MinWindowWidth = 320;
+    private const int MinWindowWidth = 480;
 
     private readonly NoteBridgeSettings _original;
     private readonly ILogger _logger;
@@ -41,7 +39,7 @@ public sealed partial class SettingsWindow : Window
         // 表示言語に合わせて日本語名と英語名を切り替える
         Title = string.Format(Strings.SettingsWindowTitle, AppInfoProvider.GetProductName());
         WindowIcon.Apply(AppWindow);
-        AppWindow.Resize(new SizeInt32(680, 860));
+        WindowSizer.ApplyInitialSize(this, 680, 860);
         Root.Loaded += (_, _) =>
         {
             ApplyMinimumWidth();
@@ -125,17 +123,12 @@ public sealed partial class SettingsWindow : Window
         UserName = userName,
     };
 
-    /// <summary>画面の最小の幅を、今のモニターの拡大率に合わせて決める (AppWindow の大きさは物理ピクセルのため)</summary>
+    /// <summary>画面の最小の幅を、今のモニターの拡大率に合わせて決める</summary>
     private void ApplyMinimumWidth()
     {
-        if (_closed || AppWindow.Presenter is not OverlappedPresenter presenter)
+        if (!_closed)
         {
-            return;
-        }
-        var width = (int)Math.Ceiling(MinWindowWidth * Root.XamlRoot.RasterizationScale);
-        if (presenter.PreferredMinimumWidth != width)
-        {
-            presenter.PreferredMinimumWidth = width;
+            WindowSizer.ApplyMinimumWidth(this, MinWindowWidth);
         }
     }
 

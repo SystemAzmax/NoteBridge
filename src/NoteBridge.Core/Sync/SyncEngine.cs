@@ -36,6 +36,9 @@ public sealed class SyncEngine
     private readonly ILogger _logger;
     private readonly TimeProvider _time;
 
+    /// <summary>前回の同期で見つけた、対応していない文字コードのファイル (同期のたびに知らせないため)</summary>
+    private HashSet<string> _unsupportedPaths = new(StringComparer.OrdinalIgnoreCase);
+
     public SyncEngine(IMailNoteStore remote, LocalFolderStore local, SyncStateRepository state, SyncOptions options, ILogger logger, TimeProvider? time = null)
     {
         _remote = remote ?? throw new ArgumentNullException(nameof(remote));
@@ -65,7 +68,12 @@ public sealed class SyncEngine
     {
         private readonly Dictionary<string, LocalFile> _files = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, string> _hashes = new(StringComparer.OrdinalIgnoreCase);
-        private readonly HashSet<string> _busyPaths = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>あるのに読めなかったファイル (使用中か、対応していない文字コード)。削除されたとみなさず、この同期では比べない</summary>
+        private readonly HashSet<string> _unreadablePaths = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>そのうち、対応していない文字コードのファイル</summary>
+        private readonly HashSet<string> _unsupportedPaths = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>この同期で作る予定のファイル名 (ドライランで同じ名前を 2 回選ばないため)</summary>
         private readonly HashSet<string> _plannedNames = new(StringComparer.OrdinalIgnoreCase);
@@ -88,8 +96,9 @@ public sealed class SyncEngine
         public async Task ExecuteAsync(CancellationToken cancellationToken)
         {
             var entries = engine._state.GetAll();
-            // 同期するファイルを選んでいるとき、選んでいないファイルの対応付けはそのまま残し、比べない (選び直したら続きから同期する)
-            var active = entries.Where(e => !e.IsDeleted && Local.IsSelected(e.RelativePath)).ToList();
+            // 同期の対象でないファイル (選んでいない、拡張子を外したなど) は、一覧に出ない。
+            // 削除されたとみなさないよう、対応付けはそのまま残し、比べない (対象に戻したら続きから同期する)
+            var active = entries.Where(e => !e.IsDeleted && Local.IsTargetName(e.RelativePath)).ToList();
             var knownUuids = entries.Select(e => e.NoteUuid).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             var remoteNotes = await Remote.ListAsync(cancellationToken);
@@ -110,7 +119,7 @@ public sealed class SyncEngine
             foreach (var entry in active)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (_busyPaths.Contains(entry.RelativePath))
+                if (_unreadablePaths.Contains(entry.RelativePath))
                 {
                     continue;
                 }
@@ -139,6 +148,11 @@ public sealed class SyncEngine
                 cancellationToken.ThrowIfCancellationRequested();
                 await GuardAsync(path, null, null, () => CreateRemoteAsync(path, cancellationToken));
             }
+
+            if (!dryRun)
+            {
+                engine._unsupportedPaths = _unsupportedPaths;
+            }
         }
 
         private void ReadLocalFiles()
@@ -154,10 +168,21 @@ public sealed class SyncEngine
                         _hashes[path] = TextNormalizer.Hash(file.Text);
                     }
                 }
+                catch (TextEncodingException)
+                {
+                    // 読み違えて壊さないように同期しない。UTF-8 などで保存し直されたら、続きから同期する
+                    _unreadablePaths.Add(path);
+                    _unsupportedPaths.Add(path);
+                    if (!engine._unsupportedPaths.Contains(path))
+                    {
+                        Add(SyncActionKind.UnsupportedEncoding, path, null, null);
+                        engine._logger.LogWarning("対応していない文字コードのファイルなので、同期しません: {Path}", path);
+                    }
+                }
                 catch (IOException ex)
                 {
                     // エディターが保存中などで読めない。次の同期で読む
-                    _busyPaths.Add(path);
+                    _unreadablePaths.Add(path);
                     Add(SyncActionKind.Deferred, path, null, null, ex.Message);
                 }
             }
@@ -168,7 +193,7 @@ public sealed class SyncEngine
         {
             foreach (var entry in active)
             {
-                if (_files.ContainsKey(entry.RelativePath) || _busyPaths.Contains(entry.RelativePath) || entry.LocalHash is null)
+                if (_files.ContainsKey(entry.RelativePath) || _unreadablePaths.Contains(entry.RelativePath) || entry.LocalHash is null)
                 {
                     continue;
                 }
@@ -229,6 +254,11 @@ public sealed class SyncEngine
 
             if (file is null)
             {
+                if (Local.Exists(path))
+                {
+                    // 一覧に出なかっただけで、ファイルはある (隠しファイルにした、一覧のあとに戻したなど)。削除とはみなさない
+                    return;
+                }
                 if (Options.PropagateLocalDeletes)
                 {
                     if (!dryRun)
@@ -332,6 +362,7 @@ public sealed class SyncEngine
                 localHash = remoteHash;
                 entry.BaseHash = remoteHash;
                 Add(SyncActionKind.UpdatedLocal, path, entry.NoteUuid, remoteContent.Title);
+                WarnIfEncodingChanged(path, file.Format, remoteContent.Text, entry.NoteUuid, remoteContent.Title);
                 WarnIfReadOnly(path, remoteContent, wasReadOnly);
             }
             else if (localChanged && remoteChanged)
@@ -496,6 +527,7 @@ public sealed class SyncEngine
             _plannedNames.Add(path);
 
             Add(SyncActionKind.CreatedLocal, path, note.Uuid, content.Title);
+            WarnIfEncodingChanged(path, Local.NewFileFormat, content.Text, note.Uuid, content.Title);
             WarnIfReadOnly(path, content);
             Save(NewEntry(note, path, hash, content.IsReadOnly));
         }
@@ -505,10 +537,12 @@ public sealed class SyncEngine
         {
             var file = _files[path];
             var text = file.Text;
+            var addsTitle = false;
             if (string.IsNullOrWhiteSpace(NoteMessage.FirstLineOf(text)))
             {
                 var title = Path.GetFileNameWithoutExtension(path);
                 text = TextNormalizer.Normalize(text).Length == 0 ? title : title + "\n" + text;
+                addsTitle = true;
                 if (!dryRun)
                 {
                     Local.Overwrite(path, text);
@@ -522,6 +556,10 @@ public sealed class SyncEngine
                 note = await Remote.CreateAsync(text, cancellationToken);
             }
             Add(SyncActionKind.CreatedRemote, path, note?.Uuid, NoteMessage.TitleOf(text));
+            if (addsTitle)
+            {
+                WarnIfEncodingChanged(path, file.Format, text, note?.Uuid, NoteMessage.TitleOf(text));
+            }
             if (note is not null)
             {
                 Save(NewEntry(note, path, hash, isReadOnly: false));
@@ -535,6 +573,7 @@ public sealed class SyncEngine
             Add(SyncActionKind.Conflict, entry.RelativePath, entry.NoteUuid, version.Content.Title, conflictPath);
             engine._logger.LogWarning("競合しました。メモの内容を {ConflictPath} に保存しました: {Path} ({Uuid} UID {Uid})",
                 conflictPath, entry.RelativePath, entry.NoteUuid, version.Uid);
+            WarnIfEncodingChanged(conflictPath, file.Format, version.Content.Text, entry.NoteUuid, version.Content.Title);
         }
 
         /// <summary>フォルダーに並んでいる版をすべて読む (UID の小さい順)</summary>
@@ -600,6 +639,17 @@ public sealed class SyncEngine
             if (!dryRun)
             {
                 engine._state.Save(entry);
+            }
+        }
+
+        /// <summary>ファイルの形で書けない文字があり、UTF-8 (BOM 付き) に変えて書いたら知らせる</summary>
+        private void WarnIfEncodingChanged(string path, TextFileFormat format, string text, string? uuid, string? title)
+        {
+            if (!format.CanRepresent(text))
+            {
+                Add(SyncActionKind.EncodingChanged, path, uuid, title);
+                engine._logger.LogWarning("{Encoding} で書けない文字があるので、UTF-8 (BOM 付き) で書きます: {Path} ({Uuid})",
+                    format.Encoding.WebName, path, uuid);
             }
         }
 

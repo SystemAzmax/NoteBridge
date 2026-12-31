@@ -83,6 +83,88 @@ public sealed class LocalFolderStoreTests : IDisposable
         file.Format.HasBom.Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData("牛乳😄")]
+    [InlineData("10時〜12時")] // U+301C (iPhone の日本語キーボードの「〜」)
+    [InlineData("♡ café")]
+    [InlineData("¥100")]
+    [InlineData("か\u3099")] // 濁点が別の文字
+    [InlineData("\uF8FF")]
+    public void ShiftJISのファイルに書けない文字があれば_BOM付きのUTF8に変えて書く(string line)
+    {
+        File.WriteAllBytes(_folder.File("sjis.txt"), TextFileFormat.ShiftJis.GetBytes("題\n元の内容\n"));
+
+        _store.Overwrite("sjis.txt", "題\n" + line);
+
+        File.ReadAllBytes(_folder.File("sjis.txt")).Should().Equal([0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes($"題\n{line}\n")]);
+        _store.Read("sjis.txt")!.Text.Should().Be("題\n" + line);
+    }
+
+    [Fact]
+    public void 新しいファイルの文字コードで書けない文字があれば_BOM付きのUTF8で作る()
+    {
+        var store = new LocalFolderStore(_folder.Path, [".txt"], TextFileFormat.ForNewFile("shift_jis", "CRLF"), 2);
+
+        store.CreateNew("書ける", ".txt", "題\n①②");
+        store.CreateNew("書けない", ".txt", "題\n😄");
+
+        File.ReadAllBytes(_folder.File("書ける.txt")).Should().Equal(TextFileFormat.ShiftJis.GetBytes("題\r\n①②\r\n"));
+        File.ReadAllBytes(_folder.File("書けない.txt")).Should().Equal([0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes("題\r\n😄\r\n")]);
+    }
+
+    [Fact]
+    public void ShiftJISの半角カナだけでUTF8と読み違える内容も_BOM付きのUTF8で書く()
+    {
+        // ShiftJIS の「ﾂｱ」(C2 B1) は、UTF-8 の「±」と同じバイト列
+        TextFileFormat.ForNewFile("shift_jis", "LF").CanRepresent("ﾂｱ").Should().BeFalse();
+        TextFileFormat.ForNewFile("shift_jis", "LF").CanRepresent("ﾂｱ 日本語").Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("café au lait")]
+    [InlineData("café\r\n")]
+    [InlineData("résumé")]
+    [InlineData("naïve")]
+    [InlineData("señor")]
+    [InlineData("Größe\r\n")]
+    [InlineData("10 €")]
+    public void 欧文のANSIのファイルは_ShiftJISと読み違えずに断る(string text)
+    {
+        File.WriteAllBytes(_folder.File("ansi.txt"), Encoding.GetEncoding(1252).GetBytes(text));
+
+        var read = () => _store.Read("ansi.txt");
+        var overwrite = () => _store.Overwrite("ansi.txt", "x");
+
+        read.Should().Throw<TextEncodingException>();
+        overwrite.Should().Throw<TextEncodingException>();
+        File.ReadAllBytes(_folder.File("ansi.txt")).Should().Equal(Encoding.GetEncoding(1252).GetBytes(text));
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0xEF, 0xBB, 0xBF, 0x61, 0xE3, 0x81 })] // UTF-8 の途中で切れている
+    [InlineData(new byte[] { 0xFF, 0xFE, 0x61, 0x00, 0x62 })] // UTF-16 の途中で切れている
+    [InlineData(new byte[] { 0xFE, 0xFF, 0xD8, 0x00, 0x00, 0x61 })] // サロゲートの片方だけ
+    [InlineData(new byte[] { 0x93, 0xFA, 0x96 })] // Shift_JIS の途中で切れている
+    public void 壊れたバイト列のファイルは断る(byte[] bytes)
+    {
+        var decode = () => TextFileFormat.Decode(bytes);
+
+        decode.Should().Throw<TextEncodingException>();
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0xFB, 0xFC }, "髙")] // IBM 拡張文字
+    [InlineData(new byte[] { 0xEE, 0xE0 }, "髙")] // NEC 選定 IBM 拡張文字 (同じ文字のもう 1 つの符号)
+    [InlineData(new byte[] { 0x87, 0x9A }, "∵")]
+    [InlineData(new byte[] { 0x87, 0x40, 0xB1, 0x81, 0x45 }, "①ｱ・")]
+    public void ShiftJISの機種依存文字と半角カナを読める(byte[] bytes, string expected)
+    {
+        var (text, format) = TextFileFormat.Decode(bytes);
+
+        text.Should().Be(expected);
+        format.Encoding.CodePage.Should().Be(932);
+    }
+
     [Fact]
     public void 新しいファイルは設定の形で作り_同名があれば番号を付ける()
     {

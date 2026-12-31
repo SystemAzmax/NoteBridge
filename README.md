@@ -141,8 +141,9 @@ To run it, debug `src/NoteBridge.Package` in Visual Studio (see "Visual Studio �
 - The first sync shows a list of what it will do and asks for confirmation before syncing
 - When you add a pair or change a pair's folders, that pair starts over from the first sync. If you cancel the first sync of a pair, that pair is not synced and the other pairs keep syncing (select Sync now to check it again)
 - When there are two or more pairs, you can choose the folder to open from Open sync folder
-- Notifications appear on conflicts, authentication failures, and when read-only notes are found
-- Choose the language in Language in the settings window: Automatic (Windows display language), 日本語, or English. It switches as soon as you save. Conflict file names also follow it (`(iPhone conflict yyyy-MM-dd HHmm)` in English)
+- Notifications appear on conflicts, on authentication failures, when read-only notes are found, when the encoding of a file is changed to UTF-8, and when files with an unsupported encoding are found
+- Choose the theme in Appearance in the settings window: Use Windows setting, Light, or Dark
+- Choose the display language in Language in the settings window: Use Windows setting, 日本語, or English. It changes after you save and restart the app (Restart now saves your settings and restarts right away). Conflict file names also follow it (`(iPhone conflict yyyy-MM-dd HHmm)` in English)
 - Turning on "Start when you sign in to Windows" registers the app with the package's StartupTask
 - It does not sync at the same time as the CLI's sync / watch. Stop one before using the other
 - Logs are written to `logs\app-<date>.log` in the data folder (see Phase 4)
@@ -167,11 +168,11 @@ For how to build the package and submit it to the Store, see "ストア版のパ
 - [x] Phase 1: Core implementation
 - [x] Phase 2: Syncing with the CLI
 - [x] Phase 3: Notification-area app
-- [ ] Phase 4 (optional)
+- [x] Phase 4 (optional)
   - [x] Instant updates with IMAP IDLE
   - [x] Multiple folders and syncing only selected files (instead of subfolders)
   - [x] ~~OAuth2 for Gmail~~ (decided not to support it; see chapter 9 of the development spec for the reasons)
-  - [ ] MSIX packaging
+  - [x] MSIX packaging (distributed through the Microsoft Store)
 
 ## Limitations
 

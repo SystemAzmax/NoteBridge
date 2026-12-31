@@ -228,9 +228,8 @@ msbuild src\NoteBridge.Package\NoteBridge.Package.wapproj -restore -p:Configurat
 
 ### ストアに提出する
 
-1. 「Partner Center での名前の予約」の手順で、名前を予約し、ストアと関連付けます。
-   `Package.appxmanifest` の `Identity` の `Name` と `Publisher`（今は仮の `SystemAzmax.NoteBridge` と `CN=SystemAzmax`）が
-   Partner Center の値に書き換わり、`Package.StoreAssociation.xml` ができます。
+1. 「Partner Center での名前の予約」の手順で、名前を予約し、ストアと関連付けます（済んでいるので、バージョンを上げるときは要りません）。
+   `Package.appxmanifest` の `Identity` の `Name` と `Publisher` が Partner Center の値に書き換わり、`Package.StoreAssociation.xml` ができます。
    wapproj に `<None Include="Package.StoreAssociation.xml" />` が足されていることを確かめ、3 つともコミットします。
 2. **公開** → **アプリ パッケージの作成** で、x86・x64・ARM64 のバンドル（`.msixupload`）を作ります。
    設定は wapproj に保存済みです（`AppxBundlePlatforms`、`GenerateTestArtifacts`、`AppxAutoIncrementPackageRevision`）。

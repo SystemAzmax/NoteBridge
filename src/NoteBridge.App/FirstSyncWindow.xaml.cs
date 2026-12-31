@@ -2,7 +2,6 @@ using Microsoft.UI.Xaml;
 using NoteBridge.App.Resources;
 using NoteBridge.App.Services;
 using NoteBridge.Core.Sync;
-using Windows.Graphics;
 
 namespace NoteBridge.App;
 
@@ -20,7 +19,7 @@ public sealed partial class FirstSyncWindow : Window
         // 表示言語に合わせて日本語名と英語名を切り替える
         Title = string.Format(Strings.FirstSyncWindowTitle, AppInfoProvider.GetProductName());
         WindowIcon.Apply(AppWindow);
-        AppWindow.Resize(new SizeInt32(720, 560));
+        WindowSizer.ApplyInitialSize(this, 720, 560);
         AppAppearanceApplier.ApplyTheme(this, App.Theme);
 
         var lines = new List<string>();

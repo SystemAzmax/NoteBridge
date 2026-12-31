@@ -84,16 +84,13 @@ public sealed class LocalFolderStore
         {
             return false;
         }
-        if (name.StartsWith('~') || name.StartsWith(".~lock", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-        return !FileNameGenerator.IsConflictFile(name);
+        return !FileNameGenerator.IsExcludedName(name);
     }
 
     public bool Exists(string relativePath) => File.Exists(FullPath(relativePath));
 
     /// <summary>ファイルを読む。無ければ null</summary>
+    /// <exception cref="TextEncodingException">対応していない文字コードのファイル</exception>
     public LocalFile? Read(string relativePath)
     {
         var path = FullPath(relativePath);
@@ -109,6 +106,7 @@ public sealed class LocalFolderStore
 
     /// <summary>
     /// 既存のファイルを書き換える。元の文字コード・改行・BOM を保ち、書き換える前の内容を履歴に残す。
+    /// 元の文字コードで書けない文字があれば、UTF-8 (BOM 付き) で書く。
     /// 読み取り専用の属性が付いていれば、書くときだけ外して付け直す。
     /// </summary>
     public void Overwrite(string relativePath, string text)
@@ -126,7 +124,7 @@ public sealed class LocalFolderStore
         }
         try
         {
-            WriteAtomically(path, format.Encode(text));
+            WriteAtomically(path, format.ForText(text).Encode(text));
         }
         finally
         {
@@ -138,7 +136,7 @@ public sealed class LocalFolderStore
     }
 
     /// <summary>新しいファイルを作る。同名があれば「名前 (2).txt」のようにずらし、作ったファイルの相対パスを返す</summary>
-    /// <param name="format">null なら新規ファイルの設定の形</param>
+    /// <param name="format">null なら新規ファイルの設定の形。その文字コードで書けない文字があれば、UTF-8 (BOM 付き) で書く</param>
     public string CreateNew(string baseName, string extension, string text, TextFileFormat? format = null, ISet<string>? reservedNames = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(baseName);
@@ -149,7 +147,7 @@ public sealed class LocalFolderStore
         var path = FullPath(name);
         using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
         {
-            stream.Write((format ?? NewFileFormat).Encode(text));
+            stream.Write((format ?? NewFileFormat).ForText(text).Encode(text));
         }
         return name;
     }

@@ -12,6 +12,14 @@ Improvements
 
 - The buttons under App information are now arranged so that their text is not cut off in a small window.
 - The version in About this app is now shown more simply.
+- The Settings window and the first sync check window now open at a size that fits the display scale and the screen.
+
+Fixes
+
+- Fixed a problem where, if you added characters that Shift_JIS cannot store (such as emoji) on your iPhone to the note of a Shift_JIS file, those characters could turn into "?" in both the file and the note. Such files are now saved as UTF-8 with BOM, and a notification appears.
+- Fixed a problem where files in an unsupported encoding, such as a Western ANSI encoding, could be damaged. These files are no longer synced, and a notification appears. Save them as UTF-8 to sync them.
+- Fixed a problem where some notes, such as notes with a title starting with "~", could stop syncing.
+- Fixed a problem where removing an extension from "Extensions to sync" made the app treat files with that extension as deleted. If you add the extension back, syncing continues from where it stopped.
 
 ## 1.1.0
 
