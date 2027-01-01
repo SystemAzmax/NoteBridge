@@ -4,6 +4,7 @@ using System.Security.Principal;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using NoteBridge.Core.Conversion;
 using NoteBridge.Core.Local;
 using NoteBridge.Core.State;
 using NoteBridge.Core.Sync;
@@ -1496,6 +1497,83 @@ public sealed class SyncEngineTests : IDisposable
         _remote.VersionCount(uuid).Should().Be(1);
         _remote.TextOf(uuid).Should().Be("a\n2");
         (await SyncAsync()).Actions.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task 競合を終える更新の返事が届かなくても_メモがファイルと同じ内容なら_次の同期で競合を終える()
+    {
+        var uuid = await StartConflictAsync();
+        var files = LocalFiles();
+
+        // 更新はサーバーでは済んだが、返事が届かなかったので、状態は競合したときのまま
+        WriteLocal("a.txt", "a\r\nまとめた");
+        _remote.SimulateEdit(uuid, "a\nまとめた");
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.ConflictResolved);
+
+        _remote.UpdateCount.Should().Be(0);
+        LocalFiles().Should().Equal(files);
+        _remote.SimulateEdit(uuid, "a\niPhone で追記");
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.UpdatedLocal);
+        ReadLocal("a.txt").Should().Be("a\r\niPhone で追記");
+    }
+
+    [Fact]
+    public async Task 前のバージョンで競合中のまま残っていても_メモがファイルと同じ内容なら競合を終える()
+    {
+        var uuid = await StartConflictAsync();
+        WriteLocal("a.txt", "a\r\nまとめた");
+        _remote.SimulateEdit(uuid, "a\nまとめた");
+        var entry = _state.GetAll().Single();
+        entry.ConflictLocalHash = entry.ConflictRemoteHash = TextNormalizer.Hash("a\nまとめた");
+        _state.Save(entry);
+
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.ConflictResolved);
+
+        _remote.UpdateCount.Should().Be(0);
+        _state.GetAll().Single().IsInConflict.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task 競合中の読み取り専用のメモは_並んだ版がファイルと同じ内容でも動かさない()
+    {
+        var uuid = await StartConflictAsync();
+        _remote.SimulateEdit(uuid, "a\nWindows", readOnly: true);
+        _remote.SimulateEditInProgress(uuid, "a\nWindows");
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Deferred);
+        (await SyncAsync()).Actions.Should().BeEmpty();
+        (await SyncAsync()).Actions.Should().BeEmpty();
+
+        _remote.VersionCount(uuid).Should().Be(2);
+        _remote.Trash.Should().BeEmpty();
+        _state.GetAll().Single().IsInConflict.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task 並んだ版の競合を終えた直後に_iPhoneの保存の途中に重なっても_待ってから比べる()
+    {
+        var uuid = await StartConflictAsync();
+        _remote.SimulateEditInProgress(uuid, "a\niPhone 2");
+        await SyncAsync();
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Conflict);
+        WriteLocal("a.txt", "a\r\nまとめた");
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.ConflictResolved);
+
+        _remote.SimulateEditInProgress(uuid, "a\niPhone 3");
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Deferred);
+        _remote.SimulateFinishEdit(uuid);
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.UpdatedLocal);
+    }
+
+    /// <summary>a.txt を Windows と iPhone で別々に編集して、競合させる</summary>
+    private async Task<string> StartConflictAsync()
+    {
+        WriteLocal("a.txt", "a\r\n元");
+        await SyncAsync();
+        var uuid = UuidOf("a.txt");
+        WriteLocal("a.txt", "a\r\nWindows");
+        _remote.SimulateEdit(uuid, "a\niPhone");
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Conflict);
+        return uuid;
     }
 
     [Fact]

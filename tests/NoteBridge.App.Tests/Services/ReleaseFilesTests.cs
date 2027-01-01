@@ -70,7 +70,8 @@ public partial class ReleaseFilesTests
     }
 
     /// <summary>
-    /// リリースノートの一番上の節が、ストアの「このバージョンの新機能」の上限 (1,500 文字) に収まることを検証します。
+    /// リリースノートの一番上の節の本文が、ストアの「このバージョンの新機能」の上限 (1,500 文字) に収まることを検証します。
+    /// 貼り付けるのはコードブロックの中だけなので、節の全体が 1 つのコードブロックであることを確かめて、その中を数えます。
     /// 貼り付けると改行が 2 文字になることがあるので、改行は 2 文字と数えます。
     /// </summary>
     /// <param name="fileName">リリースノートのファイル名。</param>
@@ -83,8 +84,11 @@ public partial class ReleaseFilesTests
         // 0 番目は見出しの前、1 番目は最新のバージョンの番号、2 番目がその節
         var latest = VersionHeading().Split(ReadDocument(fileName))[2].Trim();
 
+        var body = CodeBlock().Match(latest);
+
         // Assert
-        Assert.InRange(latest.Replace("\n", "\r\n", StringComparison.Ordinal).Length, 1, 1500);
+        Assert.True(body.Success, "節の全体が、1 つのコードブロック (```text) になっていません。");
+        Assert.InRange(body.Groups[1].Value.Replace("\n", "\r\n", StringComparison.Ordinal).Length, 1, 1500);
     }
 
     private static string[] ReleaseVersions(string fileName) =>
@@ -114,4 +118,8 @@ public partial class ReleaseFilesTests
 
     [GeneratedRegex(@"^## (\d+\.\d+\.\d+)$", RegexOptions.Multiline)]
     private static partial Regex VersionHeading();
+
+    // 中に別のコードブロックの区切りがあるもの (節が 2 つ以上に分かれている) は当てはめない
+    [GeneratedRegex(@"\A```text\n((?:(?!```).)+)\n```\z", RegexOptions.Singleline)]
+    private static partial Regex CodeBlock();
 }

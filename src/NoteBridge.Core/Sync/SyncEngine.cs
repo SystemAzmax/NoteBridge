@@ -580,12 +580,15 @@ public sealed class SyncEngine
         /// <summary>
         /// 競合中のメモ。ファイルが競合したときのままなら同期を止め、メモがまた変わったら、増えた版を競合ファイルに足す。
         /// ファイルが保存し直され、メモが変わっていなければ、ファイルの内容でメモを更新して競合を終える。
+        /// メモがもうファイルと同じ内容なら、どちらが変わっていても競合を終える。
         /// </summary>
         private async Task<RemoteNoteInfo> ContinueConflictAsync(SyncEntry entry, RemoteNoteInfo note, LocalFile file, string localHash, string remoteHash,
             Func<Task<IReadOnlyList<RemoteVersion>>> getVersionsAsync, CancellationToken cancellationToken)
         {
             var path = entry.RelativePath;
-            if (remoteHash != entry.ConflictRemoteHash)
+            // 競合を終える更新が、サーバーでは済んだのに返事が届かなかったときも、ここで終える (メモがまた変わったとみなすと、競合中のまま残る)
+            var isSame = remoteHash == localHash && !entry.IsReadOnly;
+            if (!isSame && remoteHash != entry.ConflictRemoteHash)
             {
                 // ファイルも保存し直されていても、メモは上書きしない (メモの新しい内容を見てから決めてもらう)
                 var versions = await getVersionsAsync();
@@ -598,7 +601,7 @@ public sealed class SyncEngine
                 entry.ConflictRemoteHash = remoteHash;
                 return note;
             }
-            if (localHash == entry.ConflictLocalHash)
+            if (!isSame && localHash == entry.ConflictLocalHash)
             {
                 return note;
             }
@@ -618,6 +621,7 @@ public sealed class SyncEngine
             entry.BaseHash = localHash;
             entry.ConflictLocalHash = null;
             entry.ConflictRemoteHash = null;
+            entry.MultipleVersionsSince = null;
             Add(SyncActionKind.ConflictResolved, path, entry.NoteUuid, NoteMessage.TitleOf(file.Text));
             return note;
         }

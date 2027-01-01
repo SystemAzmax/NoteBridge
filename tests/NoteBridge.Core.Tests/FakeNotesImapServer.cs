@@ -114,9 +114,9 @@ internal sealed class FakeNotesImapServer : IAsyncDisposable
                 await stream.WriteAsync(Respond(parts[0], parts[1], literal), _stop.Token);
             }
         }
-        catch (Exception ex) when (ex is IOException or OperationCanceledException)
+        catch (Exception ex) when (ex is IOException or OperationCanceledException or SocketException { SocketErrorCode: SocketError.OperationAborted })
         {
-            // 切断された
+            // 切断されたか、終わらせた (接続を待ち始めるのと同時に取り消すと、SocketException になることがある)
         }
     }
 
