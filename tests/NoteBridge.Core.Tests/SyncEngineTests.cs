@@ -320,12 +320,28 @@ public sealed class SyncEngineTests : IDisposable
     {
         File.WriteAllBytes(LocalPath("café.txt"), TextFileFormat.ShiftJis.GetBytes("\r\n日本語\r\n"));
 
+        (await SyncAsync(dryRun: true)).Of(SyncActionKind.EncodingChanged).Should().ContainSingle();
         var report = await SyncAsync();
 
         report.Of(SyncActionKind.EncodingChanged).Should().ContainSingle(a => a.RelativePath == "café.txt");
         _remote.TextOf(UuidOf("café.txt")).Should().Be("café\n\n日本語");
         ReadLocal("café.txt").Should().Be("café\r\n\r\n日本語\r\n");
         (await SyncAsync()).Actions.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task 一行目にファイル名を入れて文字コードを変えたあと_メモを作れなくても_変えたことを1回だけ知らせる()
+    {
+        File.WriteAllBytes(LocalPath("café.txt"), TextFileFormat.ShiftJis.GetBytes("\r\n日本語\r\n"));
+        _remote.BeforeCreate = () => throw new NoteStoreConnectionException("切断", new IOException(), isAuthenticationFailure: false);
+        var report = new SyncReport(dryRun: false);
+
+        await CreateEngine().Invoking(e => e.SyncOnceAsync(report)).Should().ThrowAsync<NoteStoreConnectionException>();
+        _remote.BeforeCreate = null;
+
+        report.Actions.Should().ContainSingle().Which.Should().Match<SyncAction>(a => a.Kind == SyncActionKind.EncodingChanged && a.RelativePath == "café.txt");
+        (await SyncAsync()).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.CreatedRemote);
+        _remote.TextOf(UuidOf("café.txt")).Should().Be("café\n\n日本語");
     }
 
     [Theory]
@@ -1929,6 +1945,72 @@ public sealed class SyncEngineTests : IDisposable
         File.SetAttributes(LocalPath("a.txt"), FileAttributes.Normal);
         (await SyncAsync()).Actions.Should().BeEmpty();
         IsReadOnlyFile("a.txt").Should().BeFalse();
+
+        WriteLocal("a.txt", "a\r\nまた編集");
+        for (var i = 0; i < 2; i++)
+        {
+            (await SyncAsync()).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.ReadOnlySkipped);
+            IsReadOnlyFile("a.txt").Should().BeFalse("違う内容のファイルは、直せるようにしておく");
+        }
+    }
+
+    [Theory]
+    [InlineData(SyncActionKind.Linked, false)]
+    [InlineData(SyncActionKind.Linked, true)]
+    [InlineData(SyncActionKind.ReadOnlyDetected, false)]
+    [InlineData(SyncActionKind.ReadOnlyDetected, true)]
+    [InlineData(SyncActionKind.ConflictResolved, false)]
+    [InlineData(SyncActionKind.ConflictResolved, true)]
+    [InlineData(SyncActionKind.UpdatedLocal, false)]
+    [InlineData(SyncActionKind.UpdatedLocal, true)]
+    public async Task 属性を付ける前に利用者がファイルを保存したら_付けずに_メモと同じ内容に戻ってから付ける(SyncActionKind kind, bool isRestoredBeforeNextSync)
+    {
+        var same = "a\r\n1";
+        if (kind == SyncActionKind.Linked)
+        {
+            WriteLocal("a.txt", same);
+            _remote.SimulateNewNote("a\n1", readOnly: true);
+        }
+        else if (kind == SyncActionKind.ReadOnlyDetected)
+        {
+            WriteLocal("a.txt", same);
+            await SyncAsync();
+            _remote.SimulateEdit(UuidOf("a.txt"), "a\n1", readOnly: true);
+        }
+        else if (kind == SyncActionKind.ConflictResolved)
+        {
+            same = "a\r\n写真";
+            await StartConflictAsync();
+            _remote.SimulateEdit(UuidOf("a.txt"), "a\n写真", readOnly: true);
+            WriteLocal("a.txt", same);
+        }
+        else
+        {
+            // 違う内容だったファイルを同じ内容に戻した同期で、先にほかのメモの本文を読む
+            WriteLocal("0.txt", "0");
+            WriteLocal("a.txt", same);
+            await SyncAsync();
+            _remote.SimulateEdit(UuidOf("a.txt"), "a\n1", readOnly: true);
+            WriteLocal("a.txt", "a\r\nWindows");
+            await SyncAsync();
+            WriteLocal("a.txt", same);
+            _remote.SimulateEdit(UuidOf("0.txt"), "0\n2");
+        }
+
+        _remote.BeforeGet = () => WriteLocal("a.txt", "a\r\n書きかけ");
+        (await SyncAsync()).Actions.Should().Contain(a => a.Kind == kind);
+        _remote.BeforeGet = null;
+        IsReadOnlyFile("a.txt").Should().BeFalse();
+        ReadLocal("a.txt").Should().Be("a\r\n書きかけ");
+
+        if (!isRestoredBeforeNextSync)
+        {
+            (await SyncAsync()).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.ReadOnlySkipped);
+            IsReadOnlyFile("a.txt").Should().BeFalse();
+        }
+        WriteLocal("a.txt", same);
+        (await SyncAsync()).Actions.Should().BeEmpty();
+        IsReadOnlyFile("a.txt").Should().BeTrue();
     }
 
     [Fact]
@@ -2037,8 +2119,11 @@ public sealed class SyncEngineTests : IDisposable
         (await SyncAsync()).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.Deferred);
     }
 
-    [Fact]
-    public async Task 途中で接続が切れても_それまでにしたことは結果に残り_次の同期でもう一度知らせるものは残らない()
+    [Theory]
+    [InlineData(typeof(NoteStoreConnectionException))]
+    [InlineData(typeof(OperationCanceledException))]
+    [InlineData(typeof(DirectoryNotFoundException))]
+    public async Task 途中で打ち切っても_それまでにしたことは結果に残り_次の同期でもう一度知らせるものは残らない(Type failure)
     {
         WriteLocal("a.txt", "a\r\n1");
         WriteLocal("b.txt", "b\r\n1");
@@ -2049,22 +2134,40 @@ public sealed class SyncEngineTests : IDisposable
         _remote.SimulateEditInProgress(UuidOf("b.txt"), "b\n2");
         _remote.SimulateEdit(UuidOf("c.txt"), "c\n2");
         File.WriteAllBytes(LocalPath("d.txt"), Encoding.GetEncoding(1252).GetBytes("résumé"));
+        WriteLocal("e.txt", "e\uFFFE");
+        using var stop = new CancellationTokenSource();
+        var moved = _syncFolder + " (見えない)";
         var reads = 0;
         _remote.BeforeGet = () =>
         {
-            if (++reads == 2)
+            if (++reads != 2)
             {
-                throw new NoteStoreConnectionException("切断", new IOException(), isAuthenticationFailure: false);
+                return;
             }
+            if (failure == typeof(DirectoryNotFoundException))
+            {
+                Directory.Move(_syncFolder, moved);
+                return;
+            }
+            if (failure == typeof(OperationCanceledException))
+            {
+                stop.Cancel();
+                stop.Token.ThrowIfCancellationRequested();
+            }
+            throw new NoteStoreConnectionException("切断", new IOException(), isAuthenticationFailure: false);
         };
         var engine = CreateEngine();
         var report = new SyncReport(dryRun: false);
 
-        await engine.Invoking(e => e.SyncOnceAsync(report)).Should().ThrowAsync<NoteStoreConnectionException>();
+        (await engine.Invoking(e => e.SyncOnceAsync(report, stop.Token)).Should().ThrowAsync<Exception>()).Which.Should().BeOfType(failure);
+        if (Directory.Exists(moved))
+        {
+            Directory.Move(moved, _syncFolder);
+        }
 
-        report.Actions.Select(a => a.Kind).Should().Equal(SyncActionKind.Conflict, SyncActionKind.ReadOnlyDetected);
+        report.Actions.Select(a => a.Kind).Should().Equal(SyncActionKind.Error, SyncActionKind.Conflict, SyncActionKind.ReadOnlyDetected);
         (await engine.SyncOnceAsync(dryRun: false)).Actions.Select(a => a.Kind).Should()
-            .BeEquivalentTo([SyncActionKind.UnsupportedEncoding, SyncActionKind.Deferred, SyncActionKind.UpdatedLocal]);
+            .BeEquivalentTo([SyncActionKind.Error, SyncActionKind.UnsupportedEncoding, SyncActionKind.Deferred, SyncActionKind.UpdatedLocal]);
     }
 
     [Fact]

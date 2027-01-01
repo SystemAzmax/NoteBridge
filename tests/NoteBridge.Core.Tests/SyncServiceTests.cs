@@ -251,7 +251,6 @@ public sealed class SyncServiceTests : SyncServiceTestBase
         await running;
     }
 
-    /// <summary>リモートの変化の知らせを、テストから起こす</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -331,6 +330,7 @@ public sealed class SyncServiceTests : SyncServiceTestBase
         Directory.Move(moved, _syncFolder);
     }
 
+    /// <summary>リモートの変化の知らせを、テストから起こす</summary>
     private sealed class FakeRemoteChangeWatcher : IRemoteChangeWatcher
     {
         private volatile bool _isRunning;

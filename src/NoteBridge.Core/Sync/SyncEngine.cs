@@ -475,12 +475,9 @@ public sealed class SyncEngine
                 var listed = note;
                 note = await ContinueConflictAsync(entry, note, file, localHash, remoteHash,
                     async () => [new RemoteVersion(listed.Uid, await GetContentAsync(), remoteHash)], cancellationToken);
-                if (content is not null)
-                {
-                    ApplyReadOnly(path, content, wasReadOnly, localHash == remoteHash);
-                }
+                var conflictSeenHash = content is null ? localHash : ApplyReadOnly(path, content, wasReadOnly, localHash, remoteHash);
                 remoteHash = entry.ConflictLocalHash is null ? localHash : remoteHash;
-                Record(entry, note, localHash, remoteHash);
+                Record(entry, note, conflictSeenHash, remoteHash);
                 return;
             }
 
@@ -545,16 +542,17 @@ public sealed class SyncEngine
             }
 
             // メモの内容をファイルに書いたとき (!localChanged && remoteChanged) は、そこで済ませている
+            var seenHash = localHash;
             if (content is not null && (localChanged || !remoteChanged))
             {
-                ApplyReadOnly(path, content, wasReadOnly, localHash == remoteHash);
+                seenHash = ApplyReadOnly(path, content, wasReadOnly, localHash, remoteHash);
             }
             else if (content is null && !dryRun && entry.IsReadOnly && !localChanged && !remoteChanged && entry.LocalHash != localHash)
             {
                 // 違う内容なので属性を付けなかったファイルが、メモと同じ内容に戻った (メモは変わっていないので、本文は読んでいない)
-                SetReadOnly(path, true);
+                seenHash = MarkReadOnly(path, localHash);
             }
-            Record(entry, note, localHash, remoteHash);
+            Record(entry, note, seenHash, remoteHash);
         }
 
         /// <summary>
@@ -701,11 +699,11 @@ public sealed class SyncEngine
             if (match is not null)
             {
                 _untracked.Remove(match);
+                var linked = NewEntry(note, match, hash, content.IsReadOnly);
                 if (!dryRun && content.IsReadOnly)
                 {
-                    SetReadOnly(match, true);
+                    linked.LocalHash = MarkReadOnly(match, hash);
                 }
-                var linked = NewEntry(note, match, hash, content.IsReadOnly);
                 Add(SyncActionKind.Linked, match, note.Uuid, content.Title);
                 Report.LinkedHashes[match] = hash;
                 WarnIfReadOnly(match, content);
@@ -750,12 +748,10 @@ public sealed class SyncEngine
         {
             var file = _files[path];
             var text = file.Text;
-            var addsTitle = false;
             if (string.IsNullOrWhiteSpace(NoteMessage.FirstLineOf(text)))
             {
                 var title = Path.GetFileNameWithoutExtension(path);
                 text = TextNormalizer.Normalize(text).Length == 0 ? title : title + "\n" + text;
-                addsTitle = true;
                 if (!dryRun)
                 {
                     // 読んだあとに利用者がファイルを保存していたら、上書きせずに次の同期でメモを作る
@@ -766,6 +762,8 @@ public sealed class SyncEngine
                     }
                     Local.Overwrite(path, text);
                 }
+                // メモを作る前に知らせる (作る途中で接続が切れると、次の同期ではもう書き換わっていて、知らせられないため)
+                WarnIfEncodingChanged(path, file.Format, text, null, NoteMessage.TitleOf(text));
             }
 
             var hash = TextNormalizer.Hash(text);
@@ -776,10 +774,6 @@ public sealed class SyncEngine
             }
             Add(SyncActionKind.CreatedRemote, path, note?.Uuid, NoteMessage.TitleOf(text));
             Report.LinkedHashes[path] = hash;
-            if (addsTitle)
-            {
-                WarnIfEncodingChanged(path, file.Format, text, note?.Uuid, NoteMessage.TitleOf(text));
-            }
             if (note is not null)
             {
                 Save(NewEntry(note, path, hash, isReadOnly: false));
@@ -889,14 +883,38 @@ public sealed class SyncEngine
         /// メモの内容をファイルに書かない同期でも、読み取り専用に変わっていれば知らせ、ファイルの属性を合わせる。
         /// 写真を足した・消しただけでは文が変わらず、ファイルに書く道を通らないため
         /// </summary>
-        /// <param name="isSame">ファイルがメモと同じ内容か。違うときは、利用者がファイルを直せるように属性を付けない</param>
-        private void ApplyReadOnly(string path, NoteContent content, bool wasReadOnly, bool isSame)
+        /// <returns>最後に読んだファイルの内容のハッシュ (<see cref="MarkReadOnly"/> と同じ)</returns>
+        private string ApplyReadOnly(string path, NoteContent content, bool wasReadOnly, string localHash, string remoteHash)
         {
-            if (!dryRun && (content.IsReadOnly ? isSame : wasReadOnly))
+            var seenHash = localHash;
+            if (!dryRun && !content.IsReadOnly && wasReadOnly)
             {
-                SetReadOnly(path, content.IsReadOnly);
+                SetReadOnly(path, false);
+            }
+            else if (!dryRun && content.IsReadOnly && localHash == remoteHash)
+            {
+                // 違う内容のときは、利用者がファイルを直せるように付けない
+                seenHash = MarkReadOnly(path, localHash);
             }
             WarnIfReadOnly(path, content, wasReadOnly);
+            return seenHash;
+        }
+
+        /// <summary>
+        /// 読み取り専用のメモと同じ内容だったファイルに、読み取り専用の属性を付ける。
+        /// この同期で読んだあとに利用者がファイルを保存していたら、直せるように付けない (同じ内容に戻ったら、次の同期で付ける)。
+        /// ファイルが無くなっていたら、<see cref="SetReadOnly"/> が投げて次の同期に回す
+        /// </summary>
+        /// <param name="hash">この同期で読んだときの内容のハッシュ</param>
+        /// <returns>今の内容のハッシュ。対応付けの LocalHash に残すと、同じ内容に戻ったことが次の同期で分かる</returns>
+        private string MarkReadOnly(string path, string hash)
+        {
+            if (Local.Read(path) is { } current && TextNormalizer.Hash(current.Text) is var currentHash && currentHash != hash)
+            {
+                return currentHash;
+            }
+            SetReadOnly(path, true);
+            return hash;
         }
 
         /// <summary>

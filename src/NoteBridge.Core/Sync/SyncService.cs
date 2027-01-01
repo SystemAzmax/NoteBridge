@@ -63,8 +63,8 @@ public sealed class SyncServiceFolder(string name, SyncEngine engine, LocalFolde
 
 /// <summary>組 1 つの同期の結果</summary>
 /// <param name="Failure">
-/// 組の同期を最後までできなかった理由 (フォルダーが見つからないなど)。<see cref="Report"/> にもエラーとして入れる。
-/// 接続の失敗は組ごとではなく <see cref="SyncService.SyncFailed"/> で知らせる
+/// 組の同期を最後までできなかった理由。フォルダーが見つからないなど、組だけの失敗は、<see cref="Report"/> にもエラーとして入れる。
+/// 接続の失敗と停止で打ち切ったとき (<see cref="SyncService.FolderInterrupted"/>) は入れない (接続の失敗は <see cref="SyncService.SyncFailed"/> で知らせる)
 /// </param>
 public sealed record SyncFolderResult(SyncServiceFolder Folder, SyncReport Report, Exception? Failure = null);
 

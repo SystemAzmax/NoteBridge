@@ -119,8 +119,12 @@ internal sealed class InMemoryNoteStore : IMailNoteStore
         return Task.FromResult(new NoteContent(note.Uuid, version.Text, version.ReadOnly, null, null));
     }
 
+    /// <summary>メモを作る直前に呼ぶ (作る途中で接続が切れる場面を作るため)</summary>
+    public Action? BeforeCreate { get; set; }
+
     public Task<RemoteNoteInfo> CreateAsync(string text, CancellationToken cancellationToken = default)
     {
+        BeforeCreate?.Invoke();
         CreateCount++;
         var uuid = Guid.NewGuid().ToString("D").ToUpperInvariant();
         var version = new Version(_nextUid++, RoundTrip(text), false);
