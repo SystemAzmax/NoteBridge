@@ -4,6 +4,7 @@ English | [日本語](ReleaseNotes_ja.md)
 
 ## 1.2.0
 
+```text
 New features
 
 - Settings now has "Release notes", "More apps", and "Rate this app" under App information.
@@ -24,9 +25,11 @@ Fixes
 - Fixed problems where one unreadable folder or file could stop other syncing, and files in use by another app, or their notes, could be duplicated.
 - Fixed a problem where edited notes could multiply in Gmail if old versions could not be moved to Trash.
 - Fixed problems where the first sync did not start after a connection failure, or its check window stayed open after Exit or Save.
+```
 
 ## 1.1.0
 
+```text
 New features
 
 - Choose the appearance (Use Windows setting, Light, or Dark) in the Settings window.
@@ -38,7 +41,10 @@ Improvements
 - If none of the synced notes can be found for a while, the files are no longer moved.
 - If you save a file during sync, it is no longer overwritten with the iPhone version. It is compared again in the next sync.
 - When the theme is Use Windows setting, the tray menu now follows when Windows switches between light and dark.
+```
 
 ## 1.0.0
 
+```text
 Initial release.
+```
