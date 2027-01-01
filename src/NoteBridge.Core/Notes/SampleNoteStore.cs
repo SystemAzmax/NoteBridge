@@ -96,6 +96,10 @@ internal sealed class SampleNoteStore : IMailNoteStore
         }
     }
 
+    /// <summary>見本では版が並ばないので、することは無い</summary>
+    public Task<RemoteNoteInfo> KeepVersionAsync(RemoteNoteInfo note, uint uid, CancellationToken cancellationToken = default) =>
+        Task.FromResult(note with { Uid = uid, OlderUids = [] });
+
     public Task TrashAsync(RemoteNoteInfo note, CancellationToken cancellationToken = default)
     {
         lock (_gate)

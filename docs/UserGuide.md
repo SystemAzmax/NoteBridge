@@ -194,7 +194,7 @@ The icon turns red, and the message appears when you point to it. The other fold
 
 - Folder not synced: Check that the **Local folder** can be found. A folder on a network drive or a USB drive is synced automatically within about a minute after it is connected.
 - Some files could not be synced: You do not have permission to read the file, or it contains a character that the app cannot handle. Select **Open logs** on the menu to see the file name and the reason.
-  - If the log says that the trash folder (IMAP \Trash) could not be found, open the **Labels** tab in the Gmail settings in your web browser, and select **Show in IMAP** for **Trash**. The app moves the previous version of a note to Trash in Gmail, so it does not change notes when it cannot find Trash.
+  - If the log says that the trash folder (IMAP \Trash) could not be found, open the **Labels** tab in the Gmail settings in your web browser, select **Show in IMAP** for **Trash**, and then restart the app (the same message may keep appearing until you restart it). The app moves the previous version of a note to Trash in Gmail, so it does not change notes when it cannot find Trash.
 
 ### Test connection says the notes folder is not found
 

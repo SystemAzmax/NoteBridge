@@ -1459,6 +1459,46 @@ public sealed class SyncEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task 並んだ版にファイルと同じ内容のものがあれば_足さずにそれを残し_ほかをゴミ箱へ移す()
+    {
+        WriteLocal("a.txt", "a\r\n1");
+        await SyncAsync();
+        var uuid = UuidOf("a.txt");
+
+        _remote.SimulateEditInProgress(uuid, "a\n2");
+        _remote.SimulateEditInProgress(uuid, "a\n1");
+        WriteLocal("a.txt", "a\r\n2");
+        await SyncAsync();
+        var merged = await SyncAsync();
+
+        merged.Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Merged);
+        _remote.UpdateCount.Should().Be(0);
+        _remote.VersionCount(uuid).Should().Be(1);
+        _remote.TextOf(uuid).Should().Be("a\n2");
+        _remote.Trash.Should().Equal((uuid, "a\n1"), (uuid, "a\n1"));
+        (await SyncAsync()).Actions.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task 並んだ版がどれも前回の内容で_ファイルが編集されていたら_新しい版を足してまとめる()
+    {
+        WriteLocal("a.txt", "a\r\n1");
+        await SyncAsync();
+        var uuid = UuidOf("a.txt");
+
+        _remote.SimulateEditInProgress(uuid, "a\n1");
+        WriteLocal("a.txt", "a\r\n2");
+        await SyncAsync();
+        var merged = await SyncAsync();
+
+        merged.Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Merged);
+        _remote.UpdateCount.Should().Be(1);
+        _remote.VersionCount(uuid).Should().Be(1);
+        _remote.TextOf(uuid).Should().Be("a\n2");
+        (await SyncAsync()).Actions.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task 競合中にファイルの保存とiPhoneの編集が重なったら_メモを上書きせずに競合を続ける()
     {
         WriteLocal("メモ.txt", "メモ\r\n元");

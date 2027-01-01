@@ -111,7 +111,7 @@ public sealed class ImapNoteStore : IMailNoteStore
     public Task<RemoteNoteInfo> UpdateAsync(RemoteNoteInfo note, string text, CancellationToken cancellationToken = default) =>
         RunAsync(async client =>
         {
-            // 新しい版を足してからゴミ箱が無いと分かると、足した版が残り、同期のたびに増え続けるので、足す前に探す
+            // 新しい版を足してからゴミ箱が無いと分かると、古い版と並んだままになるので、足す前に探す
             var trash = await FindTrashAsync(client, cancellationToken);
             var folder = await OpenAsync(client, FolderAccess.ReadWrite, cancellationToken);
             EnsureSameUidValidity(folder, note);
@@ -134,6 +134,21 @@ public sealed class ImapNoteStore : IMailNoteStore
             await MoveToTrashAsync(folder, note.AllUids, trash, cancellationToken);
             _logger.LogInformation("メモを更新しました: {Uuid} (UID {OldUid} → {Uid})", note.Uuid, note.Uid, uid);
             return new RemoteNoteInfo(note.Uuid, uid, folder.UidValidity, [], note.CreatedAt ?? now);
+        }, cancellationToken);
+
+    public Task<RemoteNoteInfo> KeepVersionAsync(RemoteNoteInfo note, uint uid, CancellationToken cancellationToken = default) =>
+        RunAsync(async client =>
+        {
+            var others = note.AllUids.Where(u => u != uid).ToList();
+            if (others.Count > 0)
+            {
+                var trash = await FindTrashAsync(client, cancellationToken);
+                var folder = await OpenAsync(client, FolderAccess.ReadWrite, cancellationToken);
+                EnsureSameUidValidity(folder, note);
+                await MoveToTrashAsync(folder, others, trash, cancellationToken);
+                _logger.LogInformation("並んでいたメモの版を 1 つにしました: {Uuid} (UID {Uid} を残す)", note.Uuid, uid);
+            }
+            return note with { Uid = uid, OlderUids = [] };
         }, cancellationToken);
 
     public Task TrashAsync(RemoteNoteInfo note, CancellationToken cancellationToken = default) =>
@@ -198,7 +213,9 @@ public sealed class ImapNoteStore : IMailNoteStore
     /// <summary>
     /// ゴミ箱 (SPECIAL-USE の \Trash) を探す。見つからなければ例外にする (完全削除や EXPUNGE で代わりにしない)。
     /// Gmail の設定で、ゴミ箱を IMAP に表示しないようにできる。接続したときに覚えたゴミ箱 (GetFolder) は、
-    /// そのあとで設定を変えても変わらないので、一覧を取り直す
+    /// そのあとで隠されても残るので、一覧を取り直して確かめる。
+    /// Gmail は、この一覧の返事には \Trash を付けないことがあり、そのときは MailKit が接続したときに覚えた属性を引き継ぐ。
+    /// そのため、接続したときに隠れていたゴミ箱は、表示するように直しても、接続し直すまで見つからないことがある
     /// </summary>
     private static async Task<IMailFolder> FindTrashAsync(ImapClient client, CancellationToken cancellationToken)
     {

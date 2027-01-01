@@ -157,6 +157,8 @@ public sealed class FirstSyncPlannerTests : IDisposable
 
         public Task<RemoteNoteInfo> UpdateAsync(RemoteNoteInfo note, string text, CancellationToken cancellationToken = default) => inner.UpdateAsync(note, text, cancellationToken);
 
+        public Task<RemoteNoteInfo> KeepVersionAsync(RemoteNoteInfo note, uint uid, CancellationToken cancellationToken = default) => inner.KeepVersionAsync(note, uid, cancellationToken);
+
         public Task TrashAsync(RemoteNoteInfo note, CancellationToken cancellationToken = default) => inner.TrashAsync(note, cancellationToken);
     }
 }

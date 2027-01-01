@@ -37,6 +37,12 @@ public interface IMailNoteStore
     /// </summary>
     Task<RemoteNoteInfo> UpdateAsync(RemoteNoteInfo note, string text, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// 並んでいる版のうち 1 つを残し、ほかをゴミ箱へ移す。新しい版は足さないので、移すのに失敗してやり直しても、版は増えない
+    /// </summary>
+    /// <param name="uid">残す版の UID</param>
+    Task<RemoteNoteInfo> KeepVersionAsync(RemoteNoteInfo note, uint uid, CancellationToken cancellationToken = default);
+
     /// <summary>メモ (すべての版) をゴミ箱へ移す。完全には削除しない</summary>
     Task TrashAsync(RemoteNoteInfo note, CancellationToken cancellationToken = default);
 }

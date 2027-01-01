@@ -149,7 +149,7 @@
     <value>The added note could not be found ({0}).</value>
   </data>
   <data name="ImapTrashNotFound" xml:space="preserve">
-    <value>The trash folder (IMAP \Trash) could not be found, so the note was not changed. In Gmail, select "Show in IMAP" for Trash on the Labels tab in Settings.</value>
+    <value>The trash folder (IMAP \Trash) could not be found, so the note was not changed. In Gmail, select "Show in IMAP" for Trash on the Labels tab in Settings, and then restart NoteBridge.</value>
   </data>
   <data name="NotAppleNote" xml:space="preserve">
     <value>This is not an Apple Notes message.</value>

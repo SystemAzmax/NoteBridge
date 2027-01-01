@@ -12,7 +12,7 @@ Improvements
 
 - Buttons under App information are no longer cut off in small windows.
 - About this app shows the version more simply.
-- The Settings and first sync check windows open at sizes that fit your screen.
+- The Settings and first sync check windows now fit your screen.
 - You now choose the encoding of new files from a list.
 
 Fixes
@@ -21,8 +21,8 @@ Fixes
 - Fixed a problem where files in an unsupported encoding, such as Western ANSI, could be damaged. These files, and Shift_JIS files with user-defined characters, are now skipped with a notification. Save them as UTF-8 to sync.
 - Fixed a problem where some notes, such as ones with titles starting with "~", could stop syncing.
 - Fixed problems where files could look deleted if you removed their extension from "Extensions to sync" (add it back to sync them), or if their folder, such as one on a network drive, became unavailable during a sync.
-- Fixed problems where one unreadable folder or file could stop other syncing, or files in use by another app, or their notes, could be duplicated.
-- Fixed a problem where edited notes could multiply in Gmail if Trash was hidden from IMAP.
+- Fixed problems where one unreadable folder or file could stop other syncing, and files in use by another app, or their notes, could be duplicated.
+- Fixed a problem where edited notes could multiply in Gmail if old versions could not be moved to Trash.
 - Fixed problems where the first sync did not start after a connection failure, or its check window stayed open after Exit or Save.
 
 ## 1.1.0

@@ -550,7 +550,7 @@ public sealed class SyncEngine
                 }
                 if (!dryRun)
                 {
-                    note = await Remote.UpdateAsync(note, file.Text, cancellationToken);
+                    note = await MergeVersionsAsync(note, versions, file, localHash, cancellationToken);
                 }
                 entry.BaseHash = localHash;
                 entry.MultipleVersionsSince = null;
@@ -567,6 +567,15 @@ public sealed class SyncEngine
             entry.ConflictRemoteHash = remoteHash;
             Record(entry, note, localHash, null);
         }
+
+        /// <summary>
+        /// メモを、ファイルの内容の 1 つの版にする。同じ内容の版がもうあれば、足さずにそれを残す。
+        /// 足すと、ゴミ箱へ移すのに失敗し続けるときに、同期のたびに版が増え続けるため
+        /// </summary>
+        private async Task<RemoteNoteInfo> MergeVersionsAsync(RemoteNoteInfo note, IReadOnlyList<RemoteVersion> versions, LocalFile file, string localHash, CancellationToken cancellationToken) =>
+            versions.Where(v => v.Hash == localHash).MaxBy(v => v.Uid) is { } same
+                ? await Remote.KeepVersionAsync(note, same.Uid, cancellationToken)
+                : await Remote.UpdateAsync(note, file.Text, cancellationToken);
 
         /// <summary>
         /// 競合中のメモ。ファイルが競合したときのままなら同期を止め、メモがまた変わったら、増えた版を競合ファイルに足す。
@@ -604,7 +613,7 @@ public sealed class SyncEngine
 
             if (!dryRun)
             {
-                note = await Remote.UpdateAsync(note, file.Text, cancellationToken);
+                note = await MergeVersionsAsync(note, await getVersionsAsync(), file, localHash, cancellationToken);
             }
             entry.BaseHash = localHash;
             entry.ConflictLocalHash = null;

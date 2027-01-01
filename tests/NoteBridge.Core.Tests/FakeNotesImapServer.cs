@@ -8,7 +8,7 @@ using MailKit.Security;
 namespace NoteBridge.Core.Tests;
 
 /// <summary>
-/// この PC の中だけで動く、偽の IMAP サーバー (本物のサーバーにはつながない)。接続は 1 つだけ受ける。
+/// この PC の中だけで動く、偽の IMAP サーバー (本物のサーバーにはつながない)。接続は 1 つずつ受ける (前の接続が切れたら、次を受ける)。
 /// メモのフォルダー (Notes) とゴミ箱 (Trash) を持ち、足されたメッセージをそのまま覚えて返す。<see cref="ImapNoteStoreTrashTests"/> が使うコマンドにだけ答える
 /// </summary>
 internal sealed class FakeNotesImapServer : IAsyncDisposable
@@ -22,6 +22,7 @@ internal sealed class FakeNotesImapServer : IAsyncDisposable
     private readonly List<string> _commands = [];
     private readonly Task _serving;
     private bool _trashListed;
+    private bool _moveFails;
     private int _trashCount;
     private uint _nextUid = 1;
 
@@ -36,6 +37,12 @@ internal sealed class FakeNotesImapServer : IAsyncDisposable
     public bool TrashListed
     {
         set { lock (_lock) { _trashListed = value; } }
+    }
+
+    /// <summary>ゴミ箱への移動 (UID MOVE) を、何も移さずに失敗にするか</summary>
+    public bool MoveFails
+    {
+        set { lock (_lock) { _moveFails = value; } }
     }
 
     /// <summary>メモのフォルダーにあるメッセージの数</summary>
@@ -78,6 +85,14 @@ internal sealed class FakeNotesImapServer : IAsyncDisposable
     }
 
     private async Task ServeAsync()
+    {
+        while (!_stop.IsCancellationRequested)
+        {
+            await ServeOneAsync();
+        }
+    }
+
+    private async Task ServeOneAsync()
     {
         try
         {
@@ -144,6 +159,8 @@ internal sealed class FakeNotesImapServer : IAsyncDisposable
                     Line($"* {_notes.Count} EXISTS");
                     code = $"[APPENDUID 7 {_nextUid++}] ";
                     break;
+                case "UID MOVE" when _moveFails:
+                    return Encoding.ASCII.GetBytes($"{tag} NO failed\r\n");
                 case "UID MOVE":
                     foreach (var index in Select(words[2], byUid: true).OrderDescending())
                     {
@@ -171,7 +188,8 @@ internal sealed class FakeNotesImapServer : IAsyncDisposable
         }
         if (_trashListed)
         {
-            folders.Add(("Trash", " \\Trash"));
+            // 公開されている記録では、Gmail は、ゴミ箱の属性を SPECIAL-USE を頼んだ一覧にだけ付ける
+            folders.Add(("Trash", specialUseOnly ? " \\Trash" : ""));
         }
         return folders.Where(f => pattern is "*" or "%" || f.Name == pattern).Select(f => $"* LIST (\\HasNoChildren{f.Attributes}) \"/\" \"{f.Name}\"");
     }

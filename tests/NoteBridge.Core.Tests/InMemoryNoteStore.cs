@@ -149,6 +149,15 @@ internal sealed class InMemoryNoteStore : IMailNoteStore
         return Task.FromResult(new RemoteNoteInfo(note.Uuid, version.Uid, UidValidity, [], null));
     }
 
+    public Task<RemoteNoteInfo> KeepVersionAsync(RemoteNoteInfo note, uint uid, CancellationToken cancellationToken = default)
+    {
+        var versions = _notes[note.Uuid];
+        bool IsMoved(Version version) => version.Uid != uid && note.AllUids.Contains(version.Uid);
+        Trash.AddRange(versions.Where(IsMoved).Select(v => (note.Uuid, v.Text)));
+        _notes[note.Uuid] = versions.Where(v => !IsMoved(v)).ToList();
+        return Task.FromResult(note with { Uid = uid, OlderUids = [] });
+    }
+
     public Task TrashAsync(RemoteNoteInfo note, CancellationToken cancellationToken = default)
     {
         Trash.AddRange(_notes[note.Uuid].Select(v => (note.Uuid, v.Text)));

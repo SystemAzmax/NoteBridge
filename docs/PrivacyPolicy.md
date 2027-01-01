@@ -24,7 +24,7 @@ SystemAzmax（以下「開発者」）は、Windows 用アプリ「メモブリ�
 - 利用者が設定した Gmail のアドレスとアプリパスワードで、Gmail にサインインします
 - 利用者が設定したメモのフォルダー（例: `Notes/フォルダー名`。5 つまで設定できます）にあるメモを読み取ります
 - 同期フォルダーのテキストファイルの内容を、組にしたメモのフォルダーにメモとして書き込みます
-- メモのフォルダーを選んだり探したりするために、Gmail のフォルダー（ラベル）の名前の一覧を読み取ります
+- メモのフォルダーを選んだり探したりするためと、メモの古い版を移すゴミ箱を探すために、Gmail のフォルダー（ラベル）の名前の一覧を読み取ります
 - 設定の画面で「新しいフォルダー...」を使った場合に、Gmail の `Notes` の下にフォルダーを作ります
 - メモを更新したときの古い版と、削除したファイルに対応するメモ（設定でオンにした場合）を、Gmail のゴミ箱へ移します
 
@@ -99,7 +99,7 @@ To sync, it connects to Google's IMAP server (`imap.gmail.com`) over an encrypte
 - Signs in to Gmail with the Gmail address and app password you set up
 - Reads the notes in the notes folders you set up (for example, `Notes/folder name`; you can set up to five)
 - Writes the contents of the text files in each sync folder to the notes folder paired with it, as notes
-- Reads the list of the names of your Gmail folders (labels), so that you can choose a notes folder and the app can find it
+- Reads the list of the names of your Gmail folders (labels), so that you can choose a notes folder, and so that the app can find that folder and the Gmail trash
 - Creates a folder under `Notes` in Gmail if you use "New folder..." in the Settings window
 - Moves old versions of notes it updates, and notes whose files you deleted (if you turn this on in the settings), to the Gmail trash
 
