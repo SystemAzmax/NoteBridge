@@ -52,6 +52,7 @@ public sealed class SyncServiceTests : SyncServiceTestBase
         await WaitUntilAsync(() => _inner.Uuids.Count == 1, "接続が戻ったら同期する");
 
         _failures.Should().HaveCount(2).And.AllBeOfType<NoteStoreConnectionException>();
+        _interrupted.Should().BeEmpty("何もしないうちに失敗した");
         _resets.Should().Be(2);
 
         stop.Cancel();
@@ -251,6 +252,85 @@ public sealed class SyncServiceTests : SyncServiceTestBase
     }
 
     /// <summary>リモートの変化の知らせを、テストから起こす</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task 同期の途中で接続が切れても止めても_それまでにしたことを1回だけ知らせる(bool isStopped)
+    {
+        var uuids = new[] { _inner.SimulateNewNote("a\n1"), _inner.SimulateNewNote("b\n1") };
+        var (service, stop, running) = Start();
+        await WaitUntilAsync(() => _reasons.Contains("開始"), "ファイルを作る");
+        foreach (var uuid in uuids)
+        {
+            _inner.SimulateEdit(uuid, _inner.TextOf(uuid)!, readOnly: true);
+        }
+        var reads = 0;
+        _inner.BeforeGet = () =>
+        {
+            if (++reads != 2)
+            {
+                return;
+            }
+            if (isStopped)
+            {
+                stop.Cancel();
+                stop.Token.ThrowIfCancellationRequested();
+            }
+            throw new NoteStoreConnectionException("切断", new IOException(), isAuthenticationFailure: false);
+        };
+
+        service.RequestSync("手動");
+        await WaitUntilAsync(() => !_interrupted.IsEmpty, "済んだ分を知らせる");
+
+        _interrupted.Single().Report.Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.ReadOnlyDetected);
+        if (isStopped)
+        {
+            await running;
+            _failures.Should().BeEmpty();
+            return;
+        }
+        await WaitUntilAsync(() => _results.Any(r => r.Report.Of(SyncActionKind.ReadOnlyDetected).Any()), "つながったら、残りを同期する");
+        _failures.Should().ContainSingle();
+        _results.Concat(_interrupted).SelectMany(r => r.Report.Of(SyncActionKind.ReadOnlyDetected)).Select(a => a.RelativePath).Should().BeEquivalentTo("a.txt", "b.txt");
+
+        stop.Cancel();
+        await running;
+    }
+
+    [Fact]
+    public async Task 組の同期が途中で失敗しても_それまでにしたことをエラーと一緒に知らせる()
+    {
+        var uuids = new[] { _inner.SimulateNewNote("a\n1"), _inner.SimulateNewNote("b\n1") };
+        var (service, stop, running) = Start();
+        await WaitUntilAsync(() => _reasons.Contains("開始"), "ファイルを作る");
+        foreach (var uuid in uuids)
+        {
+            _inner.SimulateEdit(uuid, _inner.TextOf(uuid)!, readOnly: true);
+        }
+        var moved = _syncFolder + " (見えない)";
+        var reads = 0;
+        _inner.BeforeGet = () =>
+        {
+            if (++reads == 2)
+            {
+                // 監視が開いていても名前は変えられる
+                Directory.Move(_syncFolder, moved);
+            }
+        };
+
+        service.RequestSync("手動");
+        await WaitUntilAsync(() => _results.Any(r => r.Failure is not null), "フォルダーが見つからないことに気付く");
+
+        var failed = _results.First(r => r.Failure is not null);
+        failed.Failure.Should().BeOfType<DirectoryNotFoundException>();
+        failed.Report.Actions.Select(a => a.Kind).Should().Equal(SyncActionKind.ReadOnlyDetected, SyncActionKind.Error);
+        _interrupted.Should().BeEmpty();
+
+        stop.Cancel();
+        await running;
+        Directory.Move(moved, _syncFolder);
+    }
+
     private sealed class FakeRemoteChangeWatcher : IRemoteChangeWatcher
     {
         private volatile bool _isRunning;

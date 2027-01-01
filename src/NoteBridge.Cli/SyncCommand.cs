@@ -76,14 +76,24 @@ internal sealed class SyncCommand(ILogger logger)
     /// <summary>組 1 つを同期して、結果を表示する。フォルダーが見つからなければ、そのことを表示して null を返す (ほかの組は続ける)</summary>
     private async Task<SyncReport?> SyncFolderAsync(SyncFolderSession folder, bool dryRun, CancellationToken cancellationToken)
     {
+        var report = new SyncReport(dryRun);
         try
         {
-            var report = await folder.Engine.SyncOnceAsync(dryRun, cancellationToken);
+            await folder.Engine.SyncOnceAsync(report, cancellationToken);
             ReportPrinter.Print(report);
             return report;
         }
-        catch (DirectoryNotFoundException ex)
+        catch (Exception ex)
         {
+            if (report.Actions.Count > 0)
+            {
+                // 途中で打ち切っても、それまでにしたことは表示する (次の同期では表示しないため)
+                ReportPrinter.Print(report);
+            }
+            if (ex is not DirectoryNotFoundException)
+            {
+                throw;
+            }
             logger.LogError(ex, "同期に失敗しました: {Folder}", folder.Name);
             Console.Error.WriteLine($"  同期できませんでした: {ex.Message}");
             return null;
@@ -111,6 +121,11 @@ internal sealed class SyncCommand(ILogger logger)
                 Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] 同期しました ({reason}): {result.Folder.Name}");
                 ReportPrinter.Print(result.Report);
             }
+        };
+        service.FolderInterrupted += result =>
+        {
+            Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] 同期を途中で打ち切りました ({reason}): {result.Folder.Name}");
+            ReportPrinter.Print(result.Report);
         };
         service.SyncFailed += (ex, wait) =>
             Console.Error.WriteLine($"[{DateTime.Now:HH:mm:ss}] 同期に失敗しました: {ex.Message} ({wait.TotalSeconds:0} 秒後にもう一度試します)");

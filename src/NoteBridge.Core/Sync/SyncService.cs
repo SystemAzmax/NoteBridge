@@ -109,6 +109,12 @@ public sealed class SyncService
     /// <summary>組 1 つの同期が終わった</summary>
     public event Action<SyncFolderResult>? FolderSynced;
 
+    /// <summary>
+    /// 接続の失敗や停止で、組 1 つの同期を途中で打ち切った。それまでにしたことがあるときだけ、<see cref="SyncFailed"/> より先に知らせる
+    /// (競合などは、次の同期では知らせないため)
+    /// </summary>
+    public event Action<SyncFolderResult>? FolderInterrupted;
+
     /// <summary>同期が終わった (同期した理由と、同期した組の結果)</summary>
     public event Action<string, IReadOnlyList<SyncFolderResult>>? SyncCompleted;
 
@@ -403,11 +409,12 @@ public sealed class SyncService
 
     /// <summary>
     /// 組 1 つを同期する。接続の失敗は投げ直して、すべての組の同期を止める (同じ接続を使うため)。
-    /// それ以外の失敗 (フォルダーが見つからないなど) は、その組のエラーとして結果に入れる
+    /// それ以外の失敗 (フォルダーが見つからないなど) は、その組のエラーとして、それまでにしたことと一緒に結果に入れる
     /// </summary>
     private async Task<SyncFolderResult> SyncFolderAsync(FolderRuntime folder, CancellationToken cancellationToken)
     {
         folder.StopWaiting();
+        var report = new SyncReport(_options.DryRun);
         try
         {
             if (folder.Watcher is null || folder.WatcherStopped)
@@ -422,7 +429,7 @@ public sealed class SyncService
                 // 監視が続いている。次に監視できなくなったら、またログに残す
                 folder.WatchFailureLogged = false;
             }
-            var report = await folder.Folder.Engine.SyncOnceAsync(_options.DryRun, cancellationToken);
+            await folder.Folder.Engine.SyncOnceAsync(report, cancellationToken);
             folder.RememberSyncedFiles(report);
             return new SyncFolderResult(folder.Folder, report);
         }
@@ -435,9 +442,13 @@ public sealed class SyncService
                 folder.StopWatcher();
                 WaitForFolder(folder);
             }
-            var report = new SyncReport(_options.DryRun);
             report.Actions.Add(new SyncAction(SyncActionKind.Error, null, null, null, ex.Message));
             return new SyncFolderResult(folder.Folder, report, ex);
+        }
+        catch (Exception ex) when (report.Actions.Count > 0)
+        {
+            FolderInterrupted?.Invoke(new SyncFolderResult(folder.Folder, report, ex));
+            throw;
         }
     }
 

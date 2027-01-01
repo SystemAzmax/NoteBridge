@@ -47,7 +47,7 @@ internal sealed class SyncController(ILogger logger)
     /// <summary>状態が変わった (状態と、トレイに出す説明)</summary>
     public event Action<SyncStatus, string>? StatusChanged;
 
-    /// <summary>組 1 つの同期が終わった</summary>
+    /// <summary>組 1 つの同期が終わった (途中で打ち切ったときは、それまでにしたことがあれば知らせる)</summary>
     public event Action<SyncReport>? SyncCompleted;
 
     /// <summary>同期に失敗した (接続できないなど。少し待ってからもう一度試す)</summary>
@@ -151,6 +151,7 @@ internal sealed class SyncController(ILogger logger)
         _service = session.CreateService(settings.DryRun, logger, folders);
         _service.SyncStarted += reason => SetStatus(SyncStatus.Syncing, string.Format(Strings.StatusSyncing, reason));
         _service.FolderSynced += OnFolderSynced;
+        _service.FolderInterrupted += result => SyncCompleted?.Invoke(result.Report);
         _service.SyncCompleted += OnSyncCompleted;
         _service.SyncFailed += OnSyncFailed;
         Run();
@@ -183,17 +184,25 @@ internal sealed class SyncController(ILogger logger)
         SetStatus(SyncStatus.Syncing, Strings.StatusFirstSyncRunning);
         foreach (var folder in ready)
         {
+            var report = new SyncReport(dryRun: false);
             try
             {
-                var report = await Task.Run(() => folder.Engine.SyncOnceAsync(dryRun: false, cancellationToken), cancellationToken);
+                await Task.Run(() => folder.Engine.SyncOnceAsync(report, cancellationToken), cancellationToken);
                 folder.MarkSynced();
-                SyncCompleted?.Invoke(report);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // 確認は済んだので、このあと同期を続けるもの (SyncService) に任せる (接続の失敗なら、待ってやり直す)
                 logger.LogWarning(ex, "初回の同期の途中で失敗しました。同期を始めてからやり直します: {Folder}", folder.Name);
                 break;
+            }
+            finally
+            {
+                // 途中で失敗しても、それまでにしたことは知らせる (次の同期では知らせないため)
+                if (report.Actions.Count > 0)
+                {
+                    SyncCompleted?.Invoke(report);
+                }
             }
         }
         return ready;

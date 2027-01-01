@@ -26,6 +26,7 @@ public abstract class SyncServiceTestBase : IDisposable
     private protected readonly ConcurrentQueue<string> _reasons = new();
     private protected readonly ConcurrentQueue<(string Reason, string[] Folders)> _rounds = new();
     private protected readonly ConcurrentQueue<SyncFolderResult> _results = new();
+    private protected readonly ConcurrentQueue<SyncFolderResult> _interrupted = new();
     private protected readonly ConcurrentQueue<Exception> _failures = new();
     private protected int _resets;
 
@@ -73,6 +74,7 @@ public abstract class SyncServiceTestBase : IDisposable
         };
         var service = new SyncService(folders, options, () => Interlocked.Increment(ref _resets), logger ?? NullLogger.Instance);
         service.FolderSynced += result => _results.Enqueue(result);
+        service.FolderInterrupted += result => _interrupted.Enqueue(result);
         service.SyncCompleted += (reason, results) =>
         {
             _rounds.Enqueue((reason, results.Select(r => r.Folder.Name).ToArray()));

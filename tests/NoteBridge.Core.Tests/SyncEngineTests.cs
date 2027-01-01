@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NoteBridge.Core.Conversion;
 using NoteBridge.Core.Local;
+using NoteBridge.Core.Notes;
 using NoteBridge.Core.State;
 using NoteBridge.Core.Sync;
 
@@ -1895,37 +1896,175 @@ public sealed class SyncEngineTests : IDisposable
         IsReadOnlyFile("a.txt").Should().BeTrue();
     }
 
+    [Fact]
+    public async Task 競合中に読み取り専用になったメモは_試しの同期では知らせるだけで_終えるときに属性を付ける()
+    {
+        await StartConflictAsync();
+        _remote.SimulateEdit(UuidOf("a.txt"), "a\n写真", readOnly: true);
+        WriteLocal("a.txt", "a\r\n写真");
+
+        (await SyncAsync(dryRun: true)).Actions.Select(a => a.Kind).Should().BeEquivalentTo([SyncActionKind.ConflictResolved, SyncActionKind.ReadOnlyDetected]);
+        IsReadOnlyFile("a.txt").Should().BeFalse();
+
+        (await SyncAsync()).Actions.Select(a => a.Kind).Should().BeEquivalentTo([SyncActionKind.ConflictResolved, SyncActionKind.ReadOnlyDetected]);
+        IsReadOnlyFile("a.txt").Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task 違う内容だったファイルをメモと同じ内容に戻したら_読み取り専用の属性を付け_利用者が外した属性は付け直さない()
+    {
+        WriteLocal("a.txt", "a\r\n1");
+        await SyncAsync();
+        _remote.SimulateEdit(UuidOf("a.txt"), "a\n1", readOnly: true);
+        WriteLocal("a.txt", "a\r\nWindows");
+        await SyncAsync();
+        IsReadOnlyFile("a.txt").Should().BeFalse();
+
+        WriteLocal("a.txt", "a\r\n1");
+        (await SyncAsync(dryRun: true)).Actions.Should().BeEmpty();
+        IsReadOnlyFile("a.txt").Should().BeFalse();
+        (await SyncAsync()).Actions.Should().BeEmpty();
+        IsReadOnlyFile("a.txt").Should().BeTrue();
+
+        File.SetAttributes(LocalPath("a.txt"), FileAttributes.Normal);
+        (await SyncAsync()).Actions.Should().BeEmpty();
+        IsReadOnlyFile("a.txt").Should().BeFalse();
+    }
+
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public async Task 並んだ版の競合ファイルを作れない間は_読み取り専用になったことを知らせず_作れたときに1回だけ知らせる()
+    {
+        WriteLocal("a.txt", "a\r\n1");
+        await SyncAsync();
+        var uuid = UuidOf("a.txt");
+        _remote.SimulateEdit(uuid, "a\n2", readOnly: true);
+        _remote.SimulateEditInProgress(uuid, "a\n3");
+        await SyncAsync();
+
+        using (DenyOnSyncFolder(FileSystemRights.CreateFiles))
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                (await CreateEngine().SyncOnceAsync(dryRun: false)).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.Error);
+            }
+        }
+
+        (await SyncAsync()).Actions.Select(a => a.Kind).Should()
+            .BeEquivalentTo([SyncActionKind.Conflict, SyncActionKind.Conflict, SyncActionKind.ReadOnlyDetected]);
+        (await SyncAsync()).Actions.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(SyncActionKind.Linked)]
+    [InlineData(SyncActionKind.CreatedLocal)]
+    [InlineData(SyncActionKind.UpdatedLocal)]
+    [InlineData(SyncActionKind.ReadOnlyDetected)]
+    [SupportedOSPlatform("windows")]
+    public async Task 属性を変えられない場所でも_読み取り専用のメモの同期を続ける(SyncActionKind kind)
+    {
+        var isTracked = kind is SyncActionKind.UpdatedLocal or SyncActionKind.ReadOnlyDetected;
+        if (kind != SyncActionKind.CreatedLocal)
+        {
+            WriteLocal("写真.txt", "写真\r\n1");
+        }
+        if (isTracked)
+        {
+            await SyncAsync();
+            _remote.SimulateEdit(UuidOf("写真.txt"), kind == SyncActionKind.UpdatedLocal ? "写真\n2" : "写真\n1", readOnly: true);
+        }
+        else
+        {
+            _remote.SimulateNewNote("写真\n1", readOnly: true);
+        }
+
+        using (DenyOnSyncFolder(FileSystemRights.WriteAttributes, InheritanceFlags.ObjectInherit, PropagationFlags.InheritOnly))
+        {
+            (await SyncAsync()).Actions.Select(a => a.Kind).Distinct().Should().BeEquivalentTo(new[] { kind, SyncActionKind.ReadOnlyDetected }.Distinct());
+            (await SyncAsync()).Actions.Should().BeEmpty();
+            LocalFiles().Should().Equal("写真.txt");
+            IsReadOnlyFile("写真.txt").Should().BeFalse();
+            _state.GetAll().Should().ContainSingle(e => e.IsReadOnly);
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     [SupportedOSPlatform("windows")]
-    public async Task 属性を変えられない場所でも_読み取り専用のメモの同期を続ける(bool fileExists)
+    public async Task 属性を付ける前にフォルダーが見えなくなったら_同期を打ち切り_戻ったら知らせて属性を付ける(bool isTracked)
     {
-        if (fileExists)
+        WriteLocal("a.txt", "a\r\n1");
+        if (isTracked)
         {
-            WriteLocal("写真.txt", "写真\r\n1");
+            await SyncAsync();
+            _remote.SimulateEdit(UuidOf("a.txt"), "a\n1", readOnly: true);
         }
-        var uuid = _remote.SimulateNewNote("写真\n1", readOnly: true);
-        var folder = new DirectoryInfo(_syncFolder);
-        var deny = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.WriteAttributes,
-            InheritanceFlags.ObjectInherit, PropagationFlags.InheritOnly, AccessControlType.Deny);
-        var security = folder.GetAccessControl();
-        security.AddAccessRule(deny);
-        folder.SetAccessControl(security);
+        else
+        {
+            _remote.SimulateNewNote("a\n1", readOnly: true);
+        }
+
+        var hidden = new List<IDisposable>();
+        _remote.BeforeGet = () =>
+        {
+            hidden.Add(DenyOnSyncFolder(FileSystemRights.WriteAttributes, InheritanceFlags.ObjectInherit, PropagationFlags.InheritOnly));
+            hidden.Add(DenyOnSyncFolder(FileSystemRights.ListDirectory));
+        };
         try
         {
-            (await SyncAsync()).Actions.Select(a => a.Kind).Should()
-                .BeEquivalentTo([fileExists ? SyncActionKind.Linked : SyncActionKind.CreatedLocal, SyncActionKind.ReadOnlyDetected]);
-            (await SyncAsync()).Actions.Should().BeEmpty();
-            LocalFiles().Should().Equal("写真.txt");
-            IsReadOnlyFile("写真.txt").Should().BeFalse();
-            _state.GetAll().Should().ContainSingle(e => e.NoteUuid == uuid && e.IsReadOnly);
+            await CreateEngine().Invoking(e => e.SyncOnceAsync(dryRun: false)).Should().ThrowAsync<DirectoryNotFoundException>();
         }
         finally
         {
-            security.RemoveAccessRule(deny);
-            folder.SetAccessControl(security);
+            _remote.BeforeGet = null;
+            hidden.Reverse();
+            hidden.ForEach(d => d.Dispose());
         }
+
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.ReadOnlyDetected);
+        IsReadOnlyFile("a.txt").Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task 写真だけを足したメモのファイルが_属性を付ける前に無くなったら_知らせずに次の同期に回す()
+    {
+        WriteLocal("a.txt", "a\r\n1");
+        await SyncAsync();
+        _remote.SimulateEdit(UuidOf("a.txt"), "a\n1", readOnly: true);
+        _remote.BeforeGet = () => File.Delete(LocalPath("a.txt"));
+
+        (await SyncAsync()).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.Deferred);
+    }
+
+    [Fact]
+    public async Task 途中で接続が切れても_それまでにしたことは結果に残り_次の同期でもう一度知らせるものは残らない()
+    {
+        WriteLocal("a.txt", "a\r\n1");
+        WriteLocal("b.txt", "b\r\n1");
+        WriteLocal("c.txt", "c\r\n1");
+        await SyncAsync();
+        _remote.SimulateEdit(UuidOf("a.txt"), "a\niPhone", readOnly: true);
+        WriteLocal("a.txt", "a\r\nWindows");
+        _remote.SimulateEditInProgress(UuidOf("b.txt"), "b\n2");
+        _remote.SimulateEdit(UuidOf("c.txt"), "c\n2");
+        File.WriteAllBytes(LocalPath("d.txt"), Encoding.GetEncoding(1252).GetBytes("résumé"));
+        var reads = 0;
+        _remote.BeforeGet = () =>
+        {
+            if (++reads == 2)
+            {
+                throw new NoteStoreConnectionException("切断", new IOException(), isAuthenticationFailure: false);
+            }
+        };
+        var engine = CreateEngine();
+        var report = new SyncReport(dryRun: false);
+
+        await engine.Invoking(e => e.SyncOnceAsync(report)).Should().ThrowAsync<NoteStoreConnectionException>();
+
+        report.Actions.Select(a => a.Kind).Should().Equal(SyncActionKind.Conflict, SyncActionKind.ReadOnlyDetected);
+        (await engine.SyncOnceAsync(dryRun: false)).Actions.Select(a => a.Kind).Should()
+            .BeEquivalentTo([SyncActionKind.UnsupportedEncoding, SyncActionKind.Deferred, SyncActionKind.UpdatedLocal]);
     }
 
     [Fact]
@@ -1940,6 +2079,33 @@ public sealed class SyncEngineTests : IDisposable
 
         _state.GetAll().Should().BeEmpty();
         (await SyncAsync()).Actions.Should().Contain(a => a.Kind == SyncActionKind.CreatedLocal);
+    }
+
+    /// <summary>自分に、同期フォルダーでの操作を許さない。戻り値を破棄すると元に戻す</summary>
+    [SupportedOSPlatform("windows")]
+    private DeniedAccess DenyOnSyncFolder(FileSystemRights rights, InheritanceFlags inheritance = InheritanceFlags.None, PropagationFlags propagation = PropagationFlags.None) =>
+        new(new DirectoryInfo(_syncFolder), new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, rights, inheritance, propagation, AccessControlType.Deny));
+
+    [SupportedOSPlatform("windows")]
+    private sealed class DeniedAccess : IDisposable
+    {
+        private readonly DirectoryInfo _folder;
+        private readonly FileSystemAccessRule _rule;
+
+        public DeniedAccess(DirectoryInfo folder, FileSystemAccessRule rule)
+        {
+            (_folder, _rule) = (folder, rule);
+            var security = folder.GetAccessControl();
+            security.AddAccessRule(rule);
+            folder.SetAccessControl(security);
+        }
+
+        public void Dispose()
+        {
+            var security = _folder.GetAccessControl();
+            security.RemoveAccessRule(_rule);
+            _folder.SetAccessControl(security);
+        }
     }
 
     private bool IsReadOnlyFile(string name) => File.GetAttributes(LocalPath(name)).HasFlag(FileAttributes.ReadOnly);

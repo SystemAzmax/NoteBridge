@@ -82,13 +82,32 @@ public sealed class SyncEngine
     /// <param name="dryRun">true なら何も書き込まず、することを報告するだけ</param>
     public async Task<SyncReport> SyncOnceAsync(bool dryRun, CancellationToken cancellationToken = default)
     {
-        var run = new Run(this, dryRun);
-        await run.ExecuteAsync(cancellationToken);
-        return run.Report;
+        var report = new SyncReport(dryRun);
+        await SyncOnceAsync(report, cancellationToken);
+        return report;
+    }
+
+    /// <summary>
+    /// フル照合を 1 回行い、したことを <paramref name="report"/> に入れる。
+    /// 途中で打ち切って例外になっても、それまでにしたことが残る (状態は 1 件ごとに保存するので、競合などは次の同期では知らせない)
+    /// </summary>
+    public async Task SyncOnceAsync(SyncReport report, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        try
+        {
+            await new Run(this, report.DryRun, report).ExecuteAsync(cancellationToken);
+        }
+        catch
+        {
+            // 次の同期でもう一度知らせるものは除く (対応していない文字コードのファイルは、最後まで同期できたときに覚える)
+            report.Actions.RemoveAll(a => a.Kind is SyncActionKind.Deferred or SyncActionKind.UnsupportedEncoding);
+            throw;
+        }
     }
 
     /// <summary>1 回の同期の作業状態</summary>
-    private sealed class Run(SyncEngine engine, bool dryRun)
+    private sealed class Run(SyncEngine engine, bool dryRun, SyncReport report)
     {
         private readonly Dictionary<string, LocalFile> _files = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, string> _hashes = new(StringComparer.OrdinalIgnoreCase);
@@ -118,7 +137,7 @@ public sealed class SyncEngine
         /// </summary>
         private bool _holdDeletes;
 
-        public SyncReport Report { get; } = new(dryRun);
+        private SyncReport Report { get; } = report;
 
         private IMailNoteStore Remote => engine._remote;
 
@@ -530,6 +549,11 @@ public sealed class SyncEngine
             {
                 ApplyReadOnly(path, content, wasReadOnly, localHash == remoteHash);
             }
+            else if (content is null && !dryRun && entry.IsReadOnly && !localChanged && !remoteChanged && entry.LocalHash != localHash)
+            {
+                // 違う内容なので属性を付けなかったファイルが、メモと同じ内容に戻った (メモは変わっていないので、本文は読んでいない)
+                SetReadOnly(path, true);
+            }
             Record(entry, note, localHash, remoteHash);
         }
 
@@ -544,14 +568,23 @@ public sealed class SyncEngine
             var remoteHash = CombinedHash(versions);
             var wasReadOnly = entry.IsReadOnly;
             entry.IsReadOnly = versions.Any(v => v.Content.IsReadOnly);
-            // ファイルの内容をどうするかが決まるまで、属性は付けない
-            ApplyReadOnly(path, (versions.LastOrDefault(v => v.Content.IsReadOnly) ?? versions[^1]).Content, wasReadOnly, isSame: false);
+            // ファイルの内容をどうするかが決まるまで、属性は付けない (普通のメモに戻ったときに外すだけにする)
+            if (!dryRun && wasReadOnly && !entry.IsReadOnly)
+            {
+                SetReadOnly(path, false);
+            }
+            // 知らせるのは、状態を保存する直前にする (先に知らせると、競合ファイルを作れない間、同期のたびに知らせることになるため)
+            void RecordVersions(RemoteNoteInfo recorded, string? recordedHash)
+            {
+                WarnIfReadOnly(path, (versions.LastOrDefault(v => v.Content.IsReadOnly) ?? versions[^1]).Content, wasReadOnly);
+                Record(entry, recorded, localHash, recordedHash);
+            }
 
             if (entry.IsInConflict)
             {
                 note = await ContinueConflictAsync(entry, note, file, localHash, remoteHash, () => Task.FromResult(versions), cancellationToken);
                 // 版が並んでいる間は、RemoteHash (1 つの版のハッシュ) を覚えない
-                Record(entry, note, localHash, entry.IsInConflict ? null : localHash);
+                RecordVersions(note, entry.IsInConflict ? null : localHash);
                 return;
             }
 
@@ -561,7 +594,7 @@ public sealed class SyncEngine
                 // どの版もファイルか前回の内容と同じ。ファイルの内容で 1 つにまとめる
                 if (entry.IsReadOnly)
                 {
-                    Record(entry, note, localHash, null);
+                    RecordVersions(note, null);
                     return;
                 }
                 if (!dryRun)
@@ -571,7 +604,7 @@ public sealed class SyncEngine
                 entry.BaseHash = localHash;
                 entry.MultipleVersionsSince = null;
                 Add(SyncActionKind.Merged, path, entry.NoteUuid, NoteMessage.TitleOf(file.Text), Strings.SyncDetailMultipleVersionsMerged);
-                Record(entry, note, localHash, localHash);
+                RecordVersions(note, localHash);
                 return;
             }
 
@@ -581,7 +614,7 @@ public sealed class SyncEngine
             }
             entry.ConflictLocalHash = localHash;
             entry.ConflictRemoteHash = remoteHash;
-            Record(entry, note, localHash, null);
+            RecordVersions(note, null);
         }
 
         /// <summary>
@@ -868,7 +901,8 @@ public sealed class SyncEngine
 
         /// <summary>
         /// ファイルの読み取り専用の属性を変える。属性を変えられない場所でも、内容は同期できるので続ける。
-        /// ファイルが無いときは投げて、次の同期に回す (続けると、対応付けたファイルを利用者が消したことになるため)
+        /// ファイルが無いときと、フォルダーごと見えなくなったときは投げて、次の同期に回す
+        /// (続けると、ファイルを利用者が消したことになったり、属性を付けないまま済んだことになったりするため)
         /// </summary>
         private void SetReadOnly(string path, bool readOnly)
         {
@@ -876,7 +910,7 @@ public sealed class SyncEngine
             {
                 Local.SetReadOnly(path, readOnly);
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException and not (FileNotFoundException or DirectoryNotFoundException))
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException and not (FileNotFoundException or DirectoryNotFoundException) && Local.RootExists)
             {
                 engine._logger.LogWarning(ex, "ファイルの読み取り専用の属性を変えられません。このまま同期を続けます: {Path}", path);
             }
