@@ -27,7 +27,7 @@ public sealed record SyncOptions(string NewFileExtension = ".txt", bool Propagat
 
     /// <summary>
     /// 待つファイルが入れ替わっても、続けて待つ時間の上限 (使用中の新しいファイルが次々にできると、<see cref="UnknownFileGrace"/> が始まり直し続けるため)。
-    /// 過ぎたら 1 回は待たずに同期する
+    /// 過ぎたら 1 回は待たずに同期する。前に待った同期からこれ以上あいたら (スリープや接続の失敗など)、続けて待っているとはみなさずに測り直す
     /// </summary>
     public TimeSpan UnknownFileMaxWait { get; init; } = TimeSpan.FromMinutes(10);
 
@@ -60,8 +60,8 @@ public sealed class SyncEngine
     /// </summary>
     private Dictionary<string, long> _unknownSince = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>そのようなファイルを続けて待ち始めた時点。前回の同期で待っていなければ null</summary>
-    private long? _waitingSince;
+    /// <summary>そのようなファイルを続けて待ち始めた時点と、最後に待った同期の時点。前回の同期で待っていなければ null</summary>
+    private (long Started, long Last)? _waiting;
 
     public SyncEngine(IMailNoteStore remote, LocalFolderStore local, SyncStateRepository state, SyncOptions options, ILogger logger, TimeProvider? time = null)
     {
@@ -256,7 +256,10 @@ public sealed class SyncEngine
                 .ToDictionary(p => p, p => engine._unknownSince.GetValueOrDefault(p, now), StringComparer.OrdinalIgnoreCase);
             var file = since.Where(p => engine._time.GetElapsedTime(p.Value, now) < Options.UnknownFileGrace)
                 .Select(p => p.Key).Order(StringComparer.OrdinalIgnoreCase).FirstOrDefault();
-            var waitingSince = engine._waitingSince ?? now;
+            // 前に待った同期から長くあいていたら、続けて待っているとはみなさない
+            var waitingSince = engine._waiting is { } waiting && engine._time.GetElapsedTime(waiting.Last, now) < Options.UnknownFileMaxWait
+                ? waiting.Started
+                : now;
             if (engine._time.GetElapsedTime(waitingSince, now) >= Options.UnknownFileMaxWait)
             {
                 file = null;
@@ -264,7 +267,7 @@ public sealed class SyncEngine
             if (!dryRun)
             {
                 engine._unknownSince = since;
-                engine._waitingSince = file is null ? null : waitingSince;
+                engine._waiting = file is null ? null : (waitingSince, now);
             }
             return file;
         }

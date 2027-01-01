@@ -912,8 +912,10 @@ public sealed class SyncEngineTests : IDisposable
         (await engine.SyncOnceAsync(dryRun: false)).Of(SyncActionKind.UnsupportedEncoding).Should().ContainSingle();
     }
 
-    [Fact]
-    public async Task 使用中のファイルが入れ替わり続けても_10分に1回は_待たずに削除と新しいメモを反映する()
+    [Theory]
+    [InlineData(1, 25, 10, 21)]
+    [InlineData(9, 8, 2, 5, 8)]
+    public async Task 使用中のファイルが入れ替わり続けても_続けて10分待ったら_待たずに削除と新しいメモを反映する(int intervalMinutes, int lastRound, params int[] expected)
     {
         WriteLocal("a.txt", "a");
         await SyncAsync();
@@ -921,24 +923,55 @@ public sealed class SyncEngineTests : IDisposable
         var engine = CreateEngine();
         var progressed = new List<int>();
 
-        // 1 分ごとに、別の新しいファイルが使用中になる
-        for (var minute = 0; minute <= 25; minute++)
+        // 同期のたびに、別の新しいファイルが使用中になる
+        for (var round = 0; round <= lastRound; round++)
         {
-            var uuid = _remote.SimulateNewNote($"メモ{minute}");
-            WriteLocal($"log{minute}.txt", $"ログ{minute}");
-            using (Lock($"log{minute}.txt"))
+            var uuid = _remote.SimulateNewNote($"メモ{round}");
+            WriteLocal($"log{round}.txt", $"ログ{round}");
+            using (Lock($"log{round}.txt"))
             {
                 await engine.SyncOnceAsync(dryRun: false);
             }
             if (_state.GetAll().Any(e => e.NoteUuid == uuid))
             {
-                progressed.Add(minute);
+                progressed.Add(round);
             }
-            _time.Advance(TimeSpan.FromMinutes(1));
+            _time.Advance(TimeSpan.FromMinutes(intervalMinutes));
         }
 
-        progressed.Should().Equal(10, 21);
+        progressed.Should().Equal(expected);
         _state.GetAll().Single(e => e.RelativePath == "a.txt").IsDeleted.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task 待っていた同期のあと長くあいても_次の同期で別のファイルが使用中なら待つ()
+    {
+        WriteLocal("a.txt", "a");
+        await SyncAsync();
+        WriteLocal("n1.txt", "n1");
+        var engine = CreateEngine(propagateLocalDeletes: true);
+        using (Lock("n1.txt"))
+        {
+            (await engine.SyncOnceAsync(dryRun: false)).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.Deferred);
+        }
+
+        // スリープや接続の失敗で、しばらく同期できなかった
+        _time.Advance(TimeSpan.FromMinutes(10));
+        File.Move(LocalPath("a.txt"), LocalPath("a2.txt"));
+        _remote.SimulateNewNote("メモ");
+        WriteLocal("メモ.txt", "メモ");
+        using (Lock("a2.txt"))
+        using (Lock("メモ.txt"))
+        {
+            var report = await engine.SyncOnceAsync(dryRun: false);
+
+            report.Of(SyncActionKind.Deferred).Should().HaveCount(4);
+            report.Actions.Except(report.Of(SyncActionKind.Deferred)).Should().ContainSingle(a => a.Kind == SyncActionKind.CreatedRemote && a.RelativePath == "n1.txt");
+        }
+
+        var after = await engine.SyncOnceAsync(dryRun: false);
+        after.Actions.Select(a => a.Kind).Should().BeEquivalentTo([SyncActionKind.Renamed, SyncActionKind.Linked]);
+        _remote.Trash.Should().BeEmpty();
     }
 
     [Fact]
@@ -976,9 +1009,9 @@ public sealed class SyncEngineTests : IDisposable
 
         using (Lock("log.txt"))
         {
-            // 調べるだけの同期では、待つ時間を測り始めない (初回の同期の確認の画面を開いている時間を含めないため)
+            // 調べるだけの同期では、2 分も合計の 10 分も測り始めない (初回の同期の確認の画面を開いている時間を含めないため)
             await engine.SyncOnceAsync(dryRun: true);
-            _time.Advance(TimeSpan.FromMinutes(5));
+            _time.Advance(TimeSpan.FromMinutes(9));
             (await engine.SyncOnceAsync(dryRun: false)).Actions.Should().HaveCount(3).And.OnlyContain(a => a.Kind == SyncActionKind.Deferred);
             // 時計を合わせ直しても、待つ時間は変わらない
             _time.AdjustClock(TimeSpan.FromHours(-1));
