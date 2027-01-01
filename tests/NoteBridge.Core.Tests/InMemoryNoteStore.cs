@@ -49,10 +49,10 @@ internal sealed class InMemoryNoteStore : IMailNoteStore
         _notes[uuid] = [new Version(_nextUid++, TextNormalizer.Normalize(text), readOnly ?? _notes[uuid][^1].ReadOnly)];
 
     /// <summary>iPhone の編集の途中 (新しい版を追加し、古い版がまだフォルダーに残っている)</summary>
-    public void SimulateEditInProgress(string uuid, string text)
+    public void SimulateEditInProgress(string uuid, string text, bool? readOnly = null)
     {
         var versions = _notes[uuid];
-        versions.Add(new Version(_nextUid++, TextNormalizer.Normalize(text), versions[^1].ReadOnly));
+        versions.Add(new Version(_nextUid++, TextNormalizer.Normalize(text), readOnly ?? versions[^1].ReadOnly));
     }
 
     /// <summary>iPhone の編集の途中を終える (最後の版だけを残し、ほかの版はラベルが外れてフォルダーから消える)</summary>

@@ -456,6 +456,10 @@ public sealed class SyncEngine
                 var listed = note;
                 note = await ContinueConflictAsync(entry, note, file, localHash, remoteHash,
                     async () => [new RemoteVersion(listed.Uid, await GetContentAsync(), remoteHash)], cancellationToken);
+                if (content is not null)
+                {
+                    ApplyReadOnly(path, content, wasReadOnly, localHash == remoteHash);
+                }
                 remoteHash = entry.ConflictLocalHash is null ? localHash : remoteHash;
                 Record(entry, note, localHash, remoteHash);
                 return;
@@ -496,7 +500,7 @@ public sealed class SyncEngine
                         return;
                     }
                     Local.Overwrite(path, text);
-                    Local.SetReadOnly(path, remoteContent.IsReadOnly);
+                    SetReadOnly(path, remoteContent.IsReadOnly);
                 }
                 localHash = remoteHash;
                 entry.BaseHash = remoteHash;
@@ -521,6 +525,11 @@ public sealed class SyncEngine
                 }
             }
 
+            // メモの内容をファイルに書いたとき (!localChanged && remoteChanged) は、そこで済ませている
+            if (content is not null && (localChanged || !remoteChanged))
+            {
+                ApplyReadOnly(path, content, wasReadOnly, localHash == remoteHash);
+            }
             Record(entry, note, localHash, remoteHash);
         }
 
@@ -533,7 +542,10 @@ public sealed class SyncEngine
             var path = entry.RelativePath;
             var versions = await GetVersionsAsync(note, cancellationToken);
             var remoteHash = CombinedHash(versions);
+            var wasReadOnly = entry.IsReadOnly;
             entry.IsReadOnly = versions.Any(v => v.Content.IsReadOnly);
+            // ファイルの内容をどうするかが決まるまで、属性は付けない
+            ApplyReadOnly(path, (versions.LastOrDefault(v => v.Content.IsReadOnly) ?? versions[^1]).Content, wasReadOnly, isSame: false);
 
             if (entry.IsInConflict)
             {
@@ -622,11 +634,6 @@ public sealed class SyncEngine
             if (!dryRun)
             {
                 note = await MergeVersionsAsync(note, await getVersionsAsync(), file, localHash, cancellationToken);
-                if (entry.IsReadOnly)
-                {
-                    // ファイルを直すために外した読み取り専用の属性を戻す
-                    Local.SetReadOnly(path, true);
-                }
             }
             entry.BaseHash = localHash;
             entry.ConflictLocalHash = null;
@@ -663,7 +670,7 @@ public sealed class SyncEngine
                 _untracked.Remove(match);
                 if (!dryRun && content.IsReadOnly)
                 {
-                    Local.SetReadOnly(match, true);
+                    SetReadOnly(match, true);
                 }
                 var linked = NewEntry(note, match, hash, content.IsReadOnly);
                 Add(SyncActionKind.Linked, match, note.Uuid, content.Title);
@@ -694,7 +701,7 @@ public sealed class SyncEngine
                 path = Local.CreateNew(baseName, Options.NewFileExtension, content.Text, reservedNames: _plannedNames);
                 if (content.IsReadOnly)
                 {
-                    Local.SetReadOnly(path, true);
+                    SetReadOnly(path, true);
                 }
             }
             _plannedNames.Add(path);
@@ -842,6 +849,36 @@ public sealed class SyncEngine
                 Add(SyncActionKind.EncodingChanged, path, uuid, title);
                 engine._logger.LogWarning("{Encoding} で書けない文字があるので、UTF-8 (BOM 付き) で書きます: {Path} ({Uuid})",
                     format.Encoding.WebName, path, uuid);
+            }
+        }
+
+        /// <summary>
+        /// メモの内容をファイルに書かない同期でも、読み取り専用に変わっていれば知らせ、ファイルの属性を合わせる。
+        /// 写真を足した・消しただけでは文が変わらず、ファイルに書く道を通らないため
+        /// </summary>
+        /// <param name="isSame">ファイルがメモと同じ内容か。違うときは、利用者がファイルを直せるように属性を付けない</param>
+        private void ApplyReadOnly(string path, NoteContent content, bool wasReadOnly, bool isSame)
+        {
+            if (!dryRun && (content.IsReadOnly ? isSame : wasReadOnly))
+            {
+                SetReadOnly(path, content.IsReadOnly);
+            }
+            WarnIfReadOnly(path, content, wasReadOnly);
+        }
+
+        /// <summary>
+        /// ファイルの読み取り専用の属性を変える。属性を変えられない場所でも、内容は同期できるので続ける。
+        /// ファイルが無いときは投げて、次の同期に回す (続けると、対応付けたファイルを利用者が消したことになるため)
+        /// </summary>
+        private void SetReadOnly(string path, bool readOnly)
+        {
+            try
+            {
+                Local.SetReadOnly(path, readOnly);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException and not (FileNotFoundException or DirectoryNotFoundException))
+            {
+                engine._logger.LogWarning(ex, "ファイルの読み取り専用の属性を変えられません。このまま同期を続けます: {Path}", path);
             }
         }
 

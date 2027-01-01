@@ -1345,7 +1345,7 @@ public sealed class SyncEngineTests : IDisposable
         WriteLocal("a.txt", "a");
         var next = await SyncAsync();
         next.Actions.Should().Contain(a => a.Kind == SyncActionKind.UpdatedLocal);
-        next.Actions.Should().Contain(a => a.Kind == SyncActionKind.ReadOnlyDetected);
+        next.Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.ReadOnlyDetected);
     }
 
     [Fact]
@@ -1555,7 +1555,7 @@ public sealed class SyncEngineTests : IDisposable
         _remote.SimulateEdit(uuid, "a\nWindows", readOnly: true);
         _remote.SimulateEditInProgress(uuid, "a\nWindows");
         (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Deferred);
-        (await SyncAsync()).Actions.Should().BeEmpty();
+        (await SyncAsync()).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.ReadOnlyDetected);
         (await SyncAsync()).Actions.Should().BeEmpty();
 
         _remote.VersionCount(uuid).Should().Be(2);
@@ -1564,8 +1564,9 @@ public sealed class SyncEngineTests : IDisposable
 
         // iPhone が古い版を片付けて 1 つに戻ったら、競合を終える
         _remote.SimulateFinishEdit(uuid);
-        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.ConflictResolved);
+        (await SyncAsync()).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.ConflictResolved);
         _state.GetAll().Single().IsInConflict.Should().BeFalse();
+        IsReadOnlyFile("a.txt").Should().BeTrue();
     }
 
     [Fact]
@@ -1690,7 +1691,9 @@ public sealed class SyncEngineTests : IDisposable
     {
         var uuid = await StartConflictAsync();
         _remote.SimulateEdit(uuid, "a\niPhone 2", readOnly: true);
-        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Conflict);
+        (await SyncAsync()).Actions.Select(a => a.Kind).Should().BeEquivalentTo([SyncActionKind.Conflict, SyncActionKind.ReadOnlyDetected]);
+        // ファイルを直して競合を終えられるように、属性はまだ付けない
+        IsReadOnlyFile("a.txt").Should().BeFalse();
         var files = LocalFiles();
 
         // 違う内容では終わらず、ファイルもメモもそのまま
@@ -1700,7 +1703,9 @@ public sealed class SyncEngineTests : IDisposable
         _state.GetAll().Single().IsInConflict.Should().BeTrue();
 
         WriteLocal("a.txt", "a\r\niPhone 2");
-        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.ConflictResolved);
+        (await SyncAsync(dryRun: true)).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.ConflictResolved);
+        IsReadOnlyFile("a.txt").Should().BeFalse();
+        (await SyncAsync()).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.ConflictResolved);
         _remote.UpdateCount.Should().Be(0);
         _remote.Trash.Should().BeEmpty();
         File.GetAttributes(LocalPath("a.txt")).Should().HaveFlag(FileAttributes.ReadOnly);
@@ -1782,6 +1787,162 @@ public sealed class SyncEngineTests : IDisposable
         ReadLocal("a.txt").Should().Be("a\r\n1");
         _state.GetAll().Single().IsInConflict.Should().BeTrue();
     }
+
+    [Fact]
+    public async Task 文を変えずに写真だけ足したときも_読み取り専用になったことを1回だけ知らせ_属性を付ける()
+    {
+        WriteLocal("a.txt", "a\r\n1");
+        await SyncAsync();
+        _remote.SimulateEdit(UuidOf("a.txt"), "a\n1", readOnly: true);
+
+        (await SyncAsync(dryRun: true)).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.ReadOnlyDetected);
+        IsReadOnlyFile("a.txt").Should().BeFalse();
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.ReadOnlyDetected && a.RelativePath == "a.txt");
+        IsReadOnlyFile("a.txt").Should().BeTrue();
+        (await SyncAsync()).Actions.Should().BeEmpty();
+        ReadLocal("a.txt").Should().Be("a\r\n1");
+    }
+
+    [Theory]
+    [InlineData("a\n1", "a\r\nWindows", SyncActionKind.ReadOnlySkipped, false)]
+    [InlineData("a\niPhone", "a\r\nWindows", SyncActionKind.Conflict, false)]
+    [InlineData("a\n2", "a\r\n2", SyncActionKind.Merged, true)]
+    public async Task ファイルも編集されていても_読み取り専用になったことを知らせ_メモと同じ内容のときだけ属性を付ける(
+        string note, string file, SyncActionKind kind, bool isReadOnlyFile)
+    {
+        WriteLocal("a.txt", "a\r\n1");
+        await SyncAsync();
+        _remote.SimulateEdit(UuidOf("a.txt"), note, readOnly: true);
+        WriteLocal("a.txt", file);
+
+        (await SyncAsync()).Actions.Select(a => a.Kind).Should().BeEquivalentTo([kind, SyncActionKind.ReadOnlyDetected]);
+
+        IsReadOnlyFile("a.txt").Should().Be(isReadOnlyFile);
+        ReadLocal("a.txt").Should().Be(file);
+        _remote.UpdateCount.Should().Be(0);
+        (await SyncAsync()).Actions.Should().NotContain(a => a.Kind == SyncActionKind.ReadOnlyDetected);
+    }
+
+    [Fact]
+    public async Task 版が並んでいる間に読み取り専用になったら_そこで1回だけ知らせ_属性は1つに戻ってから付ける()
+    {
+        WriteLocal("a.txt", "a\r\n1");
+        await SyncAsync();
+        var uuid = UuidOf("a.txt");
+        _remote.SimulateEdit(uuid, "a\n1", readOnly: true);
+        _remote.SimulateEditInProgress(uuid, "a\n1");
+
+        (await SyncAsync()).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.Deferred);
+        (await SyncAsync()).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.ReadOnlyDetected);
+        IsReadOnlyFile("a.txt").Should().BeFalse();
+        (await SyncAsync()).Actions.Should().BeEmpty();
+
+        _remote.SimulateFinishEdit(uuid);
+        (await SyncAsync()).Actions.Should().BeEmpty();
+        IsReadOnlyFile("a.txt").Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task 並んだ版の古いほうだけが読み取り専用でも_ファイルの変更を反映しないので知らせる()
+    {
+        WriteLocal("a.txt", "a\r\n1");
+        await SyncAsync();
+        var uuid = UuidOf("a.txt");
+        _remote.SimulateEdit(uuid, "a\n1", readOnly: true);
+        _remote.SimulateEditInProgress(uuid, "a\n1", readOnly: false);
+        await SyncAsync();
+        (await SyncAsync()).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.ReadOnlyDetected);
+
+        // 普通の版だけが残ったら、普通のメモに戻る
+        _remote.SimulateFinishEdit(uuid);
+        WriteLocal("a.txt", "a\r\n2");
+        (await SyncAsync()).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.UpdatedRemote);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task 文を変えずに写真だけ消したら_読み取り専用の属性を外し_ファイルの変更をメモに反映する(bool multipleVersions)
+    {
+        var uuid = _remote.SimulateNewNote("写真\n1", readOnly: true);
+        await SyncAsync();
+        _remote.SimulateEdit(uuid, "写真\n1", readOnly: false);
+        if (multipleVersions)
+        {
+            _remote.SimulateEditInProgress(uuid, "写真\n1");
+            await SyncAsync();
+        }
+
+        (await SyncAsync(dryRun: true)).Actions.Should().NotContain(a => a.Kind == SyncActionKind.ReadOnlyDetected);
+        IsReadOnlyFile("写真.txt").Should().BeTrue();
+        (await SyncAsync()).Actions.Should().NotContain(a => a.Kind == SyncActionKind.ReadOnlyDetected);
+        IsReadOnlyFile("写真.txt").Should().BeFalse();
+
+        WriteLocal("写真.txt", "写真\r\n2");
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.UpdatedRemote);
+        _remote.TextOf(uuid).Should().Be("写真\n2");
+    }
+
+    [Fact]
+    public async Task 普通のメモの競合を終えるときは_利用者が付けた読み取り専用の属性を変えない()
+    {
+        await StartConflictAsync();
+        WriteLocal("a.txt", "a\r\nまとめた");
+        File.SetAttributes(LocalPath("a.txt"), FileAttributes.ReadOnly);
+
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.ConflictResolved);
+
+        IsReadOnlyFile("a.txt").Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [SupportedOSPlatform("windows")]
+    public async Task 属性を変えられない場所でも_読み取り専用のメモの同期を続ける(bool fileExists)
+    {
+        if (fileExists)
+        {
+            WriteLocal("写真.txt", "写真\r\n1");
+        }
+        var uuid = _remote.SimulateNewNote("写真\n1", readOnly: true);
+        var folder = new DirectoryInfo(_syncFolder);
+        var deny = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.WriteAttributes,
+            InheritanceFlags.ObjectInherit, PropagationFlags.InheritOnly, AccessControlType.Deny);
+        var security = folder.GetAccessControl();
+        security.AddAccessRule(deny);
+        folder.SetAccessControl(security);
+        try
+        {
+            (await SyncAsync()).Actions.Select(a => a.Kind).Should()
+                .BeEquivalentTo([fileExists ? SyncActionKind.Linked : SyncActionKind.CreatedLocal, SyncActionKind.ReadOnlyDetected]);
+            (await SyncAsync()).Actions.Should().BeEmpty();
+            LocalFiles().Should().Equal("写真.txt");
+            IsReadOnlyFile("写真.txt").Should().BeFalse();
+            _state.GetAll().Should().ContainSingle(e => e.NoteUuid == uuid && e.IsReadOnly);
+        }
+        finally
+        {
+            security.RemoveAccessRule(deny);
+            folder.SetAccessControl(security);
+        }
+    }
+
+    [Fact]
+    public async Task 属性を付ける前にファイルが無くなったら_対応付けずに次の同期に回し_作り直す()
+    {
+        WriteLocal("写真.txt", "写真\r\n1");
+        _remote.SimulateNewNote("写真\n1", readOnly: true);
+        _remote.BeforeGet = () => File.Delete(LocalPath("写真.txt"));
+
+        (await SyncAsync()).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.Deferred);
+        _remote.BeforeGet = null;
+
+        _state.GetAll().Should().BeEmpty();
+        (await SyncAsync()).Actions.Should().Contain(a => a.Kind == SyncActionKind.CreatedLocal);
+    }
+
+    private bool IsReadOnlyFile(string name) => File.GetAttributes(LocalPath(name)).HasFlag(FileAttributes.ReadOnly);
 
     /// <summary>Windows では何もせず、読み取り専用のメモの版が長く並んだだけで競合させる</summary>
     private async Task<string> StartReadOnlyConflictAsync()
