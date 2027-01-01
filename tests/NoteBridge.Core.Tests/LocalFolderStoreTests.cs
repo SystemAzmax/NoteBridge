@@ -333,16 +333,22 @@ public sealed class LocalFolderStoreTests : IDisposable
         new DirectoryInfo(_folder.File(".notebridge")).Attributes.Should().HaveFlag(FileAttributes.Hidden);
     }
 
-    /// <summary>世代数が 2 で、上書きのたびに 1 秒進める</summary>
+    /// <summary>a.txt を上書きする処理を作る。世代数が 2 で、上書きのたびに 1 秒進める</summary>
     private Action<string> CreateOverwrite()
+    {
+        var overwrite = CreateOverwriteOf();
+        return text => overwrite("a.txt", text);
+    }
+
+    private Action<string, string> CreateOverwriteOf()
     {
         var time = new ManualTimeProvider(new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.FromHours(9)));
         var store = new LocalFolderStore(_folder.Path, [".txt"], TextFileFormat.ForNewFile("utf-8", "CRLF"), 2, time,
             path => { _retired.Add(File.ReadAllText(path)); File.Delete(path); });
-        return text =>
+        return (name, text) =>
         {
             time.Advance(TimeSpan.FromSeconds(1));
-            store.Overwrite("a.txt", text);
+            store.Overwrite(name, text);
         };
     }
 
@@ -385,6 +391,25 @@ public sealed class LocalFolderStoreTests : IDisposable
 
         HistoryFiles().Select(File.ReadAllText).Should().Equal("版2", "版1");
         _retired.Should().Equal("版1");
+    }
+
+    [Theory]
+    [InlineData("memo.txt", "Memo.txt")]
+    [InlineData("Memo.txt", "memo.txt")]
+    public void 大文字と小文字だけが違う名前で作り直したファイルの履歴も_新しいものを残す(string before, string after)
+    {
+        var overwrite = CreateOverwriteOf();
+        File.WriteAllText(_folder.File(before), "前1");
+        overwrite(before, "前2");
+        overwrite(before, "前3");
+        File.Delete(_folder.File(before));
+        File.WriteAllText(_folder.File(after), "版1");
+
+        overwrite(after, "版2");
+        overwrite(after, "版3");
+
+        HistoryFiles().Select(File.ReadAllText).Should().BeEquivalentTo("版1", "版2");
+        _retired.Should().Equal("前1", "前2");
     }
 
     [Fact]

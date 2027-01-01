@@ -279,11 +279,14 @@ public sealed class LocalFolderStore
         }
     }
 
-    /// <summary>ファイルの履歴を、新しい順に返す</summary>
+    /// <summary>
+    /// ファイルの履歴を、新しい順に返す。大文字と小文字だけが違う名前の履歴も混ざる (Windows では同じ名前) ので、
+    /// 名前を除いた日時の部分で並べる
+    /// </summary>
     private static IEnumerable<string> HistoryOf(string history, string baseName, string ext) =>
         Directory.EnumerateFiles(history, $"{baseName}.*{ext}")
             .Where(p => IsHistoryOf(Path.GetFileName(p), baseName, ext))
-            .OrderByDescending(p => p, StringComparer.Ordinal);
+            .OrderByDescending(p => Path.GetFileName(p)[(baseName.Length + 1)..], StringComparer.Ordinal);
 
     /// <summary>ファイルの内容が同じか。使用中などで読めなければ false</summary>
     private static bool HasContent(string path, byte[] bytes)

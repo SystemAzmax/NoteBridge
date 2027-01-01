@@ -147,7 +147,7 @@
     <value>追加したメモが見つかりません ({0})</value>
   </data>
   <data name="ImapTrashNotFound" xml:space="preserve">
-    <value>ゴミ箱 (SPECIAL-USE の \Trash) のフォルダーが見つかりません。</value>
+    <value>ゴミ箱のフォルダー (IMAP の \Trash) が見つからないので、メモを変えませんでした。Gmail では、設定の「ラベル」で、「ゴミ箱」の「IMAP で表示」にチェックを入れてください。</value>
   </data>
   <data name="NotAppleNote" xml:space="preserve">
     <value>Apple メモのメッセージではありません。</value>

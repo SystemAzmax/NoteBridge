@@ -111,6 +111,8 @@ public sealed class ImapNoteStore : IMailNoteStore
     public Task<RemoteNoteInfo> UpdateAsync(RemoteNoteInfo note, string text, CancellationToken cancellationToken = default) =>
         RunAsync(async client =>
         {
+            // 新しい版を足してからゴミ箱が無いと分かると、足した版が残り、同期のたびに増え続けるので、足す前に探す
+            var trash = await FindTrashAsync(client, cancellationToken);
             var folder = await OpenAsync(client, FolderAccess.ReadWrite, cancellationToken);
             EnsureSameUidValidity(folder, note);
 
@@ -129,7 +131,7 @@ public sealed class ImapNoteStore : IMailNoteStore
 
             var now = _time.GetLocalNow();
             var uid = await AppendAsync(folder, note.Uuid, text, note.CreatedAt ?? now, now, cancellationToken);
-            await MoveToTrashAsync(client, folder, note.AllUids, cancellationToken);
+            await MoveToTrashAsync(folder, note.AllUids, trash, cancellationToken);
             _logger.LogInformation("メモを更新しました: {Uuid} (UID {OldUid} → {Uid})", note.Uuid, note.Uid, uid);
             return new RemoteNoteInfo(note.Uuid, uid, folder.UidValidity, [], note.CreatedAt ?? now);
         }, cancellationToken);
@@ -137,9 +139,10 @@ public sealed class ImapNoteStore : IMailNoteStore
     public Task TrashAsync(RemoteNoteInfo note, CancellationToken cancellationToken = default) =>
         RunAsync(async client =>
         {
+            var trash = await FindTrashAsync(client, cancellationToken);
             var folder = await OpenAsync(client, FolderAccess.ReadWrite, cancellationToken);
             EnsureSameUidValidity(folder, note);
-            await MoveToTrashAsync(client, folder, note.AllUids, cancellationToken);
+            await MoveToTrashAsync(folder, note.AllUids, trash, cancellationToken);
             _logger.LogInformation("メモをゴミ箱へ移しました: {Uuid}", note.Uuid);
             return true;
         }, cancellationToken);
@@ -193,18 +196,26 @@ public sealed class ImapNoteStore : IMailNoteStore
     }
 
     /// <summary>
-    /// 古い版をゴミ箱 (SPECIAL-USE の \Trash) へ移す。Gmail ではラベルを外すだけだと「すべてのメール」に残るため (5.3)。
-    /// ゴミ箱が見つからなければ、何もせずに例外にする (完全削除や EXPUNGE で代わりにしない)。
+    /// ゴミ箱 (SPECIAL-USE の \Trash) を探す。見つからなければ例外にする (完全削除や EXPUNGE で代わりにしない)。
+    /// Gmail の設定で、ゴミ箱を IMAP に表示しないようにできる。接続したときに覚えたゴミ箱 (GetFolder) は、
+    /// そのあとで設定を変えても変わらないので、一覧を取り直す
     /// </summary>
-    private static async Task MoveToTrashAsync(ImapClient client, IMailFolder folder, IEnumerable<uint> uids, CancellationToken cancellationToken)
+    private static async Task<IMailFolder> FindTrashAsync(ImapClient client, CancellationToken cancellationToken)
     {
-        var trash = client.Capabilities.Contains(ImapCapability.SpecialUse) || client.Capabilities.Contains(ImapCapability.XList)
-            ? client.GetFolder(SpecialFolder.Trash)
-            : null;
-        if (trash is null)
+        foreach (var ns in client.PersonalNamespaces)
         {
-            throw new InvalidOperationException(Strings.ImapTrashNotFound);
+            var folders = await client.GetFoldersAsync(ns, StatusItems.None, subscribedOnly: false, cancellationToken);
+            if (folders.FirstOrDefault(f => f.Attributes.HasFlag(FolderAttributes.Trash)) is { } trash)
+            {
+                return trash;
+            }
         }
+        throw new InvalidOperationException(Strings.ImapTrashNotFound);
+    }
+
+    /// <summary>古い版をゴミ箱へ移す。Gmail ではラベルを外すだけだと「すべてのメール」に残るため (5.3)</summary>
+    private static async Task MoveToTrashAsync(IMailFolder folder, IEnumerable<uint> uids, IMailFolder trash, CancellationToken cancellationToken)
+    {
         var ids = uids.Select(u => new UniqueId(folder.UidValidity, u)).ToList();
         await folder.MoveToAsync(ids, trash, cancellationToken);
     }
