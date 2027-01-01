@@ -240,6 +240,13 @@ msbuild src\NoteBridge.Package\NoteBridge.Package.wapproj -restore -p:Configurat
    設定は wapproj に保存済みです（`AppxBundlePlatforms`、`GenerateTestArtifacts`、`AppxAutoIncrementPackageRevision`）。
 4. Windows アプリ認定キットで検証し、Partner Center に提出します。手順は StoreReleaseKit の `NewAppGuide.md` にあります。
    `runFullTrust` は制限付きの権限なので、申請の「申請オプション」で使う理由（タスクトレイに常駐し、利用者が選んだフォルダーのファイルを同期するデスクトップ アプリのため）を書きます。
+   審査をする人は英語で読むため、次の英文を貼り付けます（入力欄は 500 文字まで）。
+
+   ```
+   This is a desktop app (WinUI 3 / .NET 10), not a UWP app. runFullTrust is required to run its desktop executable in the MSIX package. It runs in the system tray and syncs .txt/.md files in folders the user selects with notes in the user's Gmail account over IMAP. It does not require administrator privileges.
+   ```
+
+   更新のときは、前の提出の内容が引き継がれます。権限を増やさない限り書き直しは要らないので、文が入っていて、今の動きと合っていることだけを確かめます。
    ストア登録情報のスクリーンショットは、次の節の手順で作ります。
 
 
