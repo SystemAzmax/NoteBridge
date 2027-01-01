@@ -447,7 +447,11 @@ public sealed class SyncEngine
 
             async Task<NoteContent> GetContentAsync() => content ??= await Remote.GetAsync(note, cancellationToken);
 
-            if (entry.IsInConflict)
+            var localChanged = localHash != entry.BaseHash;
+            var remoteChanged = remoteHash != entry.BaseHash;
+            // 読み取り専用のメモは上書きできないので、ファイルを編集していなければ、競合を続けずに下で iPhone の内容を反映する
+            // (版が 1 つに戻るのが遅れただけでも競合になり、続けると iPhone で編集するたびに競合ファイルが増えるため)
+            if (entry.IsInConflict && !(entry.IsReadOnly && !localChanged && remoteChanged))
             {
                 var listed = note;
                 note = await ContinueConflictAsync(entry, note, file, localHash, remoteHash,
@@ -457,8 +461,6 @@ public sealed class SyncEngine
                 return;
             }
 
-            var localChanged = localHash != entry.BaseHash;
-            var remoteChanged = remoteHash != entry.BaseHash;
             if (localChanged && !remoteChanged)
             {
                 if (entry.IsReadOnly)
@@ -498,6 +500,8 @@ public sealed class SyncEngine
                 }
                 localHash = remoteHash;
                 entry.BaseHash = remoteHash;
+                entry.ConflictLocalHash = null;
+                entry.ConflictRemoteHash = null;
                 Add(SyncActionKind.UpdatedLocal, path, entry.NoteUuid, remoteContent.Title);
                 WarnIfEncodingChanged(path, file.Format, text, entry.NoteUuid, remoteContent.Title);
                 WarnIfReadOnly(path, remoteContent, wasReadOnly);
@@ -580,14 +584,15 @@ public sealed class SyncEngine
         /// <summary>
         /// 競合中のメモ。ファイルが競合したときのままなら同期を止め、メモがまた変わったら、増えた版を競合ファイルに足す。
         /// ファイルが保存し直され、メモが変わっていなければ、ファイルの内容でメモを更新して競合を終える。
-        /// メモがもうファイルと同じ内容なら、どちらが変わっていても競合を終える。
+        /// メモがもうファイルと同じ内容なら、どちらが変わっていても競合を終える (読み取り専用のメモは、版が 1 つのときだけ)。
         /// </summary>
         private async Task<RemoteNoteInfo> ContinueConflictAsync(SyncEntry entry, RemoteNoteInfo note, LocalFile file, string localHash, string remoteHash,
             Func<Task<IReadOnlyList<RemoteVersion>>> getVersionsAsync, CancellationToken cancellationToken)
         {
             var path = entry.RelativePath;
             // 競合を終える更新が、サーバーでは済んだのに返事が届かなかったときも、ここで終える (メモがまた変わったとみなすと、競合中のまま残る)
-            var isSame = remoteHash == localHash && !entry.IsReadOnly;
+            // 読み取り専用のメモは、並んだ版を動かさないので、版が 1 つのときだけにする
+            var isSame = remoteHash == localHash && (!entry.IsReadOnly || note.OlderUids.Count == 0);
             if (!isSame && remoteHash != entry.ConflictRemoteHash)
             {
                 // ファイルも保存し直されていても、メモは上書きしない (メモの新しい内容を見てから決めてもらう)
@@ -606,7 +611,7 @@ public sealed class SyncEngine
                 return note;
             }
 
-            if (entry.IsReadOnly)
+            if (entry.IsReadOnly && !isSame)
             {
                 // 読み取り専用のメモは上書きできない。競合を続け、保存し直されたファイルを新しい基準にする
                 entry.ConflictLocalHash = localHash;
@@ -617,6 +622,11 @@ public sealed class SyncEngine
             if (!dryRun)
             {
                 note = await MergeVersionsAsync(note, await getVersionsAsync(), file, localHash, cancellationToken);
+                if (entry.IsReadOnly)
+                {
+                    // ファイルを直すために外した読み取り専用の属性を戻す
+                    Local.SetReadOnly(path, true);
+                }
             }
             entry.BaseHash = localHash;
             entry.ConflictLocalHash = null;

@@ -1534,6 +1534,21 @@ public sealed class SyncEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task 競合中に並んだ版がどれもファイルと同じ内容なら_足さずに1つにまとめて競合を終える()
+    {
+        var uuid = await StartConflictAsync();
+        _remote.SimulateEdit(uuid, "a\nWindows");
+        _remote.SimulateEditInProgress(uuid, "a\nWindows");
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Deferred);
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.ConflictResolved);
+
+        _remote.UpdateCount.Should().Be(0);
+        _remote.VersionCount(uuid).Should().Be(1);
+        _remote.Trash.Should().Equal((uuid, "a\nWindows"));
+        _state.GetAll().Single().IsInConflict.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task 競合中の読み取り専用のメモは_並んだ版がファイルと同じ内容でも動かさない()
     {
         var uuid = await StartConflictAsync();
@@ -1546,6 +1561,11 @@ public sealed class SyncEngineTests : IDisposable
         _remote.VersionCount(uuid).Should().Be(2);
         _remote.Trash.Should().BeEmpty();
         _state.GetAll().Single().IsInConflict.Should().BeTrue();
+
+        // iPhone が古い版を片付けて 1 つに戻ったら、競合を終える
+        _remote.SimulateFinishEdit(uuid);
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.ConflictResolved);
+        _state.GetAll().Single().IsInConflict.Should().BeFalse();
     }
 
     [Fact]
@@ -1663,6 +1683,115 @@ public sealed class SyncEngineTests : IDisposable
         ReadLocal("写真.txt").Should().Be("写真\r\n説明を直した\r\n");
         updated.Actions.Should().NotContain(a => a.Kind == SyncActionKind.ReadOnlyDetected);
         File.GetAttributes(LocalPath("写真.txt")).Should().HaveFlag(FileAttributes.ReadOnly);
+    }
+
+    [Fact]
+    public async Task 読み取り専用のメモの競合は_ファイルをメモと同じ内容にして保存すると終わり_メモは変えない()
+    {
+        var uuid = await StartConflictAsync();
+        _remote.SimulateEdit(uuid, "a\niPhone 2", readOnly: true);
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Conflict);
+        var files = LocalFiles();
+
+        // 違う内容では終わらず、ファイルもメモもそのまま
+        WriteLocal("a.txt", "a\r\nまとめた");
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.ReadOnlySkipped);
+        ReadLocal("a.txt").Should().Be("a\r\nまとめた");
+        _state.GetAll().Single().IsInConflict.Should().BeTrue();
+
+        WriteLocal("a.txt", "a\r\niPhone 2");
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.ConflictResolved);
+        _remote.UpdateCount.Should().Be(0);
+        _remote.Trash.Should().BeEmpty();
+        File.GetAttributes(LocalPath("a.txt")).Should().HaveFlag(FileAttributes.ReadOnly);
+
+        // そのあとの iPhone の編集は、競合ファイルを増やさずに反映する
+        _remote.SimulateEdit(uuid, "a\niPhone 3");
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.UpdatedLocal);
+        ReadLocal("a.txt").Should().Be("a\r\niPhone 3");
+        LocalFiles().Should().Equal(files);
+    }
+
+    [Fact]
+    public async Task 読み取り専用のメモの競合は_ファイルを編集していなければ_版が1つに戻ったときに終えて反映する()
+    {
+        var uuid = await StartReadOnlyConflictAsync();
+        var files = LocalFiles();
+        _remote.SimulateFinishEdit(uuid);
+
+        (await SyncAsync(dryRun: true)).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.UpdatedLocal);
+        ReadLocal("写真.txt").Should().Be("写真\r\n1\r\n");
+        _state.GetAll().Single().IsInConflict.Should().BeTrue();
+
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.UpdatedLocal);
+        ReadLocal("写真.txt").Should().Be("写真\r\n2\r\n");
+        _state.GetAll().Single().IsInConflict.Should().BeFalse();
+
+        // そのあとの iPhone の編集も、競合ファイルを増やさずに反映する
+        _remote.SimulateEdit(uuid, "写真\n3");
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.UpdatedLocal);
+        ReadLocal("写真.txt").Should().Be("写真\r\n3\r\n");
+        LocalFiles().Should().Equal(files);
+    }
+
+    [Fact]
+    public async Task 読み取り専用のメモの競合は_iPhoneで前回の内容に戻ったときも終わる()
+    {
+        var uuid = await StartReadOnlyConflictAsync();
+        _remote.SimulateEdit(uuid, "写真\n1");
+
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.ConflictResolved);
+
+        _remote.UpdateCount.Should().Be(0);
+        _state.GetAll().Single().IsInConflict.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task 読み取り専用のメモの競合を終えて反映する直前にファイルが保存されたら_上書きせずに競合を続ける()
+    {
+        var uuid = await StartReadOnlyConflictAsync();
+        var files = LocalFiles();
+        _remote.SimulateFinishEdit(uuid);
+        File.SetAttributes(LocalPath("写真.txt"), FileAttributes.Normal);
+        _remote.BeforeGet = () => WriteLocal("写真.txt", "写真\r\nWindows");
+
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Deferred);
+        _remote.BeforeGet = null;
+        _state.GetAll().Single().IsInConflict.Should().BeTrue();
+        await SyncAsync();
+
+        // もう競合ファイルに残した内容なので、同じ内容の競合ファイルを増やさない
+        ReadLocal("写真.txt").Should().Be("写真\r\nWindows");
+        LocalFiles().Should().Equal(files);
+        _state.GetAll().Single().IsInConflict.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task 普通のメモの競合は_ファイルを編集していなくても_版が1つに戻っただけでは終えない()
+    {
+        WriteLocal("a.txt", "a\r\n1");
+        await SyncAsync();
+        var uuid = UuidOf("a.txt");
+        _remote.SimulateEditInProgress(uuid, "a\n2");
+        await SyncAsync();
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Conflict);
+
+        _remote.SimulateFinishEdit(uuid);
+        (await SyncAsync()).Actions.Should().BeEmpty();
+
+        ReadLocal("a.txt").Should().Be("a\r\n1");
+        _state.GetAll().Single().IsInConflict.Should().BeTrue();
+    }
+
+    /// <summary>Windows では何もせず、読み取り専用のメモの版が長く並んだだけで競合させる</summary>
+    private async Task<string> StartReadOnlyConflictAsync()
+    {
+        var uuid = _remote.SimulateNewNote("写真\n1", readOnly: true);
+        await SyncAsync();
+        _remote.SimulateEditInProgress(uuid, "写真\n2");
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Deferred);
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.Conflict);
+        return uuid;
     }
 
     // ---- 安全性と耐障害性 ----
