@@ -302,10 +302,8 @@ public sealed class SyncServiceTests : SyncServiceTestBase
         var uuids = new[] { _inner.SimulateNewNote("a\n1"), _inner.SimulateNewNote("b\n1") };
         var (service, stop, running) = Start();
         await WaitUntilAsync(() => _reasons.Contains("開始"), "ファイルを作る");
-        foreach (var uuid in uuids)
-        {
-            _inner.SimulateEdit(uuid, _inner.TextOf(uuid)!, readOnly: true);
-        }
+        _inner.SimulateEdit(uuids[0], "a\n1", readOnly: true);
+        _inner.SimulateEdit(uuids[1], "b\n2");
         var moved = _syncFolder + " (見えない)";
         var reads = 0;
         _inner.BeforeGet = () =>

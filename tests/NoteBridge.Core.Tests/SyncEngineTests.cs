@@ -1636,6 +1636,7 @@ public sealed class SyncEngineTests : IDisposable
         WriteLocal("メモ.txt", "メモ\r\nまとめた 2");
         (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.ConflictResolved);
         _remote.TextOf(uuid).Should().Be("メモ\nまとめた 2");
+        (await SyncAsync()).Actions.Should().BeEmpty();
     }
 
     [Fact]
@@ -1670,6 +1671,73 @@ public sealed class SyncEngineTests : IDisposable
         _remote.Trash.Should().ContainSingle(t => t.Uuid == uuid);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ファイルとメモの両方を消したあとに作った同じ題名のメモは_別の名前のファイルにし_消したほうに巻き込まない(bool propagateLocalDeletes)
+    {
+        WriteLocal("買い物.txt", "買い物\r\n牛乳");
+        WriteLocal("z.txt", "z");
+        await SyncAsync();
+        File.Delete(LocalPath("買い物.txt"));
+        _remote.SimulateDelete(UuidOf("買い物.txt"));
+        var created = _remote.SimulateNewNote("買い物\nパン");
+
+        (await SyncAsync(dryRun: true, propagateLocalDeletes)).Actions.Should()
+            .ContainSingle(a => a.Kind == SyncActionKind.CreatedLocal && a.RelativePath == "買い物 (2).txt");
+        for (var i = 0; i < 4; i++)
+        {
+            await SyncAsync(propagateLocalDeletes: propagateLocalDeletes);
+            LocalFiles().Should().Equal("z.txt", "買い物 (2).txt");
+        }
+
+        UuidOf("買い物 (2).txt").Should().Be(created);
+        _state.GetAll().Where(e => !e.IsDeleted).Should().HaveCount(2);
+        _remote.TextOf(created).Should().Be("買い物\nパン");
+        _remote.Trash.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task 対応付けの無いファイルの名前が同期の途中で変わっても_元の名前を同じ題名の新しいメモに使わない(bool isLinkedToReadOnlyNote)
+    {
+        WriteLocal("買い物.txt", "買い物\r\n牛乳");
+        if (isLinkedToReadOnlyNote)
+        {
+            _remote.SimulateNewNote("買い物\n牛乳", readOnly: true);
+        }
+        _remote.SimulateNewNote("買い物\nパン");
+        _remote.BeforeGet = () =>
+        {
+            _remote.BeforeGet = null;
+            File.Move(LocalPath("買い物.txt"), LocalPath("古い買い物.txt"));
+        };
+
+        for (var i = 0; i < 3; i++)
+        {
+            await SyncAsync(propagateLocalDeletes: true);
+        }
+
+        _state.GetAll().Select(e => e.RelativePath).Should().BeEquivalentTo("古い買い物.txt", "買い物 (2).txt");
+        LocalFiles().Should().Equal("古い買い物.txt", "買い物 (2).txt");
+        _remote.Uuids.Select(_remote.TextOf).Should().BeEquivalentTo("買い物\n牛乳", "買い物\nパン");
+        _remote.Trash.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ファイルの削除が片付いたら_同じ題名の新しいメモは_元の名前のファイルにする()
+    {
+        WriteLocal("買い物.txt", "買い物\r\n牛乳");
+        await SyncAsync();
+        File.Delete(LocalPath("買い物.txt"));
+        _remote.SimulateNewNote("買い物\nパン");
+
+        (await SyncAsync()).Actions.Select(a => a.Kind).Should().BeEquivalentTo([SyncActionKind.LocalDeleteNotPropagated, SyncActionKind.CreatedLocal]);
+
+        LocalFiles().Should().Equal("買い物.txt");
+    }
+
     // ---- 読み取り専用のメモ (6.7) ----
 
     [Fact]
@@ -1687,6 +1755,19 @@ public sealed class SyncEngineTests : IDisposable
         report.Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.ReadOnlySkipped);
         _remote.TextOf(uuid).Should().Be("写真\n説明");
         _remote.UpdateCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task 読み取り専用のメモと同じ内容のファイルがあれば_対応付けて属性を付け_試しの同期では変えない()
+    {
+        WriteLocal("a.txt", "写真\r\n説明");
+        _remote.SimulateNewNote("写真\n説明", readOnly: true);
+
+        foreach (var dryRun in new[] { true, false })
+        {
+            (await SyncAsync(dryRun)).Actions.Select(a => a.Kind).Should().Equal(SyncActionKind.Linked, SyncActionKind.ReadOnlyDetected);
+            IsReadOnlyFile("a.txt").Should().Be(!dryRun);
+        }
     }
 
     [Fact]
@@ -1900,6 +1981,24 @@ public sealed class SyncEngineTests : IDisposable
         _remote.TextOf(uuid).Should().Be("写真\n2");
     }
 
+    [Theory]
+    [InlineData("写真\n2", "写真\r\n1", SyncActionKind.UpdatedLocal)]
+    [InlineData("写真\n1", "写真\r\nWindows", SyncActionKind.UpdatedRemote)]
+    [InlineData("写真\n2", "写真\r\nWindows", SyncActionKind.Conflict)]
+    public async Task 普通のメモに戻ったら_文が変わっていても_読み取り専用の属性を外す(string note, string file, SyncActionKind kind)
+    {
+        var uuid = _remote.SimulateNewNote("写真\n1", readOnly: true);
+        await SyncAsync();
+        File.SetAttributes(LocalPath("写真.txt"), FileAttributes.Normal);
+        WriteLocal("写真.txt", file);
+        File.SetAttributes(LocalPath("写真.txt"), FileAttributes.ReadOnly);
+        _remote.SimulateEdit(uuid, note, readOnly: false);
+
+        (await SyncAsync()).Actions.Should().ContainSingle().Which.Kind.Should().Be(kind);
+
+        IsReadOnlyFile("写真.txt").Should().BeFalse();
+    }
+
     [Fact]
     public async Task 普通のメモの競合を終えるときは_利用者が付けた読み取り専用の属性を変えない()
     {
@@ -1927,31 +2026,32 @@ public sealed class SyncEngineTests : IDisposable
     }
 
     [Fact]
-    public async Task 違う内容だったファイルをメモと同じ内容に戻したら_読み取り専用の属性を付け_利用者が外した属性は付け直さない()
+    public async Task 読み取り専用の属性が付いていないファイルには_iPhoneで編集されるまで付け直さない()
     {
         WriteLocal("a.txt", "a\r\n1");
         await SyncAsync();
-        _remote.SimulateEdit(UuidOf("a.txt"), "a\n1", readOnly: true);
+        var uuid = UuidOf("a.txt");
+        _remote.SimulateEdit(uuid, "a\n1", readOnly: true);
         WriteLocal("a.txt", "a\r\nWindows");
-        await SyncAsync();
+        for (var i = 0; i < 2; i++)
+        {
+            (await SyncAsync()).Actions.Should().Contain(a => a.Kind == SyncActionKind.ReadOnlySkipped);
+            IsReadOnlyFile("a.txt").Should().BeFalse("違う内容のファイルは、直せるようにしておく");
+        }
+
+        // 属性は目印なので、メモと同じ内容に戻しても付けない
+        WriteLocal("a.txt", "a\r\n1");
+        (await SyncAsync()).Actions.Should().BeEmpty();
         IsReadOnlyFile("a.txt").Should().BeFalse();
 
-        WriteLocal("a.txt", "a\r\n1");
-        (await SyncAsync(dryRun: true)).Actions.Should().BeEmpty();
-        IsReadOnlyFile("a.txt").Should().BeFalse();
-        (await SyncAsync()).Actions.Should().BeEmpty();
+        _remote.SimulateEdit(uuid, "a\n2");
+        (await SyncAsync()).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.UpdatedLocal);
         IsReadOnlyFile("a.txt").Should().BeTrue();
 
+        // 利用者が外した属性も、そのままにする
         File.SetAttributes(LocalPath("a.txt"), FileAttributes.Normal);
         (await SyncAsync()).Actions.Should().BeEmpty();
         IsReadOnlyFile("a.txt").Should().BeFalse();
-
-        WriteLocal("a.txt", "a\r\nまた編集");
-        for (var i = 0; i < 2; i++)
-        {
-            (await SyncAsync()).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.ReadOnlySkipped);
-            IsReadOnlyFile("a.txt").Should().BeFalse("違う内容のファイルは、直せるようにしておく");
-        }
     }
 
     [Theory]
@@ -1961,9 +2061,7 @@ public sealed class SyncEngineTests : IDisposable
     [InlineData(SyncActionKind.ReadOnlyDetected, true)]
     [InlineData(SyncActionKind.ConflictResolved, false)]
     [InlineData(SyncActionKind.ConflictResolved, true)]
-    [InlineData(SyncActionKind.UpdatedLocal, false)]
-    [InlineData(SyncActionKind.UpdatedLocal, true)]
-    public async Task 属性を付ける前に利用者がファイルを保存したら_付けずに_メモと同じ内容に戻ってから付ける(SyncActionKind kind, bool isRestoredBeforeNextSync)
+    public async Task 属性を付ける前に利用者がファイルを保存したら_付けずに同期を続け_元に戻して名前を変えても見分ける(SyncActionKind kind, bool isRestoredAndRenamed)
     {
         var same = "a\r\n1";
         if (kind == SyncActionKind.Linked)
@@ -1977,24 +2075,12 @@ public sealed class SyncEngineTests : IDisposable
             await SyncAsync();
             _remote.SimulateEdit(UuidOf("a.txt"), "a\n1", readOnly: true);
         }
-        else if (kind == SyncActionKind.ConflictResolved)
+        else
         {
             same = "a\r\n写真";
             await StartConflictAsync();
             _remote.SimulateEdit(UuidOf("a.txt"), "a\n写真", readOnly: true);
             WriteLocal("a.txt", same);
-        }
-        else
-        {
-            // 違う内容だったファイルを同じ内容に戻した同期で、先にほかのメモの本文を読む
-            WriteLocal("0.txt", "0");
-            WriteLocal("a.txt", same);
-            await SyncAsync();
-            _remote.SimulateEdit(UuidOf("a.txt"), "a\n1", readOnly: true);
-            WriteLocal("a.txt", "a\r\nWindows");
-            await SyncAsync();
-            WriteLocal("a.txt", same);
-            _remote.SimulateEdit(UuidOf("0.txt"), "0\n2");
         }
 
         _remote.BeforeGet = () => WriteLocal("a.txt", "a\r\n書きかけ");
@@ -2003,14 +2089,59 @@ public sealed class SyncEngineTests : IDisposable
         IsReadOnlyFile("a.txt").Should().BeFalse();
         ReadLocal("a.txt").Should().Be("a\r\n書きかけ");
 
-        if (!isRestoredBeforeNextSync)
+        if (isRestoredAndRenamed)
         {
-            (await SyncAsync()).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.ReadOnlySkipped);
-            IsReadOnlyFile("a.txt").Should().BeFalse();
+            WriteLocal("a.txt", same);
+            File.Move(LocalPath("a.txt"), LocalPath("b.txt"));
         }
-        WriteLocal("a.txt", same);
+        (await SyncAsync(propagateLocalDeletes: true)).Actions.Should().ContainSingle()
+            .Which.Kind.Should().Be(isRestoredAndRenamed ? SyncActionKind.Renamed : SyncActionKind.ReadOnlySkipped);
+        _remote.Trash.Should().BeEmpty();
+        _remote.Uuids.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData("使用中")]
+    [InlineData("対応していない文字コード")]
+    [InlineData("正規化できない文字")]
+    public async Task 読み取り専用のメモを対応付ける途中でファイルを読めなくなっても_対応付け_ファイルもメモも重ねて作らない(string reason)
+    {
+        WriteLocal("a.txt", "a\r\n1");
+        _remote.SimulateNewNote("a\n1", readOnly: true);
+        FileStream? locked = null;
+        _remote.BeforeGet = () =>
+        {
+            if (reason == "使用中")
+            {
+                locked = Lock("a.txt");
+            }
+            else if (reason == "対応していない文字コード")
+            {
+                File.WriteAllBytes(LocalPath("a.txt"), Encoding.GetEncoding(1252).GetBytes("résumé"));
+            }
+            else
+            {
+                WriteLocal("a.txt", "a\uFFFE");
+            }
+        };
+
+        try
+        {
+            (await SyncAsync()).Actions.Select(a => a.Kind).Should().Equal(SyncActionKind.Linked, SyncActionKind.ReadOnlyDetected);
+            _remote.BeforeGet = null;
+            // 読めない間は、そのファイルだけを次の同期に回すか、エラーにする
+            await CreateEngine().SyncOnceAsync(dryRun: false);
+        }
+        finally
+        {
+            locked?.Dispose();
+        }
+        WriteLocal("a.txt", "a\r\n1");
         (await SyncAsync()).Actions.Should().BeEmpty();
-        IsReadOnlyFile("a.txt").Should().BeTrue();
+
+        LocalFiles().Should().Equal("a.txt");
+        _remote.Uuids.Should().ContainSingle();
+        _state.GetAll().Should().ContainSingle();
     }
 
     [Fact]
@@ -2073,8 +2204,7 @@ public sealed class SyncEngineTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    [SupportedOSPlatform("windows")]
-    public async Task 属性を付ける前にフォルダーが見えなくなったら_同期を打ち切り_戻ったら知らせて属性を付ける(bool isTracked)
+    public async Task 属性を付ける前にフォルダーが見えなくなっても_済んだ分を記録し_戻ったら続きから同期する(bool isTracked)
     {
         WriteLocal("a.txt", "a\r\n1");
         if (isTracked)
@@ -2086,37 +2216,42 @@ public sealed class SyncEngineTests : IDisposable
         {
             _remote.SimulateNewNote("a\n1", readOnly: true);
         }
-
-        var hidden = new List<IDisposable>();
-        _remote.BeforeGet = () =>
-        {
-            hidden.Add(DenyOnSyncFolder(FileSystemRights.WriteAttributes, InheritanceFlags.ObjectInherit, PropagationFlags.InheritOnly));
-            hidden.Add(DenyOnSyncFolder(FileSystemRights.ListDirectory));
-        };
-        try
-        {
-            await CreateEngine().Invoking(e => e.SyncOnceAsync(dryRun: false)).Should().ThrowAsync<DirectoryNotFoundException>();
-        }
-        finally
-        {
-            _remote.BeforeGet = null;
-            hidden.Reverse();
-            hidden.ForEach(d => d.Dispose());
-        }
+        var moved = _syncFolder + " (見えない)";
+        _remote.BeforeGet = () => Directory.Move(_syncFolder, moved);
 
         (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.ReadOnlyDetected);
-        IsReadOnlyFile("a.txt").Should().BeTrue();
+        _remote.BeforeGet = null;
+        Directory.Move(moved, _syncFolder);
+
+        (await SyncAsync(propagateLocalDeletes: true)).Actions.Should().BeEmpty();
+        LocalFiles().Should().Equal("a.txt");
+        WriteLocal("a.txt", "a\r\nWindows");
+        (await SyncAsync()).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.ReadOnlySkipped);
+        _remote.UpdateCount.Should().Be(0);
     }
 
-    [Fact]
-    public async Task 写真だけを足したメモのファイルが_属性を付ける前に無くなったら_知らせずに次の同期に回す()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task 属性を付ける前にファイルが無くなったら_次の同期で_普通のメモと同じように_ファイルの削除として扱う(bool isTracked)
     {
         WriteLocal("a.txt", "a\r\n1");
-        await SyncAsync();
-        _remote.SimulateEdit(UuidOf("a.txt"), "a\n1", readOnly: true);
+        if (isTracked)
+        {
+            await SyncAsync();
+            _remote.SimulateEdit(UuidOf("a.txt"), "a\n1", readOnly: true);
+        }
+        else
+        {
+            _remote.SimulateNewNote("a\n1", readOnly: true);
+        }
         _remote.BeforeGet = () => File.Delete(LocalPath("a.txt"));
 
-        (await SyncAsync()).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.Deferred);
+        (await SyncAsync()).Actions.Should().ContainSingle(a => a.Kind == SyncActionKind.ReadOnlyDetected);
+        _remote.BeforeGet = null;
+
+        (await SyncAsync()).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.LocalDeleteNotPropagated);
+        _remote.Uuids.Should().ContainSingle();
     }
 
     [Theory]
@@ -2168,20 +2303,6 @@ public sealed class SyncEngineTests : IDisposable
         report.Actions.Select(a => a.Kind).Should().Equal(SyncActionKind.Error, SyncActionKind.Conflict, SyncActionKind.ReadOnlyDetected);
         (await engine.SyncOnceAsync(dryRun: false)).Actions.Select(a => a.Kind).Should()
             .BeEquivalentTo([SyncActionKind.Error, SyncActionKind.UnsupportedEncoding, SyncActionKind.Deferred, SyncActionKind.UpdatedLocal]);
-    }
-
-    [Fact]
-    public async Task 属性を付ける前にファイルが無くなったら_対応付けずに次の同期に回し_作り直す()
-    {
-        WriteLocal("写真.txt", "写真\r\n1");
-        _remote.SimulateNewNote("写真\n1", readOnly: true);
-        _remote.BeforeGet = () => File.Delete(LocalPath("写真.txt"));
-
-        (await SyncAsync()).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.Deferred);
-        _remote.BeforeGet = null;
-
-        _state.GetAll().Should().BeEmpty();
-        (await SyncAsync()).Actions.Should().Contain(a => a.Kind == SyncActionKind.CreatedLocal);
     }
 
     /// <summary>自分に、同期フォルダーでの操作を許さない。戻り値を破棄すると元に戻す</summary>
