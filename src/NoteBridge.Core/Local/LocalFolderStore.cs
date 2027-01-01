@@ -257,7 +257,7 @@ public sealed class LocalFolderStore
         return Path.Combine(Root, name);
     }
 
-    /// <summary>書き換える前の内容を .notebridge/history/ に残し、古い世代はごみ箱 (Windows) に送る</summary>
+    /// <summary>書き換える前の内容を .notebridge/history/ に残し (最新の履歴と同じなら足さない)、古い世代はごみ箱 (Windows) に送る</summary>
     private void SaveHistory(string relativePath, byte[] bytes)
     {
         if (HistoryGenerations == 0)
@@ -268,15 +268,33 @@ public sealed class LocalFolderStore
 
         var baseName = Path.GetFileNameWithoutExtension(relativePath);
         var ext = Path.GetExtension(relativePath);
-        File.WriteAllBytes(Path.Combine(history, $"{baseName}.{Timestamp()}{ext}"), bytes);
-
-        var old = Directory.EnumerateFiles(history, $"{baseName}.*{ext}")
-            .Where(p => IsHistoryOf(Path.GetFileName(p), baseName, ext))
-            .OrderByDescending(p => p, StringComparer.Ordinal)
-            .Skip(HistoryGenerations);
-        foreach (var path in old)
+        // 上書きに失敗すると、次の同期でやり直す。そのたびに足すと、同じ内容で埋まって前の世代が押し出されるので、最新と同じなら足さない
+        if (HistoryOf(history, baseName, ext).FirstOrDefault() is not { } latest || !HasContent(latest, bytes))
+        {
+            File.WriteAllBytes(Path.Combine(history, $"{baseName}.{Timestamp()}{ext}"), bytes);
+        }
+        foreach (var path in HistoryOf(history, baseName, ext).Skip(HistoryGenerations))
         {
             _retireHistoryFile(path);
+        }
+    }
+
+    /// <summary>ファイルの履歴を、新しい順に返す</summary>
+    private static IEnumerable<string> HistoryOf(string history, string baseName, string ext) =>
+        Directory.EnumerateFiles(history, $"{baseName}.*{ext}")
+            .Where(p => IsHistoryOf(Path.GetFileName(p), baseName, ext))
+            .OrderByDescending(p => p, StringComparer.Ordinal);
+
+    /// <summary>ファイルの内容が同じか。使用中などで読めなければ false</summary>
+    private static bool HasContent(string path, byte[] bytes)
+    {
+        try
+        {
+            return new FileInfo(path).Length == bytes.Length && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 

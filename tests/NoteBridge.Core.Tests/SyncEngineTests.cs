@@ -782,6 +782,31 @@ public sealed class SyncEngineTests : IDisposable
     private FileStream Lock(string name) => new(LocalPath(name), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 
     [Fact]
+    public async Task 読めるが置き換えられないファイルは_何回同期しても前の履歴を残し_閉じたらiPhoneの編集を反映する()
+    {
+        WriteLocal("a.txt", "版1");
+        await SyncAsync();
+        var uuid = UuidOf("a.txt");
+        _remote.SimulateEdit(uuid, "版2");
+        await SyncAsync();
+        _remote.SimulateEdit(uuid, "版3");
+
+        // 世代数 (10) より多く同期する
+        using (new FileStream(LocalPath("a.txt"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            for (var i = 0; i < 12; i++)
+            {
+                (await SyncAsync()).Actions.Should().ContainSingle().Which.Kind.Should().Be(SyncActionKind.Deferred);
+            }
+        }
+        (await SyncAsync()).Of(SyncActionKind.UpdatedLocal).Should().ContainSingle();
+
+        ReadLocal("a.txt").Should().Be("版3");
+        Directory.GetFiles(Path.Combine(_syncFolder, ".notebridge", "history")).Order(StringComparer.Ordinal).Select(File.ReadAllText)
+            .Should().Equal("版1", "版2");
+    }
+
+    [Fact]
     public async Task 初回の同期で使用中のファイルがあれば_同じ内容かもしれないメモからファイルを作らず_読めたら対応付ける()
     {
         foreach (var name in new[] { "a", "b", "c" })

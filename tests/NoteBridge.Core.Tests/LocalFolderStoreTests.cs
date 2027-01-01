@@ -333,6 +333,76 @@ public sealed class LocalFolderStoreTests : IDisposable
         new DirectoryInfo(_folder.File(".notebridge")).Attributes.Should().HaveFlag(FileAttributes.Hidden);
     }
 
+    /// <summary>世代数が 2 で、上書きのたびに 1 秒進める</summary>
+    private Action<string> CreateOverwrite()
+    {
+        var time = new ManualTimeProvider(new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.FromHours(9)));
+        var store = new LocalFolderStore(_folder.Path, [".txt"], TextFileFormat.ForNewFile("utf-8", "CRLF"), 2, time,
+            path => { _retired.Add(File.ReadAllText(path)); File.Delete(path); });
+        return text =>
+        {
+            time.Advance(TimeSpan.FromSeconds(1));
+            store.Overwrite("a.txt", text);
+        };
+    }
+
+    /// <summary>履歴のファイルを、古い順に返す</summary>
+    private string[] HistoryFiles() => Directory.GetFiles(Path.Combine(_folder.Path, ".notebridge", "history")).Order(StringComparer.Ordinal).ToArray();
+
+    [Fact]
+    public void 置き換えられないファイルへの上書きをやり直しても_履歴は1つだけ足して_前の世代を残す()
+    {
+        var overwrite = CreateOverwrite();
+        File.WriteAllText(_folder.File("a.txt"), "版1");
+        overwrite("版2");
+
+        // ほかのアプリが、読むのは許すが、置き換えは許さない形で開いている
+        using (new FileStream(_folder.File("a.txt"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            for (var i = 0; i < 5; i++)
+            {
+                FluentActions.Invoking(() => overwrite("版3")).Should().Throw<IOException>();
+            }
+        }
+        HistoryFiles().Select(File.ReadAllText).Should().Equal("版1", "版2");
+
+        overwrite("版3");
+
+        File.ReadAllText(_folder.File("a.txt")).Should().Be("版3");
+        HistoryFiles().Select(File.ReadAllText).Should().Equal("版1", "版2");
+        _retired.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void 前に残した内容に戻っていても_最新の履歴と違えば足す()
+    {
+        var overwrite = CreateOverwrite();
+        File.WriteAllText(_folder.File("a.txt"), "版1");
+        foreach (var version in new[] { "版2", "版1", "版3" })
+        {
+            overwrite(version);
+        }
+
+        HistoryFiles().Select(File.ReadAllText).Should().Equal("版2", "版1");
+        _retired.Should().Equal("版1");
+    }
+
+    [Fact]
+    public void 最新の履歴が使用中で読めなくても_履歴を足して上書きする()
+    {
+        var overwrite = CreateOverwrite();
+        File.WriteAllText(_folder.File("a.txt"), "版1");
+        overwrite("版2");
+
+        using (new FileStream(HistoryFiles().Single(), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            overwrite("版3");
+        }
+
+        File.ReadAllText(_folder.File("a.txt")).Should().Be("版3");
+        HistoryFiles().Select(File.ReadAllText).Should().Equal("版1", "版2");
+    }
+
     [Fact]
     public void 削除するときはnotebridgeのtrashへ移す()
     {
